@@ -148,7 +148,8 @@ static float bank_lift(float x, float z) {
 static float ground_h_m(float x, float z, const BMix *m) {
     float b = base_h(x, z, m);
     float d = road_dist(x, z, NULL);
-    float near = road_level(b) + bank_lift(x, z);
+    float dip = 0.9f * (1 - smooth01((d - ROAD_HW - 0.3f) / 2.6f));   // the land dips just under the raised road and its shoulders
+    float near = road_level(b) + bank_lift(x, z) - dip;
     float mask = smooth01((d - 7.0f) / m->p.blend);
     if (mask <= 0) return near;
     return lerpf(near, b + detail_h(x, z, m), mask);
@@ -167,6 +168,23 @@ static void road_point(int axis, int idx, float s, v3 *p, float *tx, float *tz) 
     }
 }
 
+// Roads sit a little above the land on a low bank, with gravel shoulders sloping down, so the land never cuts through them.
+#define ROAD_LIFT 0.3f
+static float road_top_one(int axis, int idx, float x, float z, float yref) {
+    float s = axis == 0 ? z : x, tx, tz;
+    v3 p;
+    road_point(axis, idx, s, &p, &tx, &tz);
+    float d = fabsf((x - p.x) * tz - (z - p.z) * tx);   // across the road
+    if (d > ROAD_HW + 2.6f) return -1e9f;
+    float h = p.y + ROAD_LIFT - fmaxf(0, d - ROAD_HW) * 0.42f;
+    return yref > h - 1.5f ? h : -1e9f;
+}
+static float road_top(float x, float z, float yref) {   // the highest road surface or shoulder at a point that the height yref can stand on
+    int k = (int)floorf(x / NS_SP + 0.5f), j = (int)floorf(z / EW_SP + 0.5f);
+    float a = fabsf(x - ns_x(k, z)) < ROAD_HW + 4 ? road_top_one(0, k, x, z, yref) : -1e9f;
+    float b = fabsf(z - ew_z(j, x)) < ROAD_HW + 4 ? road_top_one(1, j, x, z, yref) : -1e9f;
+    return a > b ? a : b;
+}
 // The top of a raised road at a point, or a very low number where there is none.
 static float deck_h(float x, float z) {
     if (WOV(WO_BRIDGES) <= 0) return -1e9f;

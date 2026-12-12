@@ -7,11 +7,11 @@ static float fog0 = 140, fog1 = 470;   // the haze starts and is complete, neare
 // ---------- the Graphics page: how far and how detailed the view is
 enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_REAL, GX_N };
 static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture", "Realism"};
-static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off", "Soft", "Rich", "Max"}};
+static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off 0/3", "Soft 1/3", "Rich 2/3", "Max 3/3"}};
 static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3, 4};
 #ifdef SDLGL
 #if defined(__EMSCRIPTEN__) || defined(__APPLE__)
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 2};   // a browser or a Mac: Realism Rich
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 3};   // a browser or a Mac: Realism Max
 #else
 static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 1};   // a handheld: Realism Soft
 #endif
@@ -478,33 +478,35 @@ static void draw_ground(void) {
 // ---------- roads, as strips laid over the ground
 static void road_strip(int axis, int idx) {
     rgb_t asphalt = cmix(C3(66, 68, 72), C3(44, 48, 58), fminf(1, wx.rain));   // darker when wet
+    rgb_t gravel = C3(120, 112, 100);
     float s0 = axis == 0 ? cam_p.z : cam_p.x;
-    v3 pp = V3(0, 0, 0), pl = pp, pr = pp;
+    v3 pp = V3(0, 0, 0), pl = pp, pr = pp, pol = pp, por = pp;
     float ptx = 0, ptz = 0, ps = 0;
     bool have = false;
     float reach = fmaxf(440, fog1 + 60), dm = det_mul();
-    float s = s0 - reach;
+    float s = floorf((s0 - reach) / 64) * 64;   // points sit on a fixed grid along the road, so nothing slides as the camera moves
     while (s < s0 + reach) {
         float d = fabsf(s - s0);
         float step = d < 100 * dm ? 8 : d < 220 * dm ? 16 : d < 500 ? 32 : 64;
         v3 p;
         float tx, tz;
         road_point(axis, idx, s, &p, &tx, &tz);
-        p.y += 0.04f;
+        p.y += ROAD_LIFT + fmaxf(0, d - 160) * 0.004f;   // far away the land is coarse, so the road rides a little higher there
         v3 l = V3(p.x - tz * ROAD_HW, p.y, p.z + tx * ROAD_HW), r = V3(p.x + tz * ROAD_HW, p.y, p.z - tx * ROAD_HW);
+        float so = ROAD_HW + 2.4f;
+        v3 ol = V3(p.x - tz * so, 0, p.z + tx * so), orr = V3(p.x + tz * so, 0, p.z - tx * so);
+        ol.y = fminf(p.y - 0.5f, ground_h(ol.x, ol.z) - 0.05f); orr.y = fminf(p.y - 0.5f, ground_h(orr.x, orr.z) - 0.05f);
         if (have) {
             v3 mid = vmul(vadd(p, pp), 0.5f);
             v3 mc = to_cam(mid);
             float seg = step + 2;
-            if (mc.z > -seg && mc.z < fog1 + seg && fabsf(mc.x) < (mc.z + seg) * (midx / foc) + seg + ROAD_HW) {
+            if (mc.z > -seg && mc.z < fog1 + seg && fabsf(mc.x) < (mc.z + seg) * (midx / foc) + seg + ROAD_HW + 3) {
                 v3 a = to_cam(pl), b = to_cam(l), c = to_cam(r), e = to_cam(pr);
-                float zmin = fminf(fminf(a.z, b.z), fminf(c.z, e.z));
                 float fg = fog_of(mc.z);
                 v3 n = vnorm(vcross(vsub(l, pl), vsub(r, pl)));
                 float k = 0.6f + 0.4f * fmaxf(0, vdot(n, sunW));
                 uint16_t col = shade_col(asphalt, k, fg);
                 int key = 8;
-                (void)zmin;
                 if (tx_live()) {   // denim in Fabric, asphalt that shines when wet in Realistic
                     bool fab = gx[GX_ART] == TX_FABRIC;
                     tx_kind = fab ? 2 : 20; tx_scale = fab ? 0.5f : 1; tx_str = fab ? 200 : 200;
@@ -522,18 +524,29 @@ static void road_strip(int axis, int idx) {
                     put_tri(a, b, c, col, 0, 0, key);
                     put_tri(a, c, e, col, 0, 0, key);
                 }
+                if (mc.z < 260) {   // gravel shoulders sloping down to the land on both sides
+                    uint16_t gc = shade_col(gravel, k * 0.92f, fg);
+                    v3 A = to_cam(pol), B = to_cam(ol);
+                    put_tri(A, B, b, gc, 0, 0, 2); put_tri(A, b, a, gc, 0, 0, 2);
+                    v3 C = to_cam(por), D = to_cam(orr);
+                    put_tri(e, c, D, gc, 0, 0, 2); put_tri(e, D, C, gc, 0, 0, 2);
+                }
                 if (mc.z < 130 * dm) {   // the yellow middle dashes and the white edge lines, glowing cyan and pink with Neon at night
                     uint16_t yc = shade_col(C3(236, 200, 60), k, fg), wc = shade_col(C3(230, 230, 226), k, fg);
                     if (neon_f > 0.4f) { yc = shade_glow(cmix(C3(236, 200, 60), C3(255, 70, 200), neon_f), fg); wc = shade_glow(cmix(C3(230, 230, 226), C3(60, 230, 255), neon_f), fg); }
                     float lw = 0.13f;
-                    int dash = (int)floorf(s / 8.0f);
-                    if (dash & 1) {
-                        v3 q0 = to_cam(V3(pp.x - ptz * lw, pp.y + 0.01f, pp.z + ptx * lw)), q1 = to_cam(V3(p.x - tz * lw, p.y + 0.01f, p.z + tx * lw));
-                        v3 q2 = to_cam(V3(p.x + tz * lw, p.y + 0.01f, p.z - tx * lw)), q3 = to_cam(V3(pp.x + ptz * lw, pp.y + 0.01f, pp.z - ptx * lw));
+                    for (int dk = (int)floorf(ps / 9); dk * 9.0f < s; dk++) {   // dashes 3 m long every 9 m, fixed along the road
+                        float a0 = fmaxf(ps, dk * 9.0f), a1 = fminf(s, dk * 9.0f + 3);
+                        if (a1 <= a0) continue;
+                        float t0 = (a0 - ps) / (s - ps), t1 = (a1 - ps) / (s - ps);
+                        v3 m0 = vadd(pp, vmul(vsub(p, pp), t0)), m1 = vadd(pp, vmul(vsub(p, pp), t1));
+                        float nx = ptz + (tz - ptz) * (t0 + t1) * 0.5f, nz = ptx + (tx - ptx) * (t0 + t1) * 0.5f;
+                        v3 q0 = to_cam(V3(m0.x - nx * lw, m0.y + 0.01f, m0.z + nz * lw)), q1 = to_cam(V3(m1.x - nx * lw, m1.y + 0.01f, m1.z + nz * lw));
+                        v3 q2 = to_cam(V3(m1.x + nx * lw, m1.y + 0.01f, m1.z - nz * lw)), q3 = to_cam(V3(m0.x + nx * lw, m0.y + 0.01f, m0.z - nz * lw));
                         put_tri(q0, q1, q2, yc, 0, 0, key + 10);
                         put_tri(q0, q2, q3, yc, 0, 0, key + 10);
                     }
-                    for (int sd = -1; sd <= 1 && mc.z < (neon_f > 0.4f ? 130 : 70) * dm; sd += 2) {
+                    for (int sd = -1; sd <= 1 && mc.z < (neon_f > 0.4f ? 130 : 90) * dm; sd += 2) {
                         float o0 = ROAD_HW - 0.35f, o1 = ROAD_HW - 0.2f;
                         v3 q0 = to_cam(V3(pp.x + sd * ptz * o0, pp.y + 0.01f, pp.z - sd * ptx * o0)), q1 = to_cam(V3(p.x + sd * tz * o0, p.y + 0.01f, p.z - sd * tx * o0));
                         v3 q2 = to_cam(V3(p.x + sd * tz * o1, p.y + 0.01f, p.z - sd * tx * o1)), q3 = to_cam(V3(pp.x + sd * ptz * o1, pp.y + 0.01f, pp.z - sd * ptx * o1));
@@ -543,10 +556,12 @@ static void road_strip(int axis, int idx) {
                 }
             }
         }
-        pp = p; pl = l; pr = r; ptx = tx; ptz = tz; ps = s; have = true;
-        s += step;
+        pp = p; pl = l; pr = r; pol = ol; por = orr; ptx = tx; ptz = tz; ps = s; have = true;
+        float ns = s + step;
+        float d2 = fabsf(ns - s0), st2 = d2 < 100 * dm ? 8 : d2 < 220 * dm ? 16 : d2 < 500 ? 32 : 64;
+        s = ceilf(ns / st2 - 0.001f) * st2;   // stay on the grid of the next step size
+        if (s <= ps) s = ps + st2;
     }
-    (void)ps;
 }
 static void draw_roads(void) {
     float near = fmaxf(520, fog1 + 80), wide = near + 300;

@@ -120,7 +120,9 @@ static float floor_at(float x, float z, float yref) {
     float r = ramp_h(x, z, yref);
     if (r > g) g = r;
     float s = struct_h(x, z, yref);
-    return s > g ? s : g;
+    if (s > g) g = s;
+    float t = road_top(x, z, yref);
+    return t > g ? t : g;
 }
 
 // ---------- game state
