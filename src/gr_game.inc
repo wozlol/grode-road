@@ -227,9 +227,9 @@ static void part_to_debris(const MPart *q, const float *W, v3 pos, float sc, v3 
 }
 
 // ---------- sparks, fire and smoke
-enum { PK_FIRE, PK_SMOKE, PK_SPARK, PK_DUST, PK_SPLASH, PK_GLINT, PK_TRAIL };
+enum { PK_FIRE, PK_SMOKE, PK_SPARK, PK_DUST, PK_SPLASH, PK_GLINT, PK_TRAIL, PK_MIST, PK_EMBER };   // MIST: the soft glow under a flying car, EMBER: a rocket's glowing wake
 typedef struct { v3 p, v; float life, max, size, gy; uint8_t type, on; } Prt;
-#define MAXPRT 520
+#define MAXPRT 900
 static Prt *prt;
 static int prt_next;
 static void prt_add(int type, v3 p, v3 v, float size, float max) {
@@ -476,6 +476,7 @@ static void rockets_update(float dt) {
         r->p = vadd(r->p, vmul(r->v, dt));
         r->life -= dt;
         prt_add(PK_TRAIL, a, V3(frange(-0.5f, 0.5f), frange(0.3f, 1), frange(-0.5f, 0.5f)), 0.5f, 0.5f);
+        prt_add(PK_EMBER, a, V3(frange(-0.8f, 0.8f), frange(-0.4f, 0.8f), frange(-0.8f, 0.8f)), 0.6f, frange(0.3f, 0.5f));   // a burning wake
         bool hit = r->life <= 0;
         v3 hp = r->p;
         if (!hit && r->p.y < floor_at(r->p.x, r->p.z, a.y)) hit = true;
@@ -810,6 +811,8 @@ static void prt_update(float dt) {
         case PK_FIRE: q->v = vmul(q->v, expf(-3 * dt)); q->v.y += 3 * dt; q->size *= 1 + 0.6f * dt; break;
         case PK_SMOKE: case PK_TRAIL: q->v = vmul(q->v, expf(-0.8f * dt)); q->v.y += 0.6f * dt; q->size *= 1 + 0.7f * dt; break;
         case PK_SPARK: case PK_SPLASH: case PK_GLINT: q->v.y -= GRAV * dt; break;
+        case PK_MIST: q->v = vmul(q->v, expf(-1.2f * dt)); q->size *= 1 + 0.9f * dt; break;   // slows, spreads and hangs in the air
+        case PK_EMBER: q->v = vmul(q->v, expf(-2.5f * dt)); q->size *= 1 + 1.5f * dt; break;
         default: q->v.y -= 2 * dt; q->v = vmul(q->v, expf(-1.5f * dt)); break;
         }
         q->p = vadd(q->p, vmul(q->v, dt));
@@ -1248,7 +1251,7 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
     }
     pc.spd = fly.vf; pc.vy = 0; pc.air = true;
     player_W(pc.W);
-    if (frand() < dt * 25) prt_add(PK_GLINT, vadd(pc.p, mat_v(pc.W, V3(frange(-0.7f, 0.7f), 0.1f, frange(-1.5f, 1.5f)))), V3(frange(-0.3f, 0.3f), -3, frange(-0.3f, 0.3f)), 0.22f, 0.4f);
+    if (frand() < dt * 30) prt_add(PK_MIST, vadd(pc.p, mat_v(pc.W, V3(frange(-0.8f, 0.8f), 0, frange(-1.6f, 1.6f)))), V3(frange(-0.6f, 0.6f), frange(-2.2f, -1.0f), frange(-0.6f, 0.6f)), frange(0.8f, 1.3f), frange(1.6f, 2.6f));   // a glowing mist that falls away under the car
 }
 static void world_update(float dt) {
     game_t += dt;

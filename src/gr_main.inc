@@ -194,7 +194,9 @@ static void game_frame(float dt) {
         if (pc.dead) fly.on = false;
         if (pc.cd > 0) pc.cd -= dt;   // rockets reload driving, flying and carried alike
         ufo_update(dt, (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0), st, kdown(K_LSHIFT));
-        if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER)) fire_rocket();
+        static int test_fire = -1;
+        if (test_fire < 0) test_fire = getenv("GR_FIRE") != NULL;   // test: a rocket every 2 seconds
+        if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER) || (test_fire && fmodf(game_t, 2.0f) < 0.02f)) fire_rocket();
         spot_timer += dt;
         if (spot_timer > 60 && !pc.air) spot_save();
     }
