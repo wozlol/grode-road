@@ -605,7 +605,7 @@ static void life_spawn(Chunk *c, int dom, float x0, float z0, bool woods, float 
             if (road_dist(mx, mz, &rh) < 40) {
                 float tx, tz; v3 p;
                 road_point(rh.axis, rh.idx, (rh.axis == 0 ? mz : mx) + (gf() - 0.5f) * 50, &p, &tx, &tz);
-                float o = (ROAD_HW + 3 + gf() * 6) * (gf() < 0.5f ? -1 : 1);
+                float o = (road_hw(rh.axis, rh.idx) + 3 + gf() * 6) * (gf() < 0.5f ? -1 : 1);
                 bool cat = dom == B_CITY && gf() < 0.45f;
                 life_add(c, cat ? P_CAT : P_DOG, p.x + tz * o, p.z - tx * o, gf() * 6.28f, cat ? 1.6f + gf() * 0.8f : 0.8f + gf() * 0.45f, -1);
             }
@@ -677,6 +677,23 @@ static void sg_seg(float u1, float v1, float u2, float v2, float th, rgb_t col) 
 }
 static void sg_ring(int n, float ru, float rv, float a0, float th, rgb_t col) {
     for (int i = 0; i < n; i++) { float a = a0 + 6.2832f * i / n, b = a0 + 6.2832f * (i + 1) / n; sg_seg(cosf(a) * ru, sinf(a) * rv, cosf(b) * ru, sinf(b) * rv, th, col); }
+}
+// a traffic light: a pole on the corner, an arm out over the lanes, and a head of three lamps facing the cars coming in
+static const rgb_t TL_R = C3(255, 40, 30), TL_Y = C3(255, 190, 20), TL_G = C3(40, 255, 110), TL_OFF = C3(40, 40, 36);
+static void build_tlights(void) {
+    for (int v = 0; v < 2; v++) {
+        lib_begin();
+        rgb_t pole = C3(70, 74, 80), head = C3(36, 38, 30);
+        float arm = v == 0 ? 6.5f : 3.6f;   // over a highway's two lanes, or a plain road's one
+        P(M_CYL8, 0.26f, 5.6f, 0.26f, 0, 2.8f, 0, pole);
+        P(M_BOX, arm, 0.16f, 0.16f, -arm * 0.5f, 5.4f, 0, pole);
+        for (int h = 0; h < 2; h++) {   // one head over the lanes, one low on the pole
+            float hx = h == 0 ? -arm + 0.5f : 0, hy = h == 0 ? 4.7f : 2.9f;
+            P(M_BOX, 0.5f, 1.4f, 0.4f, hx, hy, -0.05f, head);
+            for (int l = 0; l < 3; l++) P(M_BOX, 0.3f, 0.3f, 0.06f, hx, hy + 0.42f - l * 0.42f, -0.27f, l == 0 ? TL_R : l == 1 ? TL_Y : TL_G)->f |= PF_GLOW;
+        }
+        lib_end(P_TLIGHT);
+    }
 }
 static void build_stores(void) {
     for (int zn = 0; zn < ZN_N; zn++) for (int v = 0; v < 4; v++) {

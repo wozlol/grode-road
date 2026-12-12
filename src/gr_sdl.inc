@@ -1581,6 +1581,12 @@ int main(int argc, char **argv) {
             spawn_t = 1e9f;
         }
         if (getenv("GR_FACECHEST") && chest.on) { pc.yaw = atan2f(chest.p.x - pc.p.x, chest.p.z - pc.p.z); player_W(pc.W); }   // test: look toward the treasure
+        if (getenv("GR_TL")) {   // test: 50 m before the nearest crossing with traffic lights, on the north to south road, with traffic
+            float bd = 1e18f, bx = 0, bz = 0; int bk = 0;
+            for (int k = -8; k <= 8; k++) for (int j = -12; j <= 12; j++) { float xc, zc; if (tl_at(k, j, &xc, &zc) && xc * xc + zc * zc < bd) { bd = xc * xc + zc * zc; bx = xc; bz = zc; bk = k; } }
+            if (bd < 1e18f) { float z = bz - (getenv("GR_TL")[0] == '2' ? 22 : 50); place_on_road(ns_x(bk, z), z, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000); for (int k = 0; k < 60; k++) veh_spawn(); SDL_Log("lights at %.0f %.0f", bx, bz); }
+        }
+        if (getenv("GR_HWY")) { place_on_road(ns_x(1, 300), 300, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000); for (int k = 0; k < 60; k++) veh_spawn(); }   // test: on the first highway, with traffic
         if (getenv("GR_OWN")) {   // test: own a car of a kind, kind,var,paint,pattern,lights, and drive it
             int k = 0, vr = 5, pt = 0, pa = 0, li = 1;
             sscanf(getenv("GR_OWN"), "%d,%d,%d,%d,%d", &k, &vr, &pt, &pa, &li);
