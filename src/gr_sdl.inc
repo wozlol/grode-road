@@ -24,7 +24,7 @@
     X(void, glBlendFunc, (GLenum, GLenum)) X(void, glStencilFunc, (GLenum, GLint, GLuint)) X(void, glStencilOp, (GLenum, GLenum, GLenum)) \
     X(void, glLineWidth, (GLfloat)) X(void, glPixelStorei, (GLenum, GLint)) X(const GLubyte *, glGetString, (GLenum)) \
     X(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *)) X(void, glGetIntegerv, (GLenum, GLint *)) X(void, glGetFloatv, (GLenum, GLfloat *)) \
-    X(void, glCopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) X(void, glUniform1f, (GLint, GLfloat))
+    X(void, glCopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) X(void, glUniform1f, (GLint, GLfloat)) X(void, glUniform3f, (GLint, GLfloat, GLfloat, GLfloat))
 #define X(ret, name, args) static ret(GL_APIENTRY *p_##name) args;
 GLFUNCS
 #undef X
@@ -73,6 +73,7 @@ GLFUNCS
 #define glGetFloatv p_glGetFloatv
 #define glCopyTexSubImage2D p_glCopyTexSubImage2D
 #define glUniform1f p_glUniform1f
+#define glUniform3f p_glUniform3f
 static bool gl_load(void) {
     bool ok = true;
 #define X(ret, name, args) p_##name = (ret(GL_APIENTRY *) args)SDL_GL_GetProcAddress(#name); if (!p_##name) { SDL_Log("missing %s", #name); ok = false; }
@@ -142,6 +143,9 @@ static void gl_poly_tex(const float *sx, const float *sy, const float *sw, const
         }
     }
 }
+static const char *VS_PH, *FS_PH;
+static GLuint prog_ph, tex_ph;
+static GLint u_sc_ph, u_tex_ph, u_fog_ph;
 static void gvc(GV *v, float x, float y, int r, int g, int b, int a);
 // A soft disc of light: full color in the middle fading to nothing at the rim. sq is how far out the middle stays full, 0 to 1.
 static void gl_glow(float sx, float sy, float r, float w, int cr, int cg, int cb, float sq) {
@@ -541,6 +545,11 @@ static void gl_setup(void) {
     prog_p = gl_program(VS_T, FS_P);
     u_tex_p = glGetUniformLocation(prog_p, "u_tex"); u_p_p = glGetUniformLocation(prog_p, "u_p");
     tex_scene = gl_tex();
+    prog_ph = gl_program(VS_PH, FS_PH); u_sc_ph = glGetUniformLocation(prog_ph, "u_sc"); u_tex_ph = glGetUniformLocation(prog_ph, "u_tex"); u_fog_ph = glGetUniformLocation(prog_ph, "u_fog");
+    tex_ph = gl_tex();   // the billboard photos, one sheet
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, PH_W * PH_COLS, PH_H * (PH_N / PH_COLS), 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, PHOTO_ATLAS);
     prog_d = gl_program(VS_T, FS_D); u_tex_d = glGetUniformLocation(prog_d, "u_tex"); u_p_d = glGetUniformLocation(prog_d, "u_p");
     prog_b = gl_program(VS_T, FS_B); u_tex_b = glGetUniformLocation(prog_b, "u_tex"); u_p_b = glGetUniformLocation(prog_b, "u_p");
     u_glow_p = glGetUniformLocation(prog_p, "u_glow"); u_q_p = glGetUniformLocation(prog_p, "u_q");
@@ -588,6 +597,31 @@ static void draw_canvas(GLuint t, const uint16_t *px, bool smooth) {
     glDrawArrays(GL_TRIANGLES, 0, 6);
     (void)q;
 }
+// Photo faces: x y depth and w like the textured faces, then the place in the photo sheet, a tint and how much haze.
+typedef struct { float x, y, z, w, u, v; uint8_t r, g, b, a; } PHV;
+static PHV *phv;
+static int phn, phcap;
+static void gl_photo(const float *sx, const float *sy, const float *sw, int idx, int r, int g, int b, float fog, int bias) {
+    if (phn + 6 > phcap) { phcap = (phn + 6) * 2; phv = realloc(phv, sizeof(PHV) * (size_t)phcap); }
+    float u0 = (float)(idx % PH_COLS) / PH_COLS, v0 = (float)(idx / PH_COLS) / (PH_N / PH_COLS), du = 1.0f / PH_COLS, dv = 1.0f / (PH_N / PH_COLS);
+    float eu = 0.5f / (PH_W * PH_COLS), ev = 0.5f / (PH_H * (PH_N / PH_COLS));   // half a pixel in, so the next photo never bleeds in
+    float U[4] = {u0 + eu, u0 + du - eu, u0 + du - eu, u0 + eu}, V[4] = {v0 + ev, v0 + ev, v0 + dv - ev, v0 + dv - ev};
+    static const int ID[6] = {0, 1, 2, 0, 2, 3};
+    for (int k = 0; k < 6; k++) {
+        int i = ID[k];
+        PHV *q = &phv[phn++];
+        q->x = sx[i]; q->y = sy[i]; q->z = zdepth(sw[i], bias); q->w = 1.0f / sw[i]; q->u = U[i]; q->v = V[i];
+        q->r = (uint8_t)r; q->g = (uint8_t)g; q->b = (uint8_t)b; q->a = (uint8_t)(fminf(1, fmaxf(0, fog)) * 255);
+    }
+}
+static const char *VS_PH =
+    "attribute vec4 a_p; attribute vec4 a_c; attribute vec4 a_t; uniform vec2 u_sc; varying vec4 v_c; varying vec2 v_t;\n"
+    "void main() { float w = a_p.w; gl_Position = vec4((a_p.x * u_sc.x - 1.0) * w, (1.0 - a_p.y * u_sc.y) * w, a_p.z * w, w); v_c = a_c; v_t = a_t.xy; }\n";
+static const char *FS_PH =
+    "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_c; varying vec2 v_t; uniform sampler2D u_tex; uniform vec3 u_fog;\n"
+    "void main() { vec3 c = texture2D(u_tex, v_t).rgb * v_c.rgb; gl_FragColor = vec4(mix(c, u_fog, v_c.a), 1.0); }\n";
+static GLuint prog_ph, tex_ph;
+static GLint u_sc_ph, u_tex_ph, u_fog_ph;
 static void gl_present(void) {
     glViewport(0, 0, scr_w, scr_h);
     glClearColor(CR(fog_c) / 255.0f, CG(fog_c) / 255.0f, CB(fog_c) / 255.0f, 1);
@@ -623,6 +657,22 @@ static void gl_present(void) {
         glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(TXV), (void *)36);
         glDrawArrays(GL_TRIANGLES, 0, txn);
         glDisableVertexAttribArray(2); glDisableVertexAttribArray(3);
+        glUseProgram(prog_c);
+    }
+    if (phn && !(dbg & 4)) {   // the photos on billboards and walls
+        glUseProgram(prog_ph);
+        glUniform2f(u_sc_ph, 2.0f / RW, 2.0f / RH);
+        glUniform3f(u_fog_ph, CR(fog_c) / 255.0f, CG(fog_c) / 255.0f, CB(fog_c) / 255.0f);
+        glUniform1i(u_tex_ph, 0);
+        glBindTexture(GL_TEXTURE_2D, tex_ph);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(PHV) * (size_t)phn), phv, GL_STREAM_DRAW);
+        glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glEnableVertexAttribArray(3);
+        glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(PHV), (void *)0);
+        glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(PHV), (void *)16);
+        glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(PHV), (void *)24);
+        glDrawArrays(GL_TRIANGLES, 0, phn);
+        glDisableVertexAttribArray(3);
         glUseProgram(prog_c);
     }
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
@@ -738,7 +788,7 @@ static void gl_present(void) {
 static void gl_begin_frame(void) {
     for (int i = 0; i < BT_N; i++) bat[i].n = 0;
     dark_top = false;
-    txn = 0;
+    txn = 0; phn = 0;
     bg_have = false;
     flash_a = 0;
     canvas_clear();
@@ -1254,10 +1304,10 @@ int main(int argc, char **argv) {
             if (!done) SDL_Log("test: none found");
         }
         if (getenv("GR_NEAR")) {   // test: park facing the nearest thing of a kind, by name
-            static const char *const NM[] = {"cow", "sheep", "horse", "goat", "pig", "deer", "rabbit", "ffence", "prize", "barn", "silo", "wtower", "windmill", "dog", "cat", "lizard", "ostrich", "camel", "llama", "bear", "zebra", "giraffe", "elephant", "acacia"};
-            static const int TY[] = {P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_FFENCE, P_PRIZE, P_BARN, P_SILO, P_WTOWER, P_WINDMILL, P_DOG, P_CAT, P_LIZARD, P_OSTRICH, P_CAMEL, P_LLAMA, P_BEAR, P_ZEBRA, P_GIRAFFE, P_ELEPHANT, P_ACACIA};
+            static const char *const NM[] = {"board", "busstop", "cow", "sheep", "horse", "goat", "pig", "deer", "rabbit", "ffence", "prize", "barn", "silo", "wtower", "windmill", "dog", "cat", "lizard", "ostrich", "camel", "llama", "bear", "zebra", "giraffe", "elephant", "acacia"};
+            static const int TY[] = {P_BOARD, P_BUSSTOP, P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_FFENCE, P_PRIZE, P_BARN, P_SILO, P_WTOWER, P_WINDMILL, P_DOG, P_CAT, P_LIZARD, P_OSTRICH, P_CAMEL, P_LLAMA, P_BEAR, P_ZEBRA, P_GIRAFFE, P_ELEPHANT, P_ACACIA};
             int want = -1;
-            for (int i = 0; i < 24; i++) if (!strcmp(getenv("GR_NEAR"), NM[i])) want = TY[i];
+            for (int i = 0; i < 26; i++) if (!strcmp(getenv("GR_NEAR"), NM[i])) want = TY[i];
             if (!strcmp(getenv("GR_NEAR"), "giant")) want = -2;
             float best = 1e9f; Obj *bo = NULL;
             for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) {

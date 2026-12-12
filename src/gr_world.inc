@@ -277,7 +277,7 @@ static const PType PT[P_COUNT] = {
 #define GA_H 3.4f
 #define GA_RW 5.0f
 static uint8_t garage_n[8];
-typedef struct { MPart *p; uint8_t n; float rad, hgt, roof, rx, rz, rox, roz; } Model;   // roof: the top of its widest high part, which a car can land on, rx rz its half sizes, rox roz where it sits
+typedef struct { MPart *p; uint8_t n, nph; float rad, hgt, roof, rx, rz, rox, roz; float ph[2][6]; } Model;   // ph: photo panels, middle x y z, half width and height, the way it faces   // roof: the top of its widest high part, which a car can land on, rx rz its half sizes, rox roz where it sits
 #ifdef SDLGL
 #define NVAR 32   // every plant and building drawn from 32 random shapes, then stretched and tinted for each one placed
 #else
@@ -292,11 +292,15 @@ static uint8_t lib_nv[P_COUNT];
 #endif
 static MPart *lib_store;
 static int lib_used;
-static void lib_begin(void) { mset(lib_store + lib_used, LIB_CAP - lib_used > 48 ? 48 : LIB_CAP - lib_used); }
+static float ph_tmp[2][6];
+static int ph_tn;
+static void lib_photo(float x, float y, float z, float hw, float hh, float yaw) { if (ph_tn < 2) { float *q = ph_tmp[ph_tn++]; q[0] = x; q[1] = y; q[2] = z; q[3] = hw; q[4] = hh; q[5] = yaw; } }   // a photo on the model, facing yaw
+static void lib_begin(void) { ph_tn = 0; mset(lib_store + lib_used, LIB_CAP - lib_used > 48 ? 48 : LIB_CAP - lib_used); }
 static void lib_end(int type) {
     if (lib_nv[type] >= NVAR) return;
     Model *m = &lib[type][lib_nv[type]++];
     m->p = cm; m->n = (uint8_t)cmn;
+    m->nph = (uint8_t)ph_tn; memcpy(m->ph, ph_tmp, sizeof ph_tmp); ph_tn = 0;
     float r = 0, h = 0;
     for (int i = 0; i < cmn; i++) {
         const MPart *q = &cm[i];
@@ -749,6 +753,17 @@ static void build_props(void) {
             if (roof == 2 && tall) P(M_PYR, tw * 0.7f, frange(4, 9), td * 0.7f, ox, y + 2.5f, oz, cscale(c, 0.8f))->role = 2 | RL_DARK;
             if (roof == 4 && tall) PD(M_DISC, tw * 0.6f, 0.15f, tw * 0.6f, ox, y + 0.1f, oz, C3(60, 62, 66));
             if (roof == 5 || roof == 0) PD(M_BOX, tw * 0.3f, 1.6f, td * 0.3f, ox + tw * 0.15f, y + 0.8f, oz - td * 0.1f, cscale(c, 0.8f))->role = 2 | RL_DARK;
+            if (roof != 2 && frand() < 0.3f) {   // a billboard up on the roof, facing the street
+                float bw = fminf(tw * 0.9f, 10), bh = bw * 0.45f, by = y + 1.4f + bh * 0.5f, bz = oz + td * 0.25f;
+                for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.25f, 1.6f + bh * 0.5f, 0.25f, ox + s * bw * 0.35f, y + (1.6f + bh * 0.5f) * 0.5f, bz - 0.2f, C3(90, 90, 96));
+                MPart *f = P(M_BOX, bw, bh, 0.25f, ox, by, bz, C3(30, 30, 34)); f->f |= PF_LIT;
+                lib_photo(ox, by, bz + 0.14f, bw * 0.47f, bh * 0.45f, 0);
+            }
+        }
+        if (h < 22 && tw > 0 && frand() < 0.25f) {   // a big photo high on a side wall
+            float s = frand() < 0.5f ? -1 : 1, pw = fminf(d * 0.35f, 4.5f), py = fminf(h * 0.6f, 9);
+            P(M_BOX, 0.2f, pw * 1.6f, pw * 2.1f, s * (w * 0.5f + 0.1f), py, 0, C3(30, 30, 34))->f |= PF_LIT;
+            lib_photo(s * (w * 0.5f + 0.22f), py, 0, pw * 0.98f, pw * 0.74f, s * PI_F / 2);
         }
         if (odd != 3 && frand() < 0.5f) PD(M_BOX, w * frange(0.4f, 0.8f), 0.3f, 2.2f, 0, 3.4f, d * 0.5f + 1.1f, C3(irange(40, 200), irange(40, 120), irange(40, 80)))->role = 3;
         P(M_BOX, 3, 2.6f, 0.3f, 0, 1.3f, d * 0.5f + 0.1f, C3(60, 50, 40))->role = 3 | RL_DARK;
@@ -793,8 +808,7 @@ static void build_props(void) {
         lib_begin();
         for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.3f, 5, 0.3f, s * 2.5f, 2.5f, 0, C3(110, 110, 114));
         MPart *f = P(M_BOX, 8, 3.8f, 0.25f, 0, 6.6f, 0, rnd_paint()); f->f |= PF_LIT; f->role = 1;
-        f = P(M_BOX, 5, 1.2f, 0.27f, frange(-1, 1), 6.6f + frange(-0.8f, 0.8f), 0, rnd_paint()); f->f |= PF_DECAL | PF_LIT; f->role = 2;
-        f = P(M_BOX, 2, 2, 0.28f, 2.4f, 7.0f, 0, C3(240, 240, 236)); f->f |= PF_DECAL | PF_LIT; f->role = 3;
+        lib_photo(0, 6.6f, 0.14f, 3.75f, 1.7f, 0); lib_photo(0, 6.6f, -0.14f, 3.75f, 1.7f, PI_F);   // a cute animal photo on each face
         lib_end(P_BOARD);
     }
     for (int v = 0; v < 2; v++) { lib_begin(); rgb_t c = v ? C3(200, 40, 40) : C3(240, 240, 236); P(M_BOX, 0.8f, 1.6f, 0.6f, 0, 0.8f, 0, c); P(M_BOX, 0.5f, 0.4f, 0.62f, 0, 1.2f, 0, C3(30, 30, 34)); P(M_BOX, 0.9f, 0.2f, 0.7f, 0, 1.7f, 0, v ? C3(240, 240, 236) : C3(40, 90, 190)); lib_end(P_PUMP); }
@@ -837,7 +851,7 @@ static void build_props(void) {
         for (int i = a; i < cmn; i++) cm[i].o[2] -= d.hl;
         lib_end(P_PARKBOAT);
     }
-    for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_end(P_BUSSTOP); }
+    for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_photo(0, 1.45f, -0.72f, 1.2f, 0.75f, 0); lib_photo(0, 1.45f, -0.78f, 1.2f, 0.75f, PI_F); lib_end(P_BUSSTOP); }
     build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds();
     for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
         static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
@@ -901,17 +915,17 @@ static bool is_dead(uint32_t id) { for (int i = 0; i < dead_n; i++) if (dead_ids
 static inline Chunk *chunk_slot(int cx, int cz) { return &chunks[(cz & (CHN - 1)) * CHN + (cx & (CHN - 1))]; }
 
 typedef struct { uint8_t type, w, dmin, dmax, band; } Spawn;   // band: placed at dmin from the road, facing it
-static const Spawn SP_CITY[] = {{P_BLDG, 46, 13, 90, 0}, {P_GARAGE, 2, 16, 80, 0}, {P_HOUSE, 6, 14, 60, 0}, {P_LAMP, 12, 7, 7, 1}, {P_HYDRANT, 5, 7, 7, 1}, {P_BUSSTOP, 3, 8, 8, 1}, {P_BOARD, 3, 14, 30, 0},
+static const Spawn SP_CITY[] = {{P_BLDG, 46, 13, 90, 0}, {P_GARAGE, 2, 16, 80, 0}, {P_HOUSE, 6, 14, 60, 0}, {P_LAMP, 12, 7, 7, 1}, {P_HYDRANT, 5, 7, 7, 1}, {P_BUSSTOP, 3, 8, 8, 1}, {P_BOARD, 4, 14, 30, 0}, {P_BOARD, 2, 15, 15, 1},
                                 {P_PARKED, 14, 6, 6, 1}, {P_MAILBOX, 3, 7, 7, 1}, {P_TREE, 5, 9, 40, 0}, {P_PUMP, 3, 12, 30, 0}, {P_BARREL, 3, 8, 20, 0}, {P_FUEL, 1, 15, 40, 0}, {0, 0, 0, 0, 0}};
 static const Spawn SP_MOUNT[] = {{P_PINE, 50, 9, 255, 0}, {P_BIRCH, 5, 9, 255, 0}, {P_YUCCA, 3, 8, 255, 0}, {P_ROCK, 12, 8, 255, 0}, {P_BOULDER, 6, 12, 255, 0}, {P_CABIN, 3, 16, 120, 0}, {P_SIGN, 4, 7, 7, 1}, {P_POLE, 4, 9, 9, 1}, {P_RANGER, 1, 30, 255, 0}, {P_LOGS, 3, 10, 80, 0}, {0, 0, 0, 0, 0}};
 static const Spawn SP_BEACH[] = {{P_PALM, 30, 8, 120, 0}, {P_UMBR, 18, 10, 200, 0}, {P_LIFEG, 4, 20, 200, 0}, {P_SHACK, 5, 12, 60, 0}, {P_PARKBOAT, 4, 6, 6, 1}, {P_PARKED, 6, 6, 6, 1}, {P_SIGN, 3, 7, 7, 1}, {P_FENCE, 3, 9, 9, 1}, {P_BARREL, 2, 10, 60, 0}, {0, 0, 0, 0, 0}};
 static const Spawn SP_PLAINS[] = {{P_BARN, 4, 20, 160, 0}, {P_SILO, 3, 24, 160, 0}, {P_HAY, 18, 10, 255, 0}, {P_FENCE, 14, 9, 9, 1}, {P_TREE, 16, 10, 255, 0}, {P_HOUSE, 4, 16, 90, 0}, {P_WTOWER, 1, 30, 200, 0},
                                   {P_WINDMILL, 3, 20, 200, 0}, {P_POLE, 8, 9, 9, 1}, {P_MAILBOX, 3, 7, 7, 1}, {P_SIGN, 3, 7, 7, 1}, {P_FUEL, 1, 20, 100, 0},
-                                  {P_PARKED, 3, 12, 60, 0}, {P_BOARD, 3, 14, 40, 0}, {P_SHACK, 2, 16, 120, 0}, {P_BARREL, 3, 10, 80, 0}, {P_ROCK, 4, 10, 255, 0},
+                                  {P_PARKED, 3, 12, 60, 0}, {P_BOARD, 3, 16, 16, 1}, {P_SHACK, 2, 16, 120, 0}, {P_BARREL, 3, 10, 80, 0}, {P_ROCK, 4, 10, 255, 0},
                                   {P_BOULDER, 2, 20, 255, 0}, {P_LOGS, 2, 14, 120, 0}, {P_DERRICK, 1, 40, 255, 0}, {P_CABIN, 1, 20, 140, 0}, {P_BUSSTOP, 1, 8, 8, 1}, {0, 0, 0, 0, 0}};
 static const Spawn SP_DESERT[] = {{P_CACTUS, 30, 8, 255, 0}, {P_YUCCA, 12, 7, 255, 0}, {P_JOSHUA, 9, 10, 255, 0}, {P_ROCK, 10, 8, 255, 0}, {P_MESA, 2, 70, 255, 0}, {P_DERRICK, 3, 25, 255, 0}, {P_TUMBLE, 8, 6, 60, 0}, {P_POLE, 6, 9, 9, 1}, {P_SIGN, 4, 7, 7, 1},
                                   {P_PUMP, 2, 12, 20, 0}, {P_FUEL, 2, 16, 40, 0}, {P_BOULDER, 3, 15, 255, 0}, {P_SHACK, 2, 14, 80, 0}, {P_BARREL, 3, 10, 80, 0},
-                                  {P_PARKED, 2, 12, 60, 0}, {P_BOARD, 2, 14, 40, 0}, {P_WTOWER, 1, 30, 200, 0}, {P_WINDMILL, 1, 25, 200, 0}, {0, 0, 0, 0, 0}};
+                                  {P_PARKED, 2, 12, 60, 0}, {P_BOARD, 2, 16, 16, 1}, {P_WTOWER, 1, 30, 200, 0}, {P_WINDMILL, 1, 25, 200, 0}, {0, 0, 0, 0, 0}};
 static const Spawn SP_FOREST[] = {{P_PINE, 40, 8, 255, 0}, {P_TREE, 36, 8, 255, 0}, {P_LOGS, 5, 10, 100, 0}, {P_CABIN, 3, 16, 100, 0}, {P_RANGER, 1, 30, 255, 0}, {P_ROCK, 6, 9, 255, 0}, {P_SIGN, 3, 7, 7, 1}, {0, 0, 0, 0, 0}};
 // The second kind of forest: autumn woods of reds and golds with birches, chosen in big patches of the forest land.
 static const Spawn SP_WOODS[] = {{P_AUTUMN, 36, 8, 255, 0}, {P_BIRCH, 24, 8, 255, 0}, {P_TREE, 12, 8, 255, 0}, {P_PINE, 6, 9, 255, 0}, {P_LOGS, 5, 10, 100, 0}, {P_CABIN, 3, 16, 100, 0},

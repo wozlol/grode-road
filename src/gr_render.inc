@@ -1,3 +1,4 @@
+#include "gr_photos.h"
 // Drawing. Every visible face becomes one entry in a list with its depth, the list is sorted, and the faces are filled
 // from the farthest to the nearest. The fill is flat, one color per face, shaded by the sun and faded into the haze far away.
 // Edges where two faces meet at an angle get a darker line when Outlines is on. Included by groderoad.c.
@@ -674,6 +675,41 @@ static bool sphere_visible(v3 c, float r, float *z) {
     float limy = (k.z + r) * (midy / foc) + r * 1.2f;
     return fabsf(k.y) <= limy + r;
 }
+// The photos on billboards, bus stops and walls: each object shows its own, picked from its number.
+static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
+    for (int k = 0; k < md->nph; k++) {
+        const float *q = md->ph[k];
+        float a = q[5], sc = o->sc;
+        v3 nl = V3(sinf(a), 0, cosf(a)), rl = V3(-cosf(a), 0, sinf(a));
+        v3 nw = V3(W[0] * nl.x + W[1] * nl.y + W[2] * nl.z, W[3] * nl.x + W[4] * nl.y + W[5] * nl.z, W[6] * nl.x + W[7] * nl.y + W[8] * nl.z);
+        v3 cw = vadd(p, V3((W[0] * q[0] + W[1] * q[1] + W[2] * q[2]) * sc, (W[3] * q[0] + W[4] * q[1] + W[5] * q[2]) * sc, (W[6] * q[0] + W[7] * q[1] + W[8] * q[2]) * sc));
+        if (vdot(nw, vsub(cam_p, cw)) <= 0) continue;   // only the face toward the camera
+        v3 cc[4];
+        for (int i = 0; i < 4; i++) {   // top left, top right, bottom right, bottom left, as seen from the front
+            float u = (i == 1 || i == 2) ? 1 : -1, v = i < 2 ? 1 : -1;
+            v3 l = V3(q[0] + rl.x * q[3] * u, q[1] + q[4] * v, q[2] + rl.z * q[3] * u);
+            cc[i] = to_cam(vadd(p, V3((W[0] * l.x + W[1] * l.y + W[2] * l.z) * sc, (W[3] * l.x + W[4] * l.y + W[5] * l.z) * sc, (W[6] * l.x + W[7] * l.y + W[8] * l.z) * sc)));
+            if (cc[i].z < NEAR_Z) goto next;
+        }
+        {
+            int idx = (int)(((o->id * 2654435761u) >> 8) + (uint32_t)k * 29u) % PH_N;
+            float zc = (cc[0].z + cc[2].z) * 0.5f, fg = fog_of(zc);
+            float lit = 0.62f + 0.38f * fmaxf(0, vdot(nw, sunW));
+            uint16_t t = shade_col(C3(255, 255, 255), lit, 0);
+            int r = ((t >> 11) & 31) * 255 / 31, g = ((t >> 5) & 63) * 255 / 63, b = (t & 31) * 255 / 31;
+            if (lamp_f > 0.3f) { int m = (int)(lamp_f * 235); if (r < m) r = m; if (g < m) g = m; if (b < m) b = m; }   // lit up at night
+            float sx[4], sy[4], sw[4];
+            for (int i = 0; i < 4; i++) { float iz = 1.0f / cc[i].z; sx[i] = midx + cc[i].x * iz * foc; sy[i] = midy - cc[i].y * iz * foc; sw[i] = iz; }
+#ifdef SDLGL
+            gl_photo(sx, sy, sw, idx, r, g, b, fg, 2);
+#else
+            uint16_t col = shade_col(C3(PHOTO_AVG[idx][0], PHOTO_AVG[idx][1], PHOTO_AVG[idx][2]), lit, fg);
+            put_tri(cc[0], cc[1], cc[2], col, 0, 0, 2); put_tri(cc[0], cc[2], cc[3], col, 0, 0, 2);
+#endif
+        }
+    next:;
+    }
+}
 static float lod_mul = 1;
 static void draw_objects(void) {
     lod_mul = fmaxf(1, dist_mul());
@@ -714,6 +750,7 @@ static void draw_objects(void) {
             tx_skip = is_animal(o->type) || o->type == P_PRIZE;
             draw_model(md->p, md->n, W, p, o->sc, z, 0, o->flash > 0, md->rad * o->sc > 6 ? 3 : 1);
             tx_skip = false;
+            if (md->nph && z < 260) draw_photos(o, md, W, p);
             paint_id = 0; vary_k = 1; vary_w = 0; tx_cls = TC_THING;
         }
     }
