@@ -1519,6 +1519,7 @@ int main(int argc, char **argv) {
                 chunks_update(pc.p.x, pc.p.z, 1000);
             }
         }
+        if (getenv("GR_PVIEW")) pview_first = atoi(getenv("GR_PVIEW"));
         if (getenv("GR_PRIZES")) {   // test: all prizes in rows ahead of the car
             v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)), r = V3(cosf(pc.yaw), 0, -sinf(pc.yaw));
             int first = atoi(getenv("GR_PRIZES"));

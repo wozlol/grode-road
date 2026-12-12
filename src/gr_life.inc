@@ -414,14 +414,18 @@ static void build_farm(void) {
 }
 
 // ---------- prizes: 32 things to find, each one checked off the Found list the first time
-#define NPRIZE 32
-static const char *const PRIZE_NAME[NPRIZE] = {
+#define NPRIZE 256
+#define NPRIZE1 32
+static const char *const PRIZE_NAME1[NPRIZE1] = {
     "Rubber Duck", "Donut", "Trophy", "Beach Ball", "Gumball Machine", "Garden Gnome", "Ice Cream Cone", "Pineapple",
     "Disco Ball", "Teddy Bear", "Gift Box", "Telescope", "Birthday Cake", "Snow Globe", "Toy Robot", "Toy Rocket",
     "Lava Lamp", "Jukebox", "Hot Air Balloon", "Watermelon", "Cupcake", "Alarm Clock", "Globe", "Rain Boot",
     "Spinning Top", "Lighthouse", "Pizza Slice", "Teapot", "Piggy Bank", "Acorn", "Rubber Ball Pile", "Kite"};
+#include "gr_prizes2.inc"
+static const char *prize_name(int k) { return k < NPRIZE1 ? PRIZE_NAME1[k] : PRIZE_NAME2[(k - NPRIZE1) % 224]; }
 static void build_prizes(void) {
-    for (int v = 0; v < NPRIZE && v < NVAR; v++) {
+    for (int v = 0; v < NPRIZE; v++) {
+        if (v >= NPRIZE1) { lib_begin(); build_prize2(v - NPRIZE1); lib_end(P_PRIZE); continue; }
         lib_begin();
         rgb_t W = C3(244, 242, 236), R = C3(220, 50, 50), Y = C3(250, 210, 40), B = C3(60, 120, 220), G = C3(60, 170, 80), PK = C3(240, 150, 190), BR = C3(130, 84, 50), GO = C3(236, 190, 60), K = C3(30, 30, 34), S = C3(200, 204, 212);
         switch (v) {

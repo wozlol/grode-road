@@ -325,7 +325,7 @@ static void progress_load(void) {   // everything saved: the World page, tuning,
     int ws = settings_get("gr_seed", 0);
     if (ws == 0) new_seed();   // the same world every start, until Make a New World
     else wseed = (uint32_t)ws;
-    best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); found_mask = (uint32_t)settings_get("gr_found", 0);
+    best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); found_mask[0] = (uint32_t)settings_get("gr_found", 0); for (int i = 1; i < 8; i++) { char b[12]; snprintf(b, sizeof b, "gr_found%d", i); found_mask[i] = (uint32_t)settings_get(b, 0); }
     unlocked = settings_get("gr_unl", 0); chests = settings_get("gr_chests", 0);
     outlines = settings_get("gr_edges", 1) != 0;
     spec.model = settings_get("gr_car", 0) % 4; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;

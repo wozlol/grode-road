@@ -456,19 +456,23 @@ static void loot_take(Obj *o) {
     for (int i = 0; i < 24; i++) prt_add(PK_GLINT, V3(o->x, o->y + 1, o->z), vadd(vmul(rnd_dir(), frange(2, 6)), V3(0, 5, 0)), 0.3f, frange(0.6f, 1.4f));
     say("Coins +250");
 }
-static uint32_t found_mask;   // which prizes are on the Found list
+static uint32_t found_mask[8];   // which prizes are on the Found list, one bit each for 256
+static inline bool found_has(int k) { return found_mask[k >> 5] >> (k & 31) & 1; }
+static int found_count(void) { int n = 0; for (int k = 0; k < NPRIZE; k++) n += found_has(k); return n; }
+static void found_save(void) { settings_set("gr_found", (int32_t)found_mask[0]); for (int i = 1; i < 8; i++) { char b[12]; snprintf(b, sizeof b, "gr_found%d", i); settings_set(b, (int32_t)found_mask[i]); } }
 static void prize_take(Obj *o) {
     o->alive = 0;
     mark_dead(o->id);
     coins += 500;
     settings_set("gr_coins", coins);
     int k = o->var % NPRIZE;
-    bool first = !(found_mask >> k & 1);
-    found_mask |= 1u << k;
-    settings_set("gr_found", (int32_t)found_mask);
+    bool first = !found_has(k);
+    found_mask[k >> 5] |= 1u << (k & 31);
+    found_save();
     for (int i = 0; i < 30; i++) prt_add(PK_GLINT, V3(o->x, o->y + 1, o->z), vadd(vmul(rnd_dir(), frange(2, 7)), V3(0, 6, 0)), 0.3f, frange(0.6f, 1.6f));
     char b[64];
-    snprintf(b, sizeof b, first ? "Found %s, New on the List" : "Found %s, Coins +500", PRIZE_NAME[k]);
+    snprintf(b, sizeof b, first ? "Found %s, New on the List" : "Found %s, Coins +500", prize_name(k));
+    if (first && found_count() == NPRIZE) snprintf(b, sizeof b, "All %d Prizes Found", NPRIZE);
     say(b);
 }
 static void obj_destroy(Obj *o, v3 src, float kick) {

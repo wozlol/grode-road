@@ -295,19 +295,18 @@ static void draw_menu(void) {
 static int f_page;
 static void draw_found(void) {
     darken(0, 0, RW, RH);
-    int n = 0;
-    for (int i = 0; i < NPRIZE; i++) n += found_mask >> i & 1;
+    int n = found_count();
     char b[48];
-    snprintf(b, sizeof b, "Found List  %d of %d", n, NPRIZE);
+    if (n == NPRIZE) snprintf(b, sizeof b, "Found List  All %d Found", NPRIZE); else snprintf(b, sizeof b, "Found List  %d of %d", n, NPRIZE);
     text_c(F1, b, RW / 2, 4, GOLD);
     int pages = (NPRIZE + 31) / 32;
     if (f_page >= pages) f_page = 0;
     for (int k = 0; k < 32; k++) {
         int i = f_page * 32 + k;
         if (i >= NPRIZE) break;
-        bool got = found_mask >> i & 1;
+        bool got = found_has(i);
         int x = k < 16 ? 8 : RW / 2 + 4, y = 24 + (k % 16) * 13;
-        snprintf(b, sizeof b, "%d  %s", i + 1, got ? PRIZE_NAME[i] : "? ? ?");
+        snprintf(b, sizeof b, "%d  %s", i + 1, got ? prize_name(i) : "? ? ?");
         text(F0, b, x, y, got ? WHITE : DIM);
     }
     if (pages > 1) { snprintf(b, sizeof b, "Page %d of %d", f_page + 1, pages); text_c(F0, b, RW / 2, RH - 10, DIM); }
