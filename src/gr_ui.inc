@@ -115,6 +115,7 @@ static void draw_hud(void) {
     if (glass) {   // glass panels behind each part: black for the numbers, gray for the guide, beige for the health bar
         int sw = 8 + text_w(F1, b) + text_w(F0, "MPH");
         if (pc.cruise) sw += text_w(F0, "Cruise 000") + 6;
+        if (hand_on) sw += text_w(F0, "Handbrake") + 6;
         gl_glass(1, 1, sw, 19, 0);
         char m[24], c2[24];
         snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "$%d", coins);
@@ -124,7 +125,9 @@ static void draw_hud(void) {
     }
     text(F1, b, 4, 3, WHITE);
     text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
-    if (pc.cruise) { char cb[24]; snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); text(F0, cb, 6 + text_w(F1, b) + text_w(F0, "MPH ") + 2, 6, GOLD); }
+    int hx = 6 + text_w(F1, b) + text_w(F0, "MPH ") + 2;
+    if (pc.cruise) { char cb[24]; snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); text(F0, cb, hx, 6, GOLD); hx += text_w(F0, cb) + 6; }
+    if (hand_on) text(F0, "Handbrake", hx, 6, rgb565(255, 86, 70));   // shown while the handbrake is held
     snprintf(b, sizeof b, "%d", mayhem);
     text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD);
     snprintf(b, sizeof b, "$%d", coins);

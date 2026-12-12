@@ -201,6 +201,9 @@ static void game_frame(float dt) {
             float pin = (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);
             fly_update(dt, pin, st, kdown(K_W) ? 1.0f : 0, kdown(K_S) ? 1.0f : 0);
         } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
+        static int test_hand = -1;
+        if (test_hand < 0) test_hand = getenv("GR_HAND") != NULL;   // test: show the handbrake as held
+        hand_on = (kdown(K_LSHIFT) || test_hand) && !fly.on && !ufo_holds();
         if (pc.dead) fly.on = false;
         if (pc.cd > 0) pc.cd -= dt;   // rockets reload driving, flying and carried alike
         ufo_update(dt, (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0), st, kdown(K_LSHIFT));

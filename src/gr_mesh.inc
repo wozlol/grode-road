@@ -403,7 +403,7 @@ static void build_sports(const CarSpec *c) {
 }
 
 // ---------- traffic vehicles, with random parts and colors
-enum { V_SEDAN, V_HATCH, V_WAGON, V_PICKUP, V_VAN, V_BOXTRUCK, V_RV, V_BUS, V_SPORT, V_KINDS };
+enum { V_SEDAN, V_HATCH, V_WAGON, V_PICKUP, V_VAN, V_BOXTRUCK, V_RV, V_BUS, V_SPORT, V_SUV, V_COUPE, V_JEEP, V_MINI, V_LIMO, V_ICE, V_TOW, V_CLASSIC, V_KINDS };
 enum { T_NONE, T_BOAT, T_CAMPER, T_UTIL };
 typedef struct { float hl, hw, hh; } Dims;
 
@@ -499,6 +499,103 @@ static void build_vehicle(int kind, Dims *d) {
         lamps(W * 0.5f, 0.95f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
         for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.15f), L * 0.5f - 1.3f, 0.9f, 0.3f, rim); wheel(s * (W * 0.5f - 0.15f), -L * 0.22f, 0.9f, 0.3f, rim); }
         H = 3.6f;
+        break;
+    }
+    case V_SUV: {   // tall and boxy, sometimes a roof rack and a spare wheel on the back
+        L = frange(4.5f, 5.0f); W = frange(1.9f, 2.0f);
+        P(BODY[BD_SEDAN], W, 0.8f, L, 0, 0.45f, 0, col);
+        P(BODY[BD_CAB_WAGON], W * 0.92f, frange(0.58f, 0.68f), L * 0.68f, 0, 1.2f, -L * 0.13f, col2);
+        PD(M_BOX, W + 0.06f, 0.22f, L * 0.9f, 0, 0.5f, 0, dark);   // dark lower cladding
+        if (frand() < 0.5f) for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.06f, 0.06f, L * 0.5f, s * W * 0.38f, 1.88f, -L * 0.13f, dark);
+        if (frand() < 0.4f) PR(M_WHEEL, 0.72f, 0.25f, 0.72f, 0, 1.0f, -L * 0.5f - 0.14f, 0, PI_F / 2, 0, C3(30, 30, 32));
+        lamps(W * 0.5f, 0.95f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.12f), L * 0.31f, 0.8f, 0.27f, rim); wheel(s * (W * 0.5f - 0.12f), -L * 0.31f, 0.8f, 0.27f, rim); }
+        H = 1.95f;
+        break;
+    }
+    case V_COUPE: {   // low two door with a fastback
+        L = frange(4.2f, 4.6f); W = 1.85f;
+        P(BODY[BD_SEDAN], W, 0.55f, L, 0, 0.3f, 0, col);
+        P(BODY[BD_S1_CAB], W * 0.84f, 0.46f, L * 0.48f, 0, 0.8f, -L * 0.06f, col2);
+        if (frand() < 0.35f) P(M_WEDGE, W * 0.85f, 0.08f, 0.22f, 0, 0.9f, -L * 0.5f + 0.15f, frand() < 0.5f ? dark : col);
+        if (frand() < 0.4f) for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.03f, 0.06f, L * 0.9f, s * (W * 0.5f + 0.01f), 0.62f, 0, chrome);
+        lamps(W * 0.5f, 0.62f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.32f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.12f), L * 0.32f, 0.64f, 0.24f, rim); wheel(s * (W * 0.5f - 0.12f), -L * 0.32f, 0.66f, 0.26f, rim); }
+        H = 1.32f;
+        break;
+    }
+    case V_JEEP: {   // an open top off roader with a roll bar and a spare wheel
+        L = frange(3.8f, 4.2f); W = 1.8f;
+        P(M_BOX, W, 0.75f, L, 0, 0.85f, 0, col);
+        P(M_BOX, W * 0.9f, 0.2f, L * 0.36f, 0, 1.3f, L * 0.3f, col);   // the hood
+        P(M_BOX, W * 0.9f, 0.5f, 0.06f, 0, 1.55f, L * 0.1f, C3(40, 55, 75));   // windshield
+        for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.08f, 0.9f, 0.08f, s * W * 0.42f, 1.65f, -L * 0.15f, dark);
+        P(M_BOX, W * 0.9f, 0.08f, 0.08f, 0, 2.1f, -L * 0.15f, dark);   // roll bar
+        PD(M_BOX, W * 0.7f, 0.3f, 0.5f, 0, 1.35f, -L * 0.05f, C3(60, 50, 44));   // seats
+        PR(M_WHEEL, 0.8f, 0.28f, 0.8f, 0, 1.1f, -L * 0.5f - 0.15f, 0, PI_F / 2, 0, C3(30, 30, 32));
+        lamps(W * 0.5f, 1.05f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.25f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.05f), L * 0.32f, 0.86f, 0.32f, rim); wheel(s * (W * 0.5f - 0.05f), -L * 0.3f, 0.86f, 0.32f, rim); }
+        H = 2.15f;
+        break;
+    }
+    case V_MINI: {   // a tiny round city car
+        L = frange(2.5f, 2.9f); W = 1.5f;
+        P(M_ICO, W, 1.2f, L, 0, 0.95f, 0, col);
+        PD(M_ICO, W * 0.9f, 0.5f, L * 0.75f, 0, 1.2f, -0.05f, C3(40, 55, 75));   // the window band
+        if (col2 != col) PD(M_BOX, W * 0.8f, 0.06f, L * 0.4f, 0, 1.58f, -0.1f, col2);
+        lamps(W * 0.45f, 0.75f, L * 0.48f, -L * 0.48f, 0.22f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.1f), L * 0.3f, 0.5f, 0.2f, rim); wheel(s * (W * 0.5f - 0.1f), -L * 0.3f, 0.5f, 0.2f, rim); }
+        H = 1.58f;
+        break;
+    }
+    case V_LIMO: {   // a long stretch car, black or white with dark windows
+        L = frange(6.8f, 7.6f); W = 1.95f;
+        rgb_t lc = frand() < 0.6f ? C3(24, 24, 28) : C3(240, 240, 236);
+        P(BODY[BD_SEDAN], W, 0.6f, L, 0, 0.3f, 0, lc);
+        P(BODY[BD_CAB_SEDAN], W * 0.9f, 0.5f, L * 0.66f, 0, 0.86f, -L * 0.05f, lc);
+        for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.03f, 0.3f, L * 0.55f, s * (W * 0.45f), 1.08f, -L * 0.05f, C3(30, 34, 40));
+        PD(M_BOX, W + 0.04f, 0.14f, 0.18f, 0, 0.45f, L * 0.5f, chrome); PD(M_BOX, W + 0.04f, 0.14f, 0.18f, 0, 0.45f, -L * 0.5f, chrome);
+        lamps(W * 0.5f, 0.68f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.12f), L * 0.36f, 0.66f, 0.22f, rim); wheel(s * (W * 0.5f - 0.12f), -L * 0.36f, 0.66f, 0.22f, rim); }
+        H = 1.36f;
+        break;
+    }
+    case V_ICE: {   // an ice cream truck: pastel van, a serving window, a big cone on the roof
+        L = frange(5.0f, 5.6f); W = 2.1f; H = 1.95f;
+        static const rgb_t IC[4] = {C3(250, 200, 220), C3(190, 230, 250), C3(250, 246, 200), C3(200, 246, 214)};
+        rgb_t bc = IC[rnd32() % 4], sc = IC[(rnd32() % 3 + 1 + (bc == IC[0] ? 0 : 1)) % 4];
+        P(BODY[BD_VAN], W, H, L, 0, 0.45f, 0, bc);
+        for (int s = -1; s <= 1; s += 2) { PD(M_BOX, 0.03f, 0.18f, L * 0.9f, s * (W * 0.5f + 0.01f), 0.8f, 0, sc)->f |= PF_DECAL; PD(M_BOX, 0.03f, 0.7f, 1.4f, s * (W * 0.5f + 0.012f), 1.6f, -0.3f, C3(40, 55, 75)); }
+        PR(M_CONE6, 0.7f, 1.0f, 0.7f, 0, 2.95f, -0.4f, 0, PI_F, 0, C3(214, 166, 100));   // the cone, point down
+        P(M_ICO, 0.85f, 0.75f, 0.85f, 0, 3.6f, -0.4f, frand() < 0.5f ? C3(250, 170, 196) : C3(250, 244, 230));   // a scoop
+        lamps(W * 0.5f, 0.85f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.12f), L * 0.33f, 0.74f, 0.25f, rim); wheel(s * (W * 0.5f - 0.12f), -L * 0.32f, 0.74f, 0.25f, rim); }
+        H = 4.0f;
+        break;
+    }
+    case V_TOW: {   // a tow truck with a boom and a hook, amber lights on top
+        L = frange(6.2f, 6.8f); W = 2.2f;
+        P(BODY[BD_TRUCKCAB], W, 1.8f, 2.2f, 0, 0.55f, L * 0.5f - 1.1f, col);
+        P(M_BOX, W, 0.4f, L - 2.2f, 0, 0.95f, -1.1f, dark);   // the bed
+        PR(M_BOX, 0.25f, 0.25f, 2.6f, 0, 2.1f, -L * 0.5f + 1.0f, 0, 0.5f, 0, col2 == col ? C3(220, 180, 40) : col2);   // the boom
+        PD(M_BOX, 0.05f, 0.9f, 0.05f, 0, 1.55f, -L * 0.5f - 0.1f, dark);   // the hook line
+        p = PD(M_BOX, W * 0.7f, 0.12f, 0.2f, 0, 2.42f, L * 0.5f - 1.4f, C3(250, 170, 30)); p->f |= PF_GLOW;
+        lamps(W * 0.5f, 0.95f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.15f), L * 0.5f - 1.1f, 0.9f, 0.3f, rim); wheel(s * (W * 0.5f - 0.15f), -L * 0.28f, 0.9f, 0.45f, rim); }
+        H = 2.6f;
+        break;
+    }
+    case V_CLASSIC: {   // a rounded forties style car with big fenders and chrome
+        L = frange(4.6f, 5.0f); W = 1.85f;
+        P(BODY[BD_SEDAN], W * 0.82f, 0.62f, L, 0, 0.42f, 0, col);
+        P(BODY[BD_CAB_SEDAN], W * 0.78f, 0.6f, L * 0.42f, 0, 1.0f, -L * 0.1f, col2);
+        for (int s = -1; s <= 1; s += 2) for (int e = -1; e <= 1; e += 2) P(M_ICO, 0.5f, 0.75f, 1.35f, s * (W * 0.5f - 0.2f), 0.75f, e * L * 0.31f, col);   // fenders
+        for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.3f, 0.06f, L * 0.36f, s * (W * 0.5f - 0.15f), 0.42f, 0, dark);   // running boards
+        PD(M_BOX, W * 0.9f, 0.14f, 0.16f, 0, 0.48f, L * 0.5f + 0.05f, chrome); PD(M_BOX, W * 0.9f, 0.14f, 0.16f, 0, 0.48f, -L * 0.5f - 0.05f, chrome);
+        PD(M_BOX, W * 0.3f, 0.32f, 0.04f, 0, 0.8f, L * 0.5f + 0.01f, chrome);   // grille
+        lamps(W * 0.5f, 0.95f, L * 0.5f - 0.15f, -L * 0.5f + 0.1f, 0.2f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.2f), L * 0.31f, 0.7f, 0.22f, C3(240, 240, 236)); wheel(s * (W * 0.5f - 0.2f), -L * 0.31f, 0.7f, 0.22f, C3(240, 240, 236)); }
+        H = 1.62f;
         break;
     }
     default: {   // a bus

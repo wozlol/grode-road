@@ -20,6 +20,8 @@ Prizes sit on top of parking garages and on some flat roofs: a rubber duck, a do
 
 The farms have fenced fields, barns, silos and grain bins, water towers and windmills, herds of cows, sheep, horses and goats, and pens of pigs. Deer, bears and rabbits live in the woods and mountains, with llamas up high. Dogs and big cats roam the city streets, yards and farms. The desert has camels, ostriches and big lizards, and parts of it are golden savanna with acacia trees, zebra herds, giraffes and elephants. Now and then, far out in the open fields, stands a giant animal as tall as a building. Get close and it runs off and is gone in a cloud of dust. Ravens, rooks, jackdaws, magpies, jays and nutcrackers walk and peck, sit on poles and roofs, take off when you come near, and mob any saucer that shows up. Animals are never hurt, they dash off in a puff of dust.
 
+Traffic has drivers of every kind: calm, in a hurry, timid, distracted, show offs and truckers. They pass slow cars when the other lane is clear, signal when they move over, brake with their lights, dodge you when you come at them, pull over for a rest now and then, and put on their hazard lights after a crash before getting back on the road. Every vehicle rides on springs, and heavy ones lean and sway with their weight. Out on the roads are sedans, hatchbacks, wagons, coupes, SUVs, pickups, open top off roaders, tiny bubble cars, vans, box trucks, RVs, buses, sports cars, limos, tow trucks, forties classics and ice cream trucks.
+
 If a treasure ever lands somewhere you cannot reach, open the menu and choose Skip This Treasure.
 
 ## Controls
@@ -31,7 +33,7 @@ If a treasure ever lands somewhere you cannot reach, open the menu and choose Sk
 | Brake and reverse | B | Down or S |
 | Rocket | X | Space |
 | Change view | Y | V |
-| Handbrake | L1 | Shift |
+| Handbrake | L1 | Either Shift |
 | Cruise | L2 | Caps Lock |
 | Camera nearer and farther | R2 and R1 | Minus and Equals |
 | Map | Select | Tab |

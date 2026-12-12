@@ -877,7 +877,7 @@ static bool kdown(uint16_t c);
 // Button numbers are SDL's, 100 and 101 are the L2 and R2 triggers. SDL's B is the right button, marked A on Nintendo style handhelds.
 enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_VIEW, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_FLY, CA_N };
 static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Change View", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off", "Fly or Land"};
-static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "V", "Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F"};
+static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "V", "Either Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F"};
 #define BT_L2 100
 #define BT_R2 101
 #define BT_L1R1 102   // L1 and R1 pressed together
@@ -897,6 +897,7 @@ static bool kdown(uint16_t c) {
     const Uint8 *ks = SDL_GetKeyboardState(NULL);
     if (pad_k[c]) return true;
     if (state != ST_PLAY) return ks[c];
+    if (c == K_LSHIFT && !ca_key[CA_HAND] && ks[SDL_SCANCODE_RSHIFT]) return true;   // either Shift is the handbrake
     for (int a = 0; a < CA_N; a++) if (ca_key[a] && ka_match(a, c) && ks[ca_key[a]]) return true;
     int o = key_owner(c);
     return ks[c] && (o < 0 || ka_match(o, c));   // a key learned for another action no longer does its usual job
@@ -1119,7 +1120,7 @@ static void save_shot(const char *path) {
         SDL_Log("parts %d of %d, count: cow %d sheep %d horse %d goat %d pig %d deer %d rabbit %d ffence %d prize %d barn %d silo %d garage %d bldg %d", lib_used, LIB_CAP, n[P_COW], n[P_SHEEP], n[P_HORSE], n[P_GOAT], n[P_PIG], n[P_DEER], n[P_RABBIT], n[P_FFENCE], n[P_PRIZE], n[P_BARN], n[P_SILO], n[P_GARAGE], n[P_BLDG]);
         int gn = 0; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) gn += chunks[i].o[k].alive && chunks[i].o[k].sc > 3 && is_animal(chunks[i].o[k].type);
         SDL_Log("giants %d", gn);
-        for (int i = 0; i < MAXVEH; i++) if (veh[i].on) { Veh *v = &veh[i]; float t = road_top(v->p.x, v->p.z, v->p.y + 1); SDL_Log("veh %d kind %d state %d above road %.2f pitch %.3f bridge %.1f bp %.3f br %.3f", i, v->kind, v->state, v->p.y - t, v->pitch, deck_h(v->p.x, v->p.z) > -1e8f ? deck_h(v->p.x, v->p.z) - road_h(v->p.x, v->p.z) : 0.0f, v->bp, v->br); }
+        for (int i = 0; i < MAXVEH; i++) if (veh[i].on) { Veh *v = &veh[i]; float t = road_top(v->p.x, v->p.z, v->p.y + 1); SDL_Log("veh %d kind %d who %d act %d lat %.1f cur %.1f brk %d state %d above road %.2f pitch %.3f bridge %.1f bp %.3f br %.3f", i, v->kind, v->who, v->act, v->lat, v->cur, v->brk, v->state, v->p.y - t, v->pitch, deck_h(v->p.x, v->p.z) > -1e8f ? deck_h(v->p.x, v->p.z) - road_h(v->p.x, v->p.z) : 0.0f, v->bp, v->br); }
         SDL_Log("dog %d cat %d lizard %d ostrich %d camel %d llama %d bear %d zebra %d giraffe %d elephant %d acacia %d", n[P_DOG], n[P_CAT], n[P_LIZARD], n[P_OSTRICH], n[P_CAMEL], n[P_LLAMA], n[P_BEAR], n[P_ZEBRA], n[P_GIRAFFE], n[P_ELEPHANT], n[P_ACACIA]);
     }
     uint8_t *px = malloc((size_t)scr_w * scr_h * 4);
@@ -1303,6 +1304,22 @@ int main(int argc, char **argv) {
                 }
             }
             if (!done) SDL_Log("test: none found");
+        }
+        if (getenv("GR_LINEUP")) {   // test: nine vehicle kinds from the number given, parked in a row beside the road, side on
+            int k0 = atoi(getenv("GR_LINEUP"));
+            for (int n = 0; n < 3 && k0 + n < V_KINDS; n++) {
+                Veh *v = &veh[n];
+                memset(v, 0, sizeof *v);
+                mset(v->parts, 34);
+                build_vehicle(k0 + n, &v->d);
+                v->np = (uint8_t)cmn; v->kind = (uint8_t)(k0 + n);
+                v->on = 1; v->state = 1; v->hp = 100; v->burn = 1; v->pers = 1;
+                v->yaw = pc.yaw - 1.5708f;
+                float f = 9 + n * 4.2f, side = (n - 1) * 7.5f;
+                v->p = V3(pc.p.x + sinf(pc.yaw) * f + cosf(pc.yaw) * side, 0, pc.p.z + cosf(pc.yaw) * f - sinf(pc.yaw) * side);
+                v->p.y = floor_at(v->p.x, v->p.z, pc.p.y + 3);
+            }
+            spawn_t = 1e9f;
         }
         if (getenv("GR_NEAR")) {   // test: park facing the nearest thing of a kind, by name
             static const char *const NM[] = {"board", "busstop", "cow", "sheep", "horse", "goat", "pig", "deer", "rabbit", "ffence", "prize", "barn", "silo", "wtower", "windmill", "dog", "cat", "lizard", "ostrich", "camel", "llama", "bear", "zebra", "giraffe", "elephant", "acacia"};
