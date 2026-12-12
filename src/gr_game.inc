@@ -1,0 +1,1202 @@
+// The game: the player's car, traffic with trailers, rockets, blasts, flying and crumbling pieces, sparks and smoke,
+// treasure maps and chests. Included by groderoad.c.
+
+#define GRAV 15.0f
+
+// ---------- ground heights kept in two grids, 8 m and 24 m, so the land is worked out once per point
+typedef struct { int32_t ix, iz; float h; rgb_t col; uint8_t ok; } TCell;
+#ifdef SDLGL
+#define TC_N 128   // ground squares kept, enough for the farthest Draw Distance
+#else
+#define TC_N 64
+#endif
+static TCell *tcache[2];
+static const float TC_SZ[2] = {8.0f, 24.0f};
+static TCell *tcell(int lod, int ix, int iz) {
+    TCell *c = &tcache[lod][(iz & (TC_N - 1)) * TC_N + (ix & (TC_N - 1))];
+    if (!c->ok || c->ix != ix || c->iz != iz) {
+        float s = TC_SZ[lod], x = ix * s, z = iz * s;
+        BMix m;
+        biome_mix(x, z, &m);
+        c->h = ground_h_m(x, z, &m);
+        c->col = ground_color(ix, iz, x + s * 0.5f, z + s * 0.5f, m.dom);
+        c->ix = ix; c->iz = iz; c->ok = 1;
+    }
+    return c;
+}
+// The height of the drawn ground, on the same two triangles per square the picture uses.
+static float mesh_h(float x, float z) {
+    float fx = x / TC_SZ[0], fz = z / TC_SZ[0], x0 = floorf(fx), z0 = floorf(fz);
+    int ix = (int)x0, iz = (int)z0;
+    float u = fx - x0, w = fz - z0;
+    float h00 = tcell(0, ix, iz)->h, h10 = tcell(0, ix + 1, iz)->h, h01 = tcell(0, ix, iz + 1)->h, h11 = tcell(0, ix + 1, iz + 1)->h;
+    if (h00 < 0) h00 = 0;
+    if (h10 < 0) h10 = 0;
+    if (h01 < 0) h01 = 0;
+    if (h11 < 0) h11 = 0;
+    if (w >= u) return h00 + (h11 - h01) * u + (h01 - h00) * w;
+    return h00 + (h10 - h00) * u + (h11 - h10) * w;
+}
+static float water_depth(float x, float z) {   // above zero where the land under the water surface is lower than it
+    float h = ground_h(x, z);
+    return h < 0 ? -h : 0;
+}
+// The top of any ramp at a point, or a very low number. A ramp counts only when the car is not far under its top.
+// ramp_block is set when the point is on a ramp that is too tall to drive onto from there, like its back.
+static bool ramp_block;
+static float ramp_h(float x, float z, float yref) {
+    int ccx = (int)floorf(x / CHUNK), ccz = (int)floorf(z / CHUNK);
+    float best = -1e9f;
+    for (int cz = ccz - 1; cz <= ccz + 1; cz++) for (int cx = ccx - 1; cx <= ccx + 1; cx++) {
+        Chunk *c = chunk_get(cx, cz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            const Obj *o = &c->o[i];
+            if (o->type != P_RAMP || !o->alive) continue;
+            const RampDef *r = &RD[o->var % NRAMP];
+            float dx = x - o->x, dz = z - o->z;
+            if (fabsf(dx) > 14 || fabsf(dz) > 14) continue;
+            float sy = sinf(o->yaw), cy = cosf(o->yaw), is = 1 / (o->sc > 0.1f ? o->sc : 1);
+            float lz = (dx * sy + dz * cy) * is, lx = (dx * cy - dz * sy) * is;   // in the ramp's own size
+            if (fabsf(lx) > r->w * 0.5f + 0.3f) continue;
+            float h = ramp_prof(r, lz + ramp_len(r) * 0.5f);
+            if (h < 0) continue;
+            h = h * o->sc + o->y;
+            if (yref > h - 1.0f) { if (h > best) best = h; }
+            else ramp_block = true;
+        }
+    }
+    return best;
+}
+// What a wheel stands on: the ground, a raised road when it is above the road's top, or a ramp.
+static float floor_at(float x, float z, float yref) {
+    float g = mesh_h(x, z);
+    float d = deck_h(x, z);
+    if (d > g && yref > d - 1.6f) g = d;
+    float r = ramp_h(x, z, yref);
+    return r > g ? r : g;
+}
+
+// ---------- game state
+typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL } state_t;
+static state_t state = ST_TITLE;
+static bool driving;   // a drive has started since the program came up
+static CarSpec spec = {0, 2, 0, 0, 0};
+static MPart pcar[48];
+static int pcn;
+static CarDims cdim;
+
+// ---------- the Shop: free tuning of how the car drives. Each row is a list of steps, Stock is what the car comes with.
+enum { TU_TOP, TU_ACC, TU_CURVE, TU_GRIP, TU_BRAKE, TU_STEER, TU_SLIDE, TU_TOUGH, TU_AIR, TU_ROCKET, TU_N };
+static const float TOP_MPH[9] = {90, 110, 130, 150, 170, 190, 210, 230, 250};
+static const float ACC_V[10] = {5, 6.5f, 8, 9.5f, 11, 12.5f, 14, 16, 18, 21};
+static const float GRIP_V[10] = {4, 5, 6, 7, 8, 9, 10, 11.5f, 13, 15};
+static const float BRAKE_V[6] = {12, 16, 20, 25, 30, 36};
+static const float STEER_V[5] = {0.6f, 0.8f, 1.0f, 1.2f, 1.45f};
+static const float SLIDE_V[4] = {3.0f, 1.6f, 0.9f, 0.4f};    // side grip with the handbrake on
+static const float TOUGH_V[5] = {1.6f, 1.0f, 0.6f, 0.3f, 0};  // how much of the damage counts
+static const float AIR_V[3] = {0, 0.25f, 0.8f};             // steering in the air
+static const float ROCKET_V[4] = {0.6f, 0.3f, 0.15f, 0.08f};  // seconds between rockets
+static const int TU_COUNT[TU_N] = {9, 10, 5, 10, 6, 5, 4, 5, 3, 4};
+enum { CV_LOW, CV_EVEN, CV_TURBO, CV_ELECTRIC, CV_TRUCK };
+static int tune[TU_N] = {2, 3, 1, 6, 3, 2, 1, 1, 1, 1};
+static int tune_preset;   // 0 Stock, then the presets, NPRESET means the rows were changed by hand
+#define NPRESET 8
+static const int PRESET[NPRESET][TU_N] = {
+    {0},                                  // Stock, filled from the car
+    {6, 7, 1, 8, 4, 3, 1, 1, 1, 1},       // Supercar
+    {4, 6, 0, 4, 2, 1, 2, 1, 1, 1},       // Muscle Car
+    {4, 5, 2, 7, 3, 3, 1, 1, 1, 1},       // Tuner
+    {3, 5, 1, 6, 3, 3, 2, 2, 2, 1},       // Rally
+    {3, 7, 3, 7, 3, 2, 1, 1, 1, 1},       // Electric
+    {8, 9, 1, 9, 5, 4, 1, 1, 1, 2},       // Hypercar
+    {1, 3, 4, 2, 1, 0, 1, 3, 2, 1},       // Monster Truck
+};
+static int nearest(const float *v, int n, float x) { int b = 0; for (int i = 1; i < n; i++) if (fabsf(v[i] - x) < fabsf(v[b] - x)) b = i; return b; }
+static void stock_tune(int *t) {
+    const CarDims *d = &CDIM[spec.model % 3];
+    t[TU_TOP] = nearest(TOP_MPH, 9, d->top * 2.237f); t[TU_ACC] = nearest(ACC_V, 10, d->accel); t[TU_CURVE] = CV_EVEN; t[TU_GRIP] = nearest(GRIP_V, 10, d->grip);
+    t[TU_BRAKE] = 3; t[TU_STEER] = 2; t[TU_SLIDE] = 1; t[TU_TOUGH] = 1; t[TU_AIR] = 1; t[TU_ROCKET] = 1;
+}
+static void tune_apply(void) {   // the car's driving numbers from the Shop rows
+    if (tune_preset == 0) stock_tune(tune);
+    else if (tune_preset < NPRESET) memcpy(tune, PRESET[tune_preset], sizeof tune);
+    cdim.top = TOP_MPH[tune[TU_TOP]] / 2.237f;
+    cdim.accel = ACC_V[tune[TU_ACC]];
+    cdim.grip = GRIP_V[tune[TU_GRIP]];
+}
+static float accel_curve(float u) {   // the pull at a share u of top speed, 1 is the car's acceleration figure
+    if (u < 0) u = 0;
+    if (u >= 1) return 0;
+    switch (tune[TU_CURVE]) {
+    case CV_LOW: return 1.3f * powf(1 - u, 1.4f);
+    case CV_TURBO: return (0.6f + 0.75f * smooth01((u - 0.12f) / 0.3f)) * (1 - u * u);
+    case CV_ELECTRIC: return u < 0.45f ? 1.4f : 1.4f * (1 - u) / 0.55f;
+    case CV_TRUCK: return 0.85f * (1 - u);
+    default: return 1 - u * u * u;
+    }
+}
+
+static struct {
+    v3 p, vel;
+    float yaw, pitch, roll, vy, steer, hp, hurt_t, cd, water_t, spd;
+    float sin_, yawrate, stop_t;   // eased steering input, turn rate, time held still on the brake
+    bool air, dead, onroad, cruise;
+    float cruise_v, cruise_i;   // the speed cruise holds in m/s, and the gas it has learned
+    float dead_t;
+    float W[9];
+} pc;
+static float shake, flash, game_t;
+static int mayhem, best_mayhem, coins, unlocked, chests;
+static char msg[48], msg2[48];
+static float msg_t, msg2_t;
+static int cur_biome = -1, biome_wait;
+static bool outlines = true;
+static int view, zoom = 1;   // view 0 first person, 1 third person. zoom is how far back the third person camera sits
+static bool hood = true;      // first person: the hood and dashboard are seen. Without them every indicator is off too
+
+static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
+static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; }
+static void add_mayhem(int pts) {
+    mayhem += pts;
+    char b[24];
+    snprintf(b, sizeof b, "+%d", pts);
+    pop(b);
+}
+
+// ---------- unlocks from treasure: paints 8 to 23, rims 2 to 5, the big wing, stripes 1 to 5
+typedef struct { uint8_t cat, val; } Unlock;   // cat 0 paint, 1 rim, 2 wing, 3 stripe
+static const Unlock UNL[] = {{0, 8}, {3, 1}, {1, 2}, {0, 9}, {3, 2}, {0, 10}, {2, 2}, {1, 3}, {0, 11}, {3, 3}, {0, 12}, {1, 4}, {0, 13}, {3, 4},
+                             {0, 14}, {1, 5}, {0, 15}, {3, 5}, {0, 16}, {0, 17}, {0, 18}, {0, 19}, {0, 20}, {0, 21}, {0, 22}, {0, 23}};
+#define NUNL ((int)(sizeof UNL / sizeof UNL[0]))
+static bool is_unlocked(int cat, int val) {
+    static const int BASE[4] = {8, 2, 2, 1};
+    if (val < BASE[cat]) return true;
+    for (int i = 0; i < unlocked && i < NUNL; i++) if (UNL[i].cat == cat && UNL[i].val == val) return true;
+    return false;
+}
+
+// ---------- pieces
+typedef struct { const Mesh *m; float R[9]; float s[3]; v3 p, v, w; rgb_t col, col2; float life, max; uint8_t gen, rest, f, on, fast; } Debris;
+#define MAXDEB 300
+static Debris *deb;
+static int deb_next;
+static bool deb_fast;   // pieces put while this is set are rubble: they crumble at once and are gone in about three seconds
+static Debris *deb_new(void) {
+    for (int i = 0; i < MAXDEB; i++) { int k = (deb_next + i) % MAXDEB; if (!deb[k].on) { deb_next = (k + 1) % MAXDEB; return &deb[k]; } }
+    Debris *d = &deb[deb_next];   // all in use, the next one in turn makes way
+    deb_next = (deb_next + 1) % MAXDEB;
+    return d;
+}
+static Debris *deb_put(const Mesh *m, const float *R, const float *s, v3 p, v3 v, rgb_t col, rgb_t col2, uint8_t f, int gen) {
+    Debris *d = deb_new();
+    memset(d, 0, sizeof *d);
+    d->m = m; memcpy(d->R, R, 36); d->s[0] = s[0]; d->s[1] = s[1]; d->s[2] = s[2];
+    d->p = p; d->v = v; d->w = vmul(rnd_dir(), frange(1.5f, 7.0f));
+    d->col = col; d->col2 = col2; d->f = f & (PF_GLOW); d->gen = (uint8_t)gen; d->on = 1;
+    float big = fmaxf(s[0], fmaxf(s[1], s[2]));
+    d->max = frange(8, 12) + (big > 3 ? 4 : 0);
+    if (deb_fast) { d->fast = 1; d->max = frange(1.8f, 2.4f); }
+    return d;
+}
+// A part of a model becomes a free piece. Big boxes come apart into blocks first, so a building falls in chunks.
+static void part_to_debris(const MPart *q, const float *W, v3 pos, float sc, v3 vel, v3 src, float kick, bool collapse) {
+    float R[9];
+    mat_mul(W, q->R, R);
+    v3 c = vadd(pos, mat_v(W, V3(q->o[0] * sc, q->o[1] * sc, q->o[2] * sc)));
+    float s[3] = {q->s[0] * sc, q->s[1] * sc, q->s[2] * sc};
+    float big = fmaxf(s[0], fmaxf(s[1], s[2]));
+    int n[3] = {1, 1, 1};
+    if (q->m->box && big > 4.5f) {
+        float cell = cbrtf(s[0] * s[1] * s[2] / 22.0f);
+        if (cell < 3.5f) cell = 3.5f;
+        for (int k = 0; k < 3; k++) { n[k] = (int)(s[k] / cell + 0.5f); n[k] = n[k] < 1 ? 1 : n[k] > 5 ? 5 : n[k]; }
+    }
+    float ps[3] = {s[0] / n[0], s[1] / n[1], s[2] / n[2]};
+    for (int i = 0; i < n[0]; i++) for (int j = 0; j < n[1]; j++) for (int k = 0; k < n[2]; k++) {
+        v3 lo = V3((i + 0.5f) * ps[0] - s[0] * 0.5f, (j + 0.5f) * ps[1] - s[1] * 0.5f, (k + 0.5f) * ps[2] - s[2] * 0.5f);
+        v3 p = vadd(c, mat_v(R, lo));
+        v3 dir = vnorm(vadd(vsub(p, src), V3(0, 0.5f, 0)));
+        v3 v;
+        deb_fast = collapse;
+        if (collapse) v = vadd(vel, V3(frange(-2.5f, 2.5f) + dir.x * kick * 0.25f, frange(0, 2.5f), frange(-2.5f, 2.5f) + dir.z * kick * 0.25f));
+        else v = vadd(vel, vadd(vmul(dir, kick * frange(0.5f, 1.1f)), V3(frange(-2, 2), frange(3, 9) * (kick > 1 ? 1 : 0.4f), frange(-2, 2))));
+        deb_put(q->m, R, ps, p, v, part_col(q), part_col2(q), q->f, n[0] * n[1] * n[2] > 1 ? 1 : 0);
+        deb_fast = false;
+    }
+}
+
+// ---------- sparks, fire and smoke
+enum { PK_FIRE, PK_SMOKE, PK_SPARK, PK_DUST, PK_SPLASH, PK_GLINT, PK_TRAIL };
+typedef struct { v3 p, v; float life, max, size, gy; uint8_t type, on; } Prt;
+#define MAXPRT 520
+static Prt *prt;
+static int prt_next;
+static void prt_add(int type, v3 p, v3 v, float size, float max) {
+    Prt *q = &prt[prt_next];
+    prt_next = (prt_next + 1) % MAXPRT;
+    q->p = p; q->v = v; q->size = size; q->max = max; q->life = 0; q->type = (uint8_t)type; q->on = 1; q->gy = p.y - 30;
+}
+static void fireball(v3 p, float power) {
+    int nf = (int)(26 * power), ns = (int)(12 * power), nk = (int)(14 * power);
+    for (int i = 0; i < nf; i++) prt_add(PK_FIRE, vadd(p, vmul(rnd_dir(), frange(0, 1.5f * power))), vadd(vmul(rnd_dir(), frange(3, 11) * power), V3(0, 3, 0)), frange(0.5f, 1.3f) * (0.6f + 0.4f * power), frange(0.35f, 0.9f));
+    for (int i = 0; i < ns; i++) prt_add(PK_SMOKE, vadd(p, vmul(rnd_dir(), frange(0, 2) * power)), V3(frange(-1.5f, 1.5f), frange(2, 5), frange(-1.5f, 1.5f)), frange(1.5f, 3) * power, frange(1.6f, 3.2f));
+    for (int i = 0; i < nk; i++) prt_add(PK_SPARK, p, vadd(vmul(rnd_dir(), frange(8, 22)), V3(0, 6, 0)), 0.25f, frange(0.6f, 1.4f));
+}
+static void dust(v3 p, int n, float spread) {
+    for (int i = 0; i < n; i++) prt_add(PK_DUST, vadd(p, V3(frange(-spread, spread), frange(0, 1), frange(-spread, spread))), V3(frange(-2, 2), frange(0.5f, 2.5f), frange(-2, 2)), frange(1, 2.4f), frange(0.8f, 1.8f));
+}
+
+// ---------- traffic
+typedef struct {
+    uint8_t on, kind, state, trailer;
+    int8_t axis, dir;
+    int idx;
+    float s, speed, want, hp, burn, fuse;
+    v3 p, vel;
+    float yaw, pitch, yawrate;
+    Dims d;
+    MPart parts[34];
+    uint8_t np;
+    Dims td;
+    MPart tparts[22];
+    uint8_t ntp;
+    v3 tax;   // the trailer axle
+    float tyaw, taxle;
+} Veh;
+#define MAXVEH 14
+static Veh *veh;
+static float spawn_t;
+
+static void veh_W(const Veh *v, float *W) { rot_ypr(v->yaw, v->pitch, 0, W); }
+static v3 veh_hitch(const Veh *v) { v3 f = V3(sinf(v->yaw), 0, cosf(v->yaw)); return vadd(v->p, vmul(f, -v->d.hl)); }
+static void trailer_follow(Veh *v) {
+    v3 h = veh_hitch(v);
+    v3 d = vsub(h, v->tax);
+    d.y = 0;
+    float l = vlen(d);
+    if (l < 0.01f) return;
+    d = vmul(d, 1 / l);
+    v->tax = vsub(h, vmul(d, v->taxle));
+    v->tax.y = h.y;
+    v->tyaw = atan2f(d.x, d.z);
+}
+
+typedef struct { v3 p; float power, t; } Pending;
+#define MAXPEND 24
+static Pending pend[MAXPEND];
+static void boom_later(v3 p, float power, float t) {
+    for (int i = 0; i < MAXPEND; i++) if (pend[i].power <= 0) { pend[i].p = p; pend[i].power = power; pend[i].t = t; return; }
+}
+
+static void veh_explode(Veh *v, v3 src) {
+    if (!v->on) return;
+    float W[9];
+    veh_W(v, W);
+    for (int i = 0; i < v->np; i++) part_to_debris(&v->parts[i], W, v->p, 1, vmul(v->vel, 0.6f), src, 11, false);
+    if (v->trailer) {
+        float TW[9];
+        rot_ypr(v->tyaw, 0, 0, TW);
+        v3 h = veh_hitch(v);
+        for (int i = 0; i < v->ntp; i++) part_to_debris(&v->tparts[i], TW, h, 1, vmul(v->vel, 0.5f), src, 8, false);
+    }
+    fireball(vadd(v->p, V3(0, 1, 0)), v->kind >= V_BOXTRUCK && v->kind <= V_BUS ? 2.0f : 1.4f);
+    boom_later(vadd(v->p, V3(0, 1, 0)), 1.2f, 0.05f);
+    add_mayhem(v->kind >= V_BOXTRUCK && v->kind <= V_BUS ? 400 : 250 + (v->trailer ? 150 : 0));
+    flash = 0.5f;
+    v->on = 0;
+}
+static void veh_loose(Veh *v, v3 push) {
+    v->state = 1;
+    v->vel = vadd(v->vel, push);
+    v->yawrate += frange(-1.5f, 1.5f) * (vlen(push) * 0.12f + 0.3f);
+}
+
+// ---------- the player's car
+static void build_player(void) {
+    mset(pcar, 48);
+    build_sports(&spec);
+    pcn = cmn;
+    cdim = CDIM[spec.model % 3];
+    tune_apply();
+}
+
+static void player_W(float *W) { rot_ypr(pc.yaw, pc.pitch, pc.roll, W); }
+static void player_explode(void) {
+    if (pc.dead) return;
+    float W[9];
+    player_W(W);
+    for (int i = 0; i < pcn; i++) if (!(pcar[i].f & PF_DECAL) || i < 3) part_to_debris(&pcar[i], W, pc.p, 1, vmul(pc.vel, 0.7f), vsub(pc.p, V3(0, 1, 0)), 10, false);
+    fireball(vadd(pc.p, V3(0, 1, 0)), 1.8f);
+    pc.dead = true; pc.dead_t = 0;
+    flash = 1.0f; shake = 1.0f;
+    say("Wrecked");
+    if (mayhem > best_mayhem) { best_mayhem = mayhem; settings_set("gr_best", best_mayhem); }
+}
+static void hurt(float d) {
+    if (pc.dead || d <= 0) return;
+#ifdef HOST
+    printf("  hurt %.1f at %.0f %.0f speed %.1f\n", d, pc.p.x, pc.p.z, pc.spd);
+#endif
+    d *= TOUGH_V[tune[TU_TOUGH]];
+    if (d <= 0) return;
+    pc.hp -= d;
+    pc.hurt_t = 0;
+    shake = fminf(1.2f, shake + d * 0.03f);
+    if (pc.hp <= 0) { pc.hp = 0; player_explode(); }
+}
+
+// ---------- things in chunks
+static void obj_world(const Obj *o, float *W, v3 *p) {
+    rot_ypr(o->yaw + (o->type == P_SAUCER ? game_t * 0.7f : 0), 0, 0, W);
+    *p = V3(o->x, o->y + (o->type == P_SAUCER ? sinf(game_t * 1.3f + (o->id & 15)) * 0.6f : 0), o->z);
+}
+static void loot_take(Obj *o) {
+    o->alive = 0;
+    mark_dead(o->id);
+    coins += 250;
+    settings_set("gr_coins", coins);
+    for (int i = 0; i < 24; i++) prt_add(PK_GLINT, V3(o->x, o->y + 1, o->z), vadd(vmul(rnd_dir(), frange(2, 6)), V3(0, 5, 0)), 0.3f, frange(0.6f, 1.4f));
+    say("Coins +250");
+}
+static void obj_destroy(Obj *o, v3 src, float kick) {
+    if (!o->alive) return;
+    if (o->type == P_LOOT) { loot_take(o); return; }
+    o->alive = 0;
+    mark_dead(o->id);
+    const PType *t = &PT[o->type];
+    const Model *md = &lib[o->type][o->var];
+    float W[9];
+    v3 p;
+    obj_world(o, W, &p);
+    bool collapse = t->cls == 2 && o->type != P_BOULDER && o->type != P_ROCK;
+    paint_id = o->id;   // the pieces keep this thing's own colors
+    for (int i = 0; i < md->n; i++) {
+        if ((md->p[i].f & PF_DECAL) && collapse) continue;
+        part_to_debris(&md->p[i], W, p, o->sc, V3(0, 0, 0), src, kick, collapse);
+    }
+    paint_id = 0;
+    if (collapse) dust(vadd(p, V3(0, 1, 0)), 22, md->rad * o->sc * 0.6f);
+    else for (int i = 0; i < 6; i++) prt_add(PK_SPARK, vadd(p, V3(0, 1, 0)), vadd(vmul(rnd_dir(), frange(4, 10)), V3(0, 4, 0)), 0.2f, frange(0.4f, 0.9f));
+    if (t->boom) { boom_later(vadd(p, V3(0, md->hgt * o->sc * 0.4f, 0)), t->boom, frange(0.08f, 0.3f)); fireball(vadd(p, V3(0, 1, 0)), t->boom * 0.7f); }
+    add_mayhem(t->pts);
+}
+
+// The blast: fire and smoke, then everything near gets hurt, pushed or blown apart. Things that burn go off a moment later.
+static void boom(v3 p, float power) {
+    float R = 5 + 5 * power;
+    fireball(p, power);
+    float dpl = vlen(vsub(pc.p, p));
+    if (dpl < 120) shake = fminf(1.4f, shake + power * 0.6f * (1 - dpl / 120));
+    if (dpl < R && !pc.dead) hurt(14 * power * (1 - dpl / R));
+    int c0x = (int)floorf((p.x - R - 40) / CHUNK), c1x = (int)floorf((p.x + R + 40) / CHUNK), c0z = (int)floorf((p.z - R - 40) / CHUNK), c1z = (int)floorf((p.z + R + 40) / CHUNK);
+    for (int cz = c0z; cz <= c1z; cz++) for (int cx = c0x; cx <= c1x; cx++) {
+        Chunk *c = chunk_get(cx, cz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            Obj *o = &c->o[i];
+            if (!o->alive) continue;
+            const Model *md = &lib[o->type][o->var];
+            float rad = md->rad * o->sc;
+            v3 op;
+            float W[9];
+            obj_world(o, W, &op);
+            float cy = clampf(p.y, op.y, op.y + md->hgt * o->sc);
+            float dx = p.x - op.x, dz = p.z - op.z, dh = sqrtf(dx * dx + dz * dz) - rad;
+            if (dh < 0) dh = 0;
+            float d = sqrtf(dh * dh + (p.y - cy) * (p.y - cy));
+            if (d > R) continue;
+            if (o->type == P_LOOT || o->type == P_BRIDGE) continue;
+            o->hp -= 160 * power * (1 - d / R) + 10;
+            o->flash = 0.15f;
+            if (o->hp <= 0 || PT[o->type].cls == 0) obj_destroy(o, p, 6 + 7 * power);
+        }
+    }
+    for (int i = 0; i < MAXVEH; i++) {
+        Veh *v = &veh[i];
+        if (!v->on) continue;
+        float d = vlen(vsub(v->p, p));
+        if (d > R + v->d.hl) continue;
+        float k = 1 - clampf((d - v->d.hl * 0.5f) / R, 0, 1);
+        v->hp -= 120 * power * k + 20;
+        if (v->hp <= 0) { if (v->fuse <= 0) v->fuse = frange(0.05f, 0.25f); }   // it goes off a moment later
+        else { veh_loose(v, vmul(vnorm(vsub(v->p, p)), 10 * k * power)); v->burn = 1; }
+    }
+    for (int i = 0; i < MAXDEB; i++) {
+        Debris *d = &deb[i];
+        if (!d->on) continue;
+        v3 dd = vsub(d->p, p);
+        float l = vlen(dd);
+        if (l > R * 1.5f || l < 0.01f) continue;
+        d->v = vadd(d->v, vadd(vmul(dd, (1 - l / (R * 1.5f)) * 14 * power / l), V3(0, 6 * power, 0)));
+        d->w = vadd(d->w, vmul(rnd_dir(), 5));
+        d->rest = 0;
+    }
+    if (!pc.dead && dpl < R * 1.4f) {
+        v3 dd = vsub(pc.p, p);
+        dd.y = 0;
+        float l = vlen(dd);
+        if (l > 0.1f) pc.vel = vadd(pc.vel, vmul(dd, 5 * power / l * (1 - dpl / (R * 1.4f))));
+        if (power >= 1) { pc.vy = fminf(pc.vy + 4 * power * (1 - dpl / (R * 1.4f)), 7); pc.air = true; }
+    }
+}
+
+// ---------- rockets
+typedef struct { v3 p, v; float life; bool on; } Rocket;
+#define MAXRKT 8
+static Rocket rkt[MAXRKT];
+static void fire_rocket(void) {
+    if (pc.cd > 0 || pc.dead) return;
+    for (int i = 0; i < MAXRKT; i++) if (!rkt[i].on) {
+        float W[9];
+        player_W(W);
+        v3 f = V3(W[2], W[5], W[8]);
+        static int side = 1;
+        side = -side;
+        rkt[i].p = vadd(pc.p, mat_v(W, V3(side * 0.6f, cdim.eye_y + 0.1f, cdim.hl * 0.5f)));
+        rkt[i].v = vadd(vmul(vnorm(vadd(f, V3(0, 0.015f, 0))), 120), vmul(pc.vel, 1.0f));
+        rkt[i].life = 3.0f; rkt[i].on = true;
+        pc.cd = ROCKET_V[tune[TU_ROCKET]];
+        return;
+    }
+}
+static bool seg_circle(v3 a, v3 b, float cx, float cz, float r) {
+    float dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+    float t = l2 > 1e-6f ? ((cx - a.x) * dx + (cz - a.z) * dz) / l2 : 0;
+    t = clampf(t, 0, 1);
+    float px = a.x + dx * t - cx, pz = a.z + dz * t - cz;
+    return px * px + pz * pz <= r * r;
+}
+static void rockets_update(float dt) {
+    for (int i = 0; i < MAXRKT; i++) {
+        Rocket *r = &rkt[i];
+        if (!r->on) continue;
+        v3 a = r->p;
+        r->v.y -= 1.5f * dt;
+        r->p = vadd(r->p, vmul(r->v, dt));
+        r->life -= dt;
+        prt_add(PK_TRAIL, a, V3(frange(-0.5f, 0.5f), frange(0.3f, 1), frange(-0.5f, 0.5f)), 0.5f, 0.5f);
+        bool hit = r->life <= 0;
+        v3 hp = r->p;
+        if (!hit && r->p.y < floor_at(r->p.x, r->p.z, a.y)) hit = true;
+        int cx0 = (int)floorf(fminf(a.x, r->p.x) / CHUNK) - 1, cx1 = (int)floorf(fmaxf(a.x, r->p.x) / CHUNK) + 1;
+        int cz0 = (int)floorf(fminf(a.z, r->p.z) / CHUNK) - 1, cz1 = (int)floorf(fmaxf(a.z, r->p.z) / CHUNK) + 1;
+        for (int cz = cz0; cz <= cz1 && !hit; cz++) for (int cx = cx0; cx <= cx1 && !hit; cx++) {
+            Chunk *c = chunk_get(cx, cz);
+            if (!c) continue;
+            for (int k = 0; k < c->n && !hit; k++) {
+                Obj *o = &c->o[k];
+                if (!o->alive || o->type == P_BRIDGE) continue;
+                const Model *md = &lib[o->type][o->var];
+                float rad = (PT[o->type].crad > 0 && o->type != P_PINE && o->type != P_TREE ? PT[o->type].crad : md->rad * 0.8f) * o->sc;
+                v3 op;
+                float W[9];
+                obj_world(o, W, &op);
+                if (r->p.y < op.y - 1 || r->p.y > op.y + md->hgt * o->sc + 0.5f) continue;
+                if (seg_circle(a, r->p, op.x, op.z, rad + 0.3f)) { hit = true; hp = r->p; }
+            }
+        }
+        for (int k = 0; k < MAXVEH && !hit; k++) {
+            Veh *v = &veh[k];
+            if (!v->on) continue;
+            if (r->p.y > v->p.y + v->d.hh + 0.5f) continue;
+            v3 f = V3(sinf(v->yaw), 0, cosf(v->yaw));
+            for (int s = -1; s <= 1 && !hit; s++) {
+                v3 c = vadd(v->p, vmul(f, s * v->d.hl * 0.6f));
+                if (seg_circle(a, r->p, c.x, c.z, v->d.hw + 0.8f)) hit = true;
+            }
+        }
+        if (hit) { r->on = false; boom(hp, 1.0f); }
+    }
+}
+
+// ---------- treasure maps
+static struct { v3 p; bool on, ok; int moves; } chest;   // ok: checked clear of buildings once the land there is made
+static void new_map(void) {
+    for (int tries = 0; tries < 40; tries++) {
+        float a = frange(0, 2 * PI_F), d = frange(250, 600);   // near enough that the drive there never gets dull
+        float x = pc.p.x + sinf(a) * d, z = pc.p.z + cosf(a) * d;
+        RoadHit rh;
+        float rd = road_dist(x, z, &rh);
+        if (rd > 70) {   // pull it toward the nearest road so it can be reached
+            float tx, tz;
+            v3 rp;
+            road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &rp, &tx, &tz);
+            float off = frange(25, 60);
+            x = rp.x + tz * off * rh.side; z = rp.z - tx * off * rh.side;
+        } else if (rd < 22) continue;
+        float h = ground_h(x, z);
+        if (h < 0.6f) continue;
+        chest.p = V3(x, h, z);
+        chest.on = true; chest.ok = false; chest.moves = 0;
+        return;
+    }
+    chest.p = V3(pc.p.x + 400, ground_h(pc.p.x + 400, pc.p.z), pc.p.z);
+    chest.on = true; chest.ok = false; chest.moves = 0;
+}
+static void open_chest(void) {
+    chests++;
+    coins += 1000;
+    for (int i = 0; i < 50; i++) prt_add(PK_GLINT, vadd(chest.p, V3(0, 1, 0)), vadd(vmul(rnd_dir(), frange(3, 9)), V3(0, 7, 0)), 0.35f, frange(0.8f, 2.0f));
+    if (unlocked < NUNL) {
+        const Unlock *u = &UNL[unlocked++];
+        char b[48];
+        if (u->cat == 0) snprintf(b, sizeof b, "Treasure, New Paint %s", PAINT_NAME[u->val]);
+        else if (u->cat == 1) snprintf(b, sizeof b, "Treasure, New Wheels %s", RIM_NAME[u->val]);
+        else if (u->cat == 2) snprintf(b, sizeof b, "Treasure, New %s", WING_NAME[u->val]);
+        else snprintf(b, sizeof b, "Treasure, New Stripe %s", STRIPE_NAME[u->val]);
+        say(b);
+        msg_t = 4;
+    } else say("Treasure, Coins +1000");
+    settings_set("gr_unl", unlocked);
+    settings_set("gr_chests", chests);
+    settings_set("gr_coins", coins);
+    new_map();
+}
+
+// ---------- start, and back on the road
+static void place_on_road(float x, float z, float yaw_pref) {
+    RoadHit rh;
+    road_dist(x, z, &rh);
+    float tx, tz;
+    v3 p;
+    road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &p, &tx, &tz);
+    float hy = atan2f(tx, tz);
+    if (fabsf(wrap_pi(hy - yaw_pref)) > PI_F / 2) { hy = wrap_pi(hy + PI_F); tx = -tx; tz = -tz; }
+    pc.p = V3(p.x + tz * 1.8f, 0, p.z - tx * 1.8f);
+    pc.p.y = floor_at(pc.p.x, pc.p.z, p.y + 0.5f);
+    pc.yaw = hy; pc.pitch = 0; pc.roll = 0;
+    pc.vel = V3(0, 0, 0); pc.vy = 0; pc.spd = 0; pc.steer = 0; pc.air = false; pc.water_t = 0;
+    pc.sin_ = 0; pc.yawrate = 0; pc.stop_t = 0; pc.cruise = false;
+}
+static void respawn(void) {
+    pc.dead = false; pc.hp = 100; pc.hurt_t = 0;
+    build_player();
+    place_on_road(pc.p.x, pc.p.z, pc.yaw);
+}
+// A saved spot from the last time, used by the next drive so it goes on where it left off
+static bool have_spot;
+static v3 spot_p;
+static float spot_yaw;
+static int32_t spot_mh;
+static void spot_place(void) {
+    pc.p = spot_p; pc.yaw = spot_yaw;
+    respawn();   // on the nearest road first, which also clears speed and damage
+    if (ground_h(spot_p.x, spot_p.z) > 0.4f) {   // on land: right where it was, otherwise the road stays
+        pc.p = V3(spot_p.x, 0, spot_p.z);
+        pc.p.y = floor_at(pc.p.x, pc.p.z, mesh_h(pc.p.x, pc.p.z) + 0.5f);
+        pc.yaw = spot_yaw;
+    }
+}
+static void new_drive(void) {
+    memset(deb, 0, sizeof(Debris) * MAXDEB);
+    memset(prt, 0, sizeof(Prt) * MAXPRT);
+    memset(veh, 0, sizeof(Veh) * MAXVEH);
+    memset(rkt, 0, sizeof rkt);
+    memset(pend, 0, sizeof pend);
+    mayhem = 0;
+    if (have_spot) {
+        mayhem = spot_mh;
+        chunks_update(spot_p.x, spot_p.z, 1000);
+        spot_place();
+        have_spot = false;
+    } else {
+        pc.p = V3(ns_x(0, 0), 0, 0);
+        pc.yaw = 0;
+        respawn();
+    }
+    chunks_update(pc.p.x, pc.p.z, 1000);
+    new_map();
+    cur_biome = -1;
+}
+
+// ---------- traffic
+static void veh_spawn(void) {
+    int n = 0;
+    for (int i = 0; i < MAXVEH; i++) n += veh[i].on;
+    BMix bm;
+    biome_mix(pc.p.x, pc.p.z, &bm);
+    int target = (int)((bm.dom == B_CITY ? 13 : 8) * WOV(WO_TRAFFIC) + 0.5f);
+    if (target > MAXVEH) target = MAXVEH;
+    if (n >= target) return;
+    Veh *v = NULL;
+    for (int i = 0; i < MAXVEH; i++) if (!veh[i].on) { v = &veh[i]; break; }
+    if (!v) return;
+    RoadHit rh;
+    road_dist(pc.p.x, pc.p.z, &rh);
+    int axis = rh.axis, idx = rh.idx;
+    if (frand() < 0.3f) {   // sometimes on the nearest road that crosses
+        axis = 1 - rh.axis;
+        idx = axis == 0 ? (int)floorf(pc.p.x / NS_SP + 0.5f) : (int)floorf(pc.p.z / EW_SP + 0.5f);
+    }
+    float s0 = axis == 0 ? pc.p.z : pc.p.x;
+    float fwd = axis == 0 ? cosf(pc.yaw) : sinf(pc.yaw);
+    float sgn = frand() < 0.65f ? (fwd >= 0 ? 1 : -1) : (fwd >= 0 ? -1 : 1);
+    float s = s0 + sgn * frange(150, 320);
+    v3 p;
+    float tx, tz;
+    road_point(axis, idx, s, &p, &tx, &tz);
+    float dpl = vlen(vsub(p, pc.p));
+    if (dpl < 110 || dpl > 380) return;
+    for (int i = 0; i < MAXVEH; i++) if (veh[i].on && vlen(vsub(veh[i].p, p)) < 30) return;
+    memset(v, 0, sizeof *v);
+    float r = frand();
+    int kind = r < 0.2f ? V_SEDAN : r < 0.3f ? V_HATCH : r < 0.37f ? V_WAGON : r < 0.58f ? V_PICKUP : r < 0.67f ? V_VAN : r < 0.77f ? V_BOXTRUCK : r < 0.84f ? V_RV : r < (bm.dom == B_CITY ? 0.91f : 0.87f) ? V_BUS : V_SPORT;
+    mset(v->parts, 34);
+    build_vehicle(kind, &v->d);
+    v->np = (uint8_t)cmn;
+    v->kind = (uint8_t)kind;
+    if (kind == V_PICKUP && frand() < 0.5f) {
+        float q = frand();
+        v->trailer = q < 0.5f ? T_BOAT : q < 0.85f ? T_CAMPER : T_UTIL;
+    } else if ((kind == V_SEDAN || kind == V_WAGON || kind == V_VAN) && frand() < 0.12f) v->trailer = T_UTIL;
+    else if (kind == V_RV && frand() < 0.3f) v->trailer = T_BOAT;
+    if (v->trailer) { mset(v->tparts, 22); v->taxle = build_trailer(v->trailer, &v->td); v->ntp = (uint8_t)cmn; }
+    v->axis = (int8_t)axis; v->idx = idx; v->s = s;
+    v->dir = (int8_t)(frand() < 0.5f ? 1 : -1);
+    bool big = kind == V_BOXTRUCK || kind == V_RV || kind == V_BUS || v->trailer;
+    v->want = v->speed = big ? frange(16, 22) : kind == V_SPORT ? frange(26, 34) : frange(20, 27);
+    v->hp = big ? 160 : 100;
+    v->on = 1;
+    float lane = 1.8f * v->dir;
+    v->p = V3(p.x + tz * lane, p.y, p.z - tx * lane);
+    v->yaw = atan2f(tx * v->dir, tz * v->dir);
+    if (v->trailer) { v->tax = vsub(veh_hitch(v), V3(sinf(v->yaw) * v->taxle, 0, cosf(v->yaw) * v->taxle)); v->tyaw = v->yaw; }
+}
+
+static void veh_update(float dt) {
+    spawn_t -= dt;
+    if (spawn_t <= 0) { spawn_t = 0.35f; veh_spawn(); }
+    for (int i = 0; i < MAXVEH; i++) {
+        Veh *v = &veh[i];
+        if (!v->on) continue;
+        float dpl = vlen(vsub(v->p, pc.p));
+        if (dpl > 430) { v->on = 0; continue; }
+        if (v->fuse > 0) { v->fuse -= dt; if (v->fuse <= 0) { veh_explode(v, vsub(v->p, V3(frange(-1, 1), 1, frange(-1, 1)))); continue; } }
+        if (v->state == 0) {
+            v->want = v->speed;
+            v3 f = V3(sinf(v->yaw), 0, cosf(v->yaw)), r = V3(f.z, 0, -f.x);
+            v3 dp = vsub(pc.p, v->p);
+            float fw = vdot(dp, f), lt = vdot(dp, r);
+            if (!pc.dead && fw > 0 && fw < 28 && fabsf(lt) < 2.6f) { float ps = vdot(pc.vel, f); v->want = fminf(v->want, fmaxf(0, ps + (fw - 10) * 0.6f)); }
+            for (int k = 0; k < MAXVEH; k++) {
+                Veh *o = &veh[k];
+                if (k == i || !o->on || (o->state == 0 && (o->axis != v->axis || o->idx != v->idx || o->dir != v->dir))) continue;
+                v3 d = vsub(o->p, v->p);
+                float ofw = vdot(d, f), olt = vdot(d, r);
+                if (ofw > 0 && ofw < 22 + o->d.hl && fabsf(olt) < 2.6f) v->want = fminf(v->want, o->state ? 0 : fmaxf(0, o->want - 1));
+            }
+            float cur = v->want < v->speed ? v->want : v->speed;
+            static float vs_cur[MAXVEH];
+            if (vs_cur[i] <= 0 && v->speed > 0) vs_cur[i] = v->speed;
+            vs_cur[i] += (cur - vs_cur[i]) * (1 - expf(-2.5f * dt));
+            float sp = vs_cur[i];
+            v3 p;
+            float tx, tz;
+            road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
+            float along = v->axis == 0 ? tz : tx;
+            v->s += v->dir * sp * dt * fabsf(along);
+            road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
+            float lane = 1.8f * v->dir;
+            v3 np = V3(p.x + tz * lane, p.y, p.z - tx * lane);
+            if (WOV(WO_RAMPS) > 0 && dpl < 150) { float rh = ramp_h(np.x, np.z, np.y + 1.5f); if (rh > np.y) np.y = rh; }
+            v->vel = vmul(vsub(np, v->p), 1 / fmaxf(dt, 1e-3f));
+            v->p = np;
+            v->yaw = atan2f(tx * v->dir, tz * v->dir);
+            v3 ah = V3(np.x + tx * v->dir * 2, 0, np.z + tz * v->dir * 2);
+            v->pitch = atan2f(road_h(ah.x, ah.z) - np.y, 2);
+        } else {
+            v->p = vadd(v->p, vmul(v->vel, dt));
+            float k = expf(-1.3f * dt);
+            v->vel.x *= k; v->vel.z *= k;
+            v->yaw += v->yawrate * dt;
+            v->yawrate *= expf(-1.6f * dt);
+            v->p.y = floor_at(v->p.x, v->p.z, v->p.y + 0.5f);
+            v->pitch *= 0.9f;
+            if (v->burn != 0 && v->hp > 0) {
+                if (frand() < dt * 12) prt_add(PK_SMOKE, vadd(v->p, V3(frange(-1, 1), v->d.hh, frange(-1, 1))), V3(frange(-0.5f, 0.5f), frange(2, 4), frange(-0.5f, 0.5f)), frange(1, 2), frange(1.5f, 2.5f));
+                if (v->hp < 60) {
+                    if (frand() < dt * 8) prt_add(PK_FIRE, vadd(v->p, V3(frange(-1, 1), v->d.hh * 0.8f, frange(-1, 1))), V3(0, frange(1, 3), 0), frange(0.8f, 1.4f), 0.5f);
+                    v->hp -= 9 * dt;
+                    if (v->hp <= 0) veh_explode(v, vsub(v->p, V3(0, 1, 0)));
+                }
+            }
+        }
+        if (v->on && v->trailer) trailer_follow(v);
+    }
+}
+
+// ---------- updates of the pieces and the sparks
+static void debris_update(float dt) {
+    for (int i = 0; i < MAXDEB; i++) {
+        Debris *d = &deb[i];
+        if (!d->on) continue;
+        d->life += dt;
+        if (d->life > d->max) { d->on = 0; continue; }
+        if (d->fast) {   // rubble shrinks away from the start, as fast as it falls and crumbles
+            float k = expf(-dt * 0.8f);
+            d->s[0] *= k; d->s[1] *= k; d->s[2] *= k;
+        }
+        float hs[3] = {d->s[0] * 0.5f, d->s[1] * 0.5f, d->s[2] * 0.5f};
+        float ext = fabsf(d->R[3]) * hs[0] + fabsf(d->R[4]) * hs[1] + fabsf(d->R[5]) * hs[2];
+        float sink = d->fast ? 1.0f : 1.5f;
+        if (d->life > d->max - sink) { d->p.y -= dt * (0.4f + ext) * (d->fast ? 2.2f : 1); continue; }   // sinks into the ground at the end
+        if (d->rest) {
+            if (!pc.dead && fabsf(d->p.x - pc.p.x) < 2.2f && fabsf(d->p.z - pc.p.z) < 2.2f && vlen(pc.vel) > 4) {   // kicked by the car
+                d->rest = 0;
+                d->v = vadd(vmul(pc.vel, frange(0.6f, 1.1f)), V3(frange(-2, 2), frange(3, 6), frange(-2, 2)));
+                d->w = vmul(rnd_dir(), frange(4, 10));
+            }
+            continue;
+        }
+        d->v.y -= GRAV * dt;
+        d->p = vadd(d->p, vmul(d->v, dt));
+        float wl = vlen(d->w);
+        if (wl > 0.01f) {
+            float M[9], R2[9];
+            mat_axis_angle(vmul(d->w, 1 / wl), wl * dt, M);
+            mat_mul(M, d->R, R2);
+            memcpy(d->R, R2, 36);
+            if ((i + (int)(game_t * 30)) % 16 == 0) mat_ortho(d->R);
+        }
+        float g = mesh_h(d->p.x, d->p.z);
+        if (d->p.y > g + 3) { float dk = deck_h(d->p.x, d->p.z); if (dk > g && d->p.y > dk - 1) g = dk; }   // pieces land on a bridge
+        if (d->p.y - ext < g) {
+            float imp = -d->v.y;
+            d->p.y = g + ext;
+            float big = fmaxf(d->s[0], fmaxf(d->s[1], d->s[2]));
+            if ((imp > 5.5f || (d->fast && imp > 1.0f)) && d->m->box && d->gen < 3 && big > 0.7f) {   // it lands hard and crumbles, rubble at any landing
+                int ax = d->s[0] >= d->s[1] && d->s[0] >= d->s[2] ? 0 : d->s[1] >= d->s[2] ? 1 : 2;
+                float ns[3] = {d->s[0], d->s[1], d->s[2]};
+                ns[ax] *= 0.5f;
+                int ax2 = (ax + 1) % 3;
+                if (ns[ax2] < ns[(ax + 2) % 3]) ax2 = (ax + 2) % 3;
+                bool four = big > 1.6f;
+                if (four) ns[ax2] *= 0.5f;
+                Debris parent = *d;
+                d->on = 0;
+                int np = four ? 4 : 2;
+                for (int k = 0; k < np; k++) {
+                    float lo[3] = {0, 0, 0};
+                    lo[ax] = (k & 1 ? 0.5f : -0.5f) * ns[ax];
+                    if (four) lo[ax2] = (k & 2 ? 0.5f : -0.5f) * ns[ax2];
+                    v3 p = vadd(parent.p, mat_v(parent.R, V3(lo[0], lo[1], lo[2])));
+                    v3 v = V3(parent.v.x * 0.5f + frange(-2.5f, 2.5f), imp * frange(0.15f, 0.4f), parent.v.z * 0.5f + frange(-2.5f, 2.5f));
+                    deb_fast = parent.fast;
+                    Debris *nd = deb_put(parent.m, parent.R, ns, p, v, parent.col, parent.col2, parent.f, parent.gen + 1);
+                    deb_fast = false;
+                    if (parent.fast) { nd->life = parent.life; nd->max = parent.max; }   // the pieces keep the time left
+                }
+                if (big > 1.2f) dust(V3(parent.p.x, g, parent.p.z), 3, big * 0.5f);
+                continue;
+            }
+            d->v.y = imp * 0.32f;
+            d->v.x *= 0.62f; d->v.z *= 0.62f;
+            d->w = vadd(vmul(d->w, 0.55f), vmul(rnd_dir(), imp * 0.2f));
+            if (imp < 2.0f && d->v.x * d->v.x + d->v.z * d->v.z < 1.5f) { d->rest = 1; d->v = V3(0, 0, 0); d->w = V3(0, 0, 0); }
+        }
+    }
+}
+static void prt_update(float dt) {
+    for (int i = 0; i < MAXPRT; i++) {
+        Prt *q = &prt[i];
+        if (!q->on) continue;
+        q->life += dt;
+        if (q->life >= q->max) { q->on = 0; continue; }
+        switch (q->type) {
+        case PK_FIRE: q->v = vmul(q->v, expf(-3 * dt)); q->v.y += 3 * dt; q->size *= 1 + 0.6f * dt; break;
+        case PK_SMOKE: case PK_TRAIL: q->v = vmul(q->v, expf(-0.8f * dt)); q->v.y += 0.6f * dt; q->size *= 1 + 0.7f * dt; break;
+        case PK_SPARK: case PK_SPLASH: case PK_GLINT: q->v.y -= GRAV * dt; break;
+        default: q->v.y -= 2 * dt; q->v = vmul(q->v, expf(-1.5f * dt)); break;
+        }
+        q->p = vadd(q->p, vmul(q->v, dt));
+    }
+}
+
+// ---------- the player's driving
+static void collide_objects(void) {
+    int ccx = (int)floorf(pc.p.x / CHUNK), ccz = (int)floorf(pc.p.z / CHUNK);
+    for (int cz = ccz - 1; cz <= ccz + 1; cz++) for (int cx = ccx - 1; cx <= ccx + 1; cx++) {
+        Chunk *c = chunk_get(cx, cz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            Obj *o = &c->o[i];
+            if (!o->alive) continue;
+            const PType *t = &PT[o->type];
+            if (t->cls == 3) continue;
+            const Model *md = &lib[o->type][o->var];
+            float W[9];
+            v3 op;
+            obj_world(o, W, &op);
+            if (t->cls == 4) {   // the pillars of a bridge
+                if (pc.p.y > op.y + BR_H - 1.5f) continue;
+                for (int a = -1; a <= 1; a += 2) for (int sd = -1; sd <= 1; sd += 2) {
+                    v3 q = vadd(op, mat_v(W, V3(sd * 3.4f, 0, a * 7.5f)));
+                    float dx = pc.p.x - q.x, dz = pc.p.z - q.z, d2 = dx * dx + dz * dz, R = 0.85f + 1.2f;
+                    if (d2 >= R * R) continue;
+                    float d = sqrtf(d2) + 1e-4f;
+                    v3 n = V3(dx / d, 0, dz / d);
+                    float vn = vdot(pc.vel, n);
+                    if (vn < 0) { pc.vel = vsub(pc.vel, vmul(n, vn * 1.45f)); if (-vn > 5) hurt((-vn - 5) * 1.5f); }
+                    pc.p.x = q.x + n.x * R; pc.p.z = q.z + n.z * R;
+                }
+                continue;
+            }
+            if (pc.p.y + 1.2f < op.y || pc.p.y > op.y + md->hgt * o->sc) continue;
+            float rad = (t->crad > 0 ? t->crad : md->rad * 0.85f) * o->sc + 1.2f;
+            float dx = pc.p.x - op.x, dz = pc.p.z - op.z, d2 = dx * dx + dz * dz;
+            if (d2 >= rad * rad) continue;
+            float d = sqrtf(d2) + 1e-4f;
+            v3 n = V3(dx / d, 0, dz / d);
+            float vn = vdot(pc.vel, n), into = -vn;
+            if (o->type == P_LOOT) { loot_take(o); continue; }
+            if (t->cls == 0 || (t->cls == 1 && into > 12)) {
+                v3 src = vsub(op, vmul(pc.vel, 0.08f));
+                src.y = op.y;
+                obj_destroy(o, src, fmaxf(4, into * 0.9f));
+                pc.vel = vmul(pc.vel, t->cls == 0 ? 0.97f : 0.82f);
+                if (t->cls == 1) hurt(2 + into * 0.08f);
+                continue;
+            }
+            if (into > 0) {
+                pc.vel = vsub(pc.vel, vmul(n, vn * 1.45f));
+                if (into > 5) { hurt((into - 5) * 1.5f); o->hp -= into * 4; o->flash = 0.15f; for (int k = 0; k < 6; k++) prt_add(PK_SPARK, vsub(pc.p, vmul(n, 1)), vadd(vmul(rnd_dir(), 6), V3(0, 3, 0)), 0.2f, 0.6f); }
+                if (o->hp <= 0) obj_destroy(o, vsub(op, n), 4);
+            }
+            pc.p.x = op.x + n.x * rad; pc.p.z = op.z + n.z * rad;
+        }
+    }
+}
+static void collide_vehicles(void) {
+    for (int i = 0; i < MAXVEH; i++) {
+        Veh *v = &veh[i];
+        if (!v->on) continue;
+        for (int part = 0; part < 2; part++) {
+            if (part == 1 && !v->trailer) break;
+            float yaw = part ? v->tyaw : v->yaw, hl = part ? v->td.hl : v->d.hl, hw = part ? v->td.hw : v->d.hw;
+            v3 f = V3(sinf(yaw), 0, cosf(yaw)), r = V3(f.z, 0, -f.x);
+            v3 c = part ? vsub(veh_hitch(v), vmul(f, hl)) : v->p;
+            v3 d = vsub(pc.p, c);
+            if (fabsf(d.y) > 4) continue;
+            float lz = clampf(vdot(d, f), -hl + hw, hl - hw);
+            v3 q = vadd(c, vmul(f, lz));
+            v3 dd = vsub(pc.p, q);
+            dd.y = 0;
+            float l = vlen(dd), R = hw + 1.05f;
+            if (l >= R) continue;
+            v3 n = l > 1e-3f ? vmul(dd, 1 / l) : r;
+            v3 rv = vsub(pc.vel, v->vel);
+            float vn = vdot(rv, n);
+            pc.p = vadd(pc.p, vmul(n, R - l));
+            if (vn >= 0) continue;
+            float heavy = v->kind >= V_BOXTRUCK && v->kind <= V_BUS ? 0.7f : 0.45f;
+            pc.vel = vsub(pc.vel, vmul(n, vn * (1 + heavy) * 0.9f));
+            if (v->state == 0) veh_loose(v, vmul(n, vn * (1 - heavy) * 1.1f));
+            else v->vel = vadd(v->vel, vmul(n, vn * (1 - heavy) * 1.1f));
+            float hit = -vn;
+            v->hp -= hit * 5;
+            if (hit > 4) { hurt((hit - 4) * 1.1f); for (int k = 0; k < 8; k++) prt_add(PK_SPARK, q, vadd(vmul(rnd_dir(), 7), V3(0, 3, 0)), 0.2f, 0.7f); }
+            if (hit > 24 || v->hp <= 0) veh_explode(v, pc.p);
+            else if (v->hp < 70) v->burn = 1;
+            break;
+        }
+    }
+}
+
+static void player_update(float dt, float gas, float brake, float steer_in, bool hb) {
+    if (pc.dead) {
+        pc.dead_t += dt;
+        if (pc.dead_t > 4.0f) respawn();
+        return;
+    }
+    if (pc.cd > 0) pc.cd -= dt;
+    pc.hurt_t += dt;
+    if (!pc.dead && pc.hp < 50 && frand() < dt * (50 - pc.hp) * 0.12f)   // a beaten car smokes a little, more as it gets worse
+        prt_add(PK_SMOKE, vadd(pc.p, mat_v(pc.W, V3(frange(-0.4f, 0.4f), 0.7f, 1.4f))), V3(frange(-0.3f, 0.3f), frange(1, 2), frange(-0.3f, 0.3f)), frange(0.5f, 1.0f), frange(0.8f, 1.4f));
+    if (pc.hurt_t > 6 && pc.hp < 100) pc.hp = fminf(100, pc.hp + 4 * dt);
+    if (pc.cruise) {   // cruise holds the speed it was set at, easing the gas on and off, and Up still pulls harder
+        float vnow = vdot(pc.vel, V3(sinf(pc.yaw), 0, cosf(pc.yaw)));
+        pc.cruise_i = clampf(pc.cruise_i + (pc.cruise_v - vnow) * dt * 0.4f, -0.5f, 0.8f);   // learns the gas this road needs
+        gas = fmaxf(gas, clampf((pc.cruise_v - vnow) * 0.8f + 0.2f + pc.cruise_i, 0, 1));
+    }
+    v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)), r = V3(f.z, 0, -f.x);
+    float vf = vdot(pc.vel, f), vl = vdot(pc.vel, r);
+    RoadHit rh;
+    float rd = road_dist(pc.p.x, pc.p.z, &rh);
+    pc.onroad = rd < ROAD_HW + 0.6f || pc.p.y > mesh_h(pc.p.x, pc.p.z) + 1.5f;   // a bridge or a ramp counts as road
+    float wd = water_depth(pc.p.x, pc.p.z);
+    float top = cdim.top * (pc.onroad ? 1 : 0.62f);
+    float sm = STEER_V[tune[TU_STEER]];
+    // the steering input eases in, so a tap is a small turn and a hold builds smoothly, and lets go a little faster
+    float rate = steer_in == 0 ? 4.5f : steer_in * pc.sin_ < 0 ? 6.0f : 3.0f * sm;
+    float tgt = steer_in;
+    if (pc.sin_ < tgt) pc.sin_ = fminf(tgt, pc.sin_ + rate * dt);
+    else pc.sin_ = fmaxf(tgt, pc.sin_ - rate * dt);
+    float sin_curve = (pc.sin_ < 0 ? -1 : 1) * powf(fabsf(pc.sin_), 1.6f);   // gentle near the middle, full at the end
+    float smax = 0.55f * sm / (1 + fabsf(vf) / 14);
+    pc.steer = sin_curve * smax;
+    if (!pc.air) {
+        float brk = BRAKE_V[tune[TU_BRAKE]];
+        if (gas > 0) {
+            if (vf < -0.3f) vf = fminf(0, vf + brk * 1.15f * dt);   // rolling back: brakes hard to a stop, then pulls forward
+            else {
+                float a = cdim.accel * accel_curve(vf / top) * gas;
+                if (vf < 5) a *= 1.35f;   // a firm launch from a stop
+                vf += a * dt;
+            }
+        }
+        if (brake > 0) {
+            if (vf > 0.3f) { vf = fmaxf(0, vf - brk * brake * dt); pc.stop_t = 0; }   // brakes while going forward
+            else {   // stopped: a short hold, then reverse
+                pc.stop_t += dt;
+                if (pc.stop_t > 0.3f || vf < -0.3f) vf -= 8 * brake * dt;
+            }
+        } else pc.stop_t = 0;
+        if (vf < -14) vf = -14;
+        float drag = (pc.onroad ? 0.04f : 0.32f) * vf + (vf > 0 ? 0.5f : vf < 0 ? -0.5f : 0);
+        if (gas == 0 && brake == 0 && fabsf(vf) < 0.6f) vf = 0;
+        else vf -= drag * dt;
+        if (hb) vf -= (vf > 0 ? 7 : -7) * dt;
+        float grip = hb ? SLIDE_V[tune[TU_SLIDE]] : pc.onroad ? cdim.grip : cdim.grip * 0.55f;
+        vl *= expf(-grip * dt);
+        float want = vf * tanf(pc.steer) / 2.6f * (hb ? 1.35f : 1);
+        if (fabsf(vf) < 0.8f && gas == 0 && brake == 0) want = sin_curve * 0.9f;   // stopped: turns on the spot, slowly
+        float lim = (hb ? 14.0f : 10.0f + cdim.grip * 0.6f) / fmaxf(fabsf(vf), 1);   // no sharper than the tires can hold
+        want = clampf(want, -lim, lim);
+        pc.yawrate += (want - pc.yawrate) * (1 - expf(-9 * dt));
+        pc.yaw += pc.yawrate * dt;
+        // hills slow the car going up and speed it going down
+        float hf = floor_at(pc.p.x + f.x * 1.5f, pc.p.z + f.z * 1.5f, pc.p.y + 0.6f), hb2 = floor_at(pc.p.x - f.x * 1.5f, pc.p.z - f.z * 1.5f, pc.p.y + 0.6f);
+        vf -= GRAV * 0.55f * (hf - hb2) / 3.0f * dt;
+    } else {
+        pc.yawrate *= expf(-3 * dt);
+        pc.yaw += (pc.yawrate + vf * tanf(pc.steer) / 2.6f * AIR_V[tune[TU_AIR]]) * dt;
+    }
+    if (wd > 0.4f) { vf *= expf(-2.5f * dt); vl *= expf(-2.5f * dt); }
+    f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)); r = V3(f.z, 0, -f.x);
+    v3 hv = vadd(vmul(f, vf), vmul(r, vl));
+    pc.vel.x = hv.x; pc.vel.z = hv.z;
+    v3 was = pc.p;
+    pc.p.x += pc.vel.x * dt; pc.p.z += pc.vel.z * dt;
+    pc.spd = vf;
+    // up and down: the car follows the ground, and leaves it over a crest when it is going fast enough
+    ramp_block = false;
+    float g = floor_at(pc.p.x, pc.p.z, pc.p.y + 0.6f);
+    {   // the rails of a bridge keep the car on its top
+        int j = (int)floorf(pc.p.z / EW_SP + 0.5f);
+        float zr = ew_z(j, pc.p.x), xc, zc, L = lift_ew(j, pc.p.x, &xc, &zc);
+        if (L > BR_H * 0.85f && fabsf(pc.p.x - xc) < 22 && pc.p.y > road_h(pc.p.x, zr) + L - 1.2f && fabsf(pc.p.z - zr) > 5.0f && fabsf(was.z - zr) <= 5.05f) {
+            float side = pc.p.z > zr ? 1 : -1;
+            if (pc.vel.z * side > 6) hurt((pc.vel.z * side - 6) * 1.2f);
+            pc.p.z = zr + side * 5.0f;
+            if (pc.vel.z * side > 0) pc.vel.z *= -0.3f;
+            for (int k = 0; k < 4; k++) prt_add(PK_SPARK, pc.p, vadd(vmul(rnd_dir(), 5), V3(0, 2, 0)), 0.2f, 0.5f);
+        }
+    }
+    if (g > pc.p.y + 0.9f || ramp_block) {   // too tall to drive up, like the back of a ramp: it stops the car
+        pc.p.x = was.x; pc.p.z = was.z;
+        if (fabsf(vf) > 6) hurt((fabsf(vf) - 6) * 0.8f);
+        pc.vel.x *= -0.2f; pc.vel.z *= -0.2f;
+        vf *= -0.2f; pc.spd = vf;
+        g = floor_at(pc.p.x, pc.p.z, pc.p.y + 0.6f);
+    }
+    if (wd > 0) g = fmaxf(g - 0.6f, -0.6f);
+    if (pc.air) {
+        pc.vy -= GRAV * dt;
+        pc.p.y += pc.vy * dt;
+        pc.pitch += (-0.12f - pc.pitch) * dt * 0.8f;
+        if (pc.p.y <= g) {
+            float imp = -pc.vy;
+            pc.p.y = g; pc.air = false; pc.vy = 0;
+            if (imp > 13) { hurt((imp - 13) * 1.6f); shake = fminf(1.2f, shake + imp * 0.03f); dust(pc.p, 6, 1.5f); }
+        }
+    } else {
+        // the upward speed is the slope just driven over, so a sudden step is a bump, not a launch
+        float hbk = floor_at(pc.p.x - f.x * 1.5f, pc.p.z - f.z * 1.5f, pc.p.y + 0.6f);
+        float ball = pc.p.y + pc.vy * dt - 0.5f * GRAV * dt * dt;   // where the car would be flying freely
+        if (g < ball - 0.08f && fabsf(vf) > 6) { pc.air = true; pc.vy -= GRAV * dt; pc.p.y = ball; }   // the ground falls away faster than the car drops
+        else { pc.vy = clampf(vf * (g - hbk) / 1.5f, -30, 30); pc.p.y = g; }
+    }
+    if (!pc.air) {
+        float yr = pc.p.y + 0.6f;
+        float hf = floor_at(pc.p.x + f.x * 1.5f, pc.p.z + f.z * 1.5f, yr), hb3 = floor_at(pc.p.x - f.x * 1.5f, pc.p.z - f.z * 1.5f, yr);
+        float hr = floor_at(pc.p.x + r.x * 0.9f, pc.p.z + r.z * 0.9f, yr), hl = floor_at(pc.p.x - r.x * 0.9f, pc.p.z - r.z * 0.9f, yr);
+        float tp = atan2f(hf - hb3, 3.0f), tr = atan2f(hl - hr, 1.8f) + vl * 0.012f;
+        pc.pitch += (tp - pc.pitch) * (1 - expf(-10 * dt));
+        pc.roll += (tr - pc.roll) * (1 - expf(-10 * dt));
+    }
+    if (wd > 0.4f) {
+        pc.water_t += dt;
+        if (fabsf(vf) > 3 && frand() < dt * 30) prt_add(PK_SPLASH, vadd(pc.p, vmul(f, 2.2f)), V3(frange(-3, 3), frange(3, 7), frange(-3, 3)), 0.4f, 0.8f);
+        if (pc.water_t > 2.5f) { say("Splash"); respawn(); return; }
+    } else pc.water_t = 0;
+    if (!pc.onroad && !pc.air && fabsf(vf) > 8 && frand() < dt * 14) prt_add(PK_DUST, vsub(pc.p, vmul(f, 2.2f)), V3(frange(-1, 1), frange(0.5f, 1.5f), frange(-1, 1)), 0.9f, 0.9f);
+    collide_objects();
+    collide_vehicles();
+    // Once the land around the treasure is made, make sure nothing solid stands on it and it is not in water. If it is, move it to the roadside nearby.
+    if (chest.on && !chest.ok) {
+        int ccx = (int)floorf(chest.p.x / CHUNK), ccz = (int)floorf(chest.p.z / CHUNK);
+        float gh = ground_h(chest.p.x, chest.p.z);
+        bool made = true, blocked = gh < 0.6f;
+        for (int k = 0; k < 4; k++) if (fabsf(ground_h(chest.p.x + (k == 0 ? 4 : k == 1 ? -4 : 0), chest.p.z + (k == 2 ? 4 : k == 3 ? -4 : 0)) - gh) > 2.2f) blocked = true;   // too steep to drive up to
+        for (int dz = -1; dz <= 1 && made; dz++) for (int dx = -1; dx <= 1 && made; dx++) {
+            Chunk *c = chunk_get(ccx + dx, ccz + dz);
+            if (!c) { made = false; break; }
+            for (int i = 0; i < c->n; i++) {
+                const Obj *o = &c->o[i];
+                if (!o->alive || PT[o->type].cls == 3 || PT[o->type].cls == 4 || o->type == P_LOOT) continue;
+                float r = (PT[o->type].crad > 0 ? PT[o->type].crad : lib[o->type][o->var].rad) * o->sc * 1.15f + 2.5f, ex = o->x - chest.p.x, ez = o->z - chest.p.z;
+                if (ex * ex + ez * ez < r * r) blocked = true;
+            }
+        }
+        if (made && !blocked) chest.ok = true;
+        else if (made) {
+            if (++chest.moves > 24) new_map();
+            else {
+                RoadHit rh;
+                road_dist(chest.p.x, chest.p.z, &rh);
+                float tx, tz;
+                v3 rp;
+                road_point(rh.axis, rh.idx, (rh.axis == 0 ? chest.p.z : chest.p.x) + frange(-40, 40), &rp, &tx, &tz);
+                float off = frange(14, 30) * (frand() < 0.5f ? -1 : 1);
+                float x = rp.x + tz * off, z = rp.z - tx * off;
+                chest.p = V3(x, ground_h(x, z), z);
+            }
+        }
+    }
+    if (chest.on && fabsf(pc.p.x - chest.p.x) < 3.2f && fabsf(pc.p.z - chest.p.z) < 3.2f && fabsf(pc.p.y - chest.p.y) < 3) open_chest();
+    player_W(pc.W);
+}
+
+// The saucer. Now and then a hovering saucer near the car wakes up, chases it and beams it up, then wanders the land carrying it.
+// Tap Brake fast to break free, or hit it with a rocket. While carried, steering turns the car to look around.
+enum { UF_OFF, UF_CHASE, UF_BEAM, UF_CARRY, UF_LEAVE };
+static struct { int st, var, taps; v3 p, v, goal; float t, tap_t, cool, soft; bool was_brake; } ufo = {.cool = 25};
+static bool ufo_holds(void) { return ufo.st == UF_CARRY; }
+static void ufo_release(void) {   // the car drops, falling gently so the landing never hurts
+    pc.air = true; pc.vy = 0; ufo.soft = 1;
+    ufo.st = UF_LEAVE; ufo.t = 0;
+}
+static void ufo_wake(void) {
+    int ccx = (int)floorf(pc.p.x / CHUNK), ccz = (int)floorf(pc.p.z / CHUNK);
+    for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
+        Chunk *c = chunk_get(ccx + dx, ccz + dz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            Obj *o = &c->o[i];
+            if (!o->alive || o->type != P_SAUCER) continue;
+            float ex = o->x - pc.p.x, ez = o->z - pc.p.z;
+            if (ex * ex + ez * ez > 140 * 140) continue;
+            o->alive = 0;   // it leaves its spot and comes back next time the land is made
+            ufo.st = UF_CHASE; ufo.var = o->var; ufo.p = V3(o->x, o->y, o->z); ufo.v = V3(0, 0, 0); ufo.t = 0; ufo.taps = 0;
+            return;
+        }
+    }
+}
+static void ufo_steer_to(v3 goal, float top, float acc, float dt) {
+    v3 d = vsub(goal, ufo.p);
+    float l = sqrtf(vdot(d, d));
+    v3 want = l > 0.1f ? vmul(d, fminf(top, l * 1.2f) / l) : V3(0, 0, 0);
+    v3 dv = vsub(want, ufo.v);
+    float m = sqrtf(vdot(dv, dv));
+    if (m > acc * dt) dv = vmul(dv, acc * dt / m);
+    ufo.v = vadd(ufo.v, dv);
+    ufo.p = vadd(ufo.p, vmul(ufo.v, dt));
+    float g = ground_h(ufo.p.x, ufo.p.z);
+    if (ufo.p.y < g + 8) ufo.p.y = g + 8;
+}
+static void ufo_update(float dt, float brake, float steer) {
+    if (ufo.soft > 0) { if (pc.air) pc.vy = fmaxf(pc.vy, -11); else ufo.soft = 0; }
+    if (ufo.st == UF_OFF) {
+        ufo.cool -= dt;
+        if (ufo.cool <= 0 && !pc.dead) { ufo.cool = 3; ufo_wake(); }
+        return;
+    }
+    ufo.t += dt;
+    // break free: taps of Brake close together
+    bool b = brake > 0;
+    if (b && !ufo.was_brake && (ufo.st == UF_BEAM || ufo.st == UF_CARRY)) { ufo.taps = ufo.tap_t > 0 ? ufo.taps + 1 : 1; ufo.tap_t = 0.6f; }
+    ufo.was_brake = b;
+    if (ufo.tap_t > 0) ufo.tap_t -= dt; else ufo.taps = 0;
+    // a rocket that comes close brings it down
+    for (int i = 0; i < MAXRKT; i++) if (rkt[i].on && ufo.st != UF_LEAVE) {
+        v3 d = vsub(rkt[i].p, ufo.p);
+        if (vdot(d, d) < 6 * 6) {
+            rkt[i].on = false;
+            boom(ufo.p, 2.5f);
+            add_mayhem(3000);
+            if (ufo.st == UF_CARRY || ufo.st == UF_BEAM) ufo_release();
+            ufo.st = UF_OFF; ufo.cool = frange(60, 120);
+            return;
+        }
+    }
+    float ph = sqrtf((ufo.p.x - pc.p.x) * (ufo.p.x - pc.p.x) + (ufo.p.z - pc.p.z) * (ufo.p.z - pc.p.z));
+    switch (ufo.st) {
+    case UF_CHASE:
+        ufo_steer_to(vadd(vadd(pc.p, V3(0, 12, 0)), vmul(pc.vel, 0.6f)), 34, 14, dt);
+        if (pc.dead || ph > 450 || ufo.t > 50) { ufo.st = UF_LEAVE; ufo.t = 0; }
+        else if (ph < 5 && ufo.p.y - pc.p.y < 18) { ufo.st = UF_BEAM; ufo.t = 0; ufo.taps = 0; }
+        break;
+    case UF_BEAM: {   // the car rises into the beam, and can still be torn loose
+        ufo_steer_to(vadd(pc.p, V3(0, 12, 0)), 12, 10, dt);
+        pc.air = true;
+        pc.vy = fminf(pc.vy + 9 * dt + GRAV * dt, 5);
+        pc.vel = vadd(pc.vel, vmul(vsub(V3(ufo.v.x, 0, ufo.v.z), pc.vel), fminf(1, dt * 2)));
+        snprintf(msg2, sizeof msg2, "Tap Brake to Break Free"); msg2_t = 0.5f;
+        if (ufo.taps >= 3 || ph > 14) { ufo_release(); break; }
+        if (pc.p.y > ufo.p.y - 5) { ufo.st = UF_CARRY; ufo.t = 0; ufo.goal = pc.p; }
+        break;
+    }
+    case UF_CARRY: {   // it wanders far and high, the car hanging below, steering turns the car to look around
+        float gx = ufo.goal.x - ufo.p.x, gz = ufo.goal.z - ufo.p.z;
+        if (gx * gx + gz * gz < 40 * 40) { float a = frange(0, 6.28f), d = frange(300, 800); ufo.goal = V3(ufo.p.x + sinf(a) * d, 0, ufo.p.z + cosf(a) * d); }
+        ufo.goal.y = ground_h(ufo.p.x, ufo.p.z) + 45 + 15 * sinf(ufo.t * 0.2f);
+        ufo_steer_to(ufo.goal, 24, 5, dt);
+        pc.yaw += steer * 1.4f * dt;
+        pc.p = vadd(ufo.p, V3(sinf(ufo.t * 0.9f) * 0.4f, -5, cosf(ufo.t * 0.7f) * 0.4f));
+        pc.vel = V3(ufo.v.x, 0, ufo.v.z); pc.vy = 0; pc.air = true; pc.spd = 0;
+        pc.pitch += (0 - pc.pitch) * dt; pc.roll += (sinf(ufo.t * 0.8f) * 0.06f - pc.roll) * dt;
+        player_W(pc.W);
+        snprintf(msg2, sizeof msg2, "Tap Brake to Break Free"); msg2_t = 0.5f;
+        if (ufo.taps >= 5 || ufo.t > 75) ufo_release();
+        break;
+    }
+    case UF_LEAVE:
+        ufo_steer_to(vadd(ufo.p, V3(ufo.v.x, 60, ufo.v.z)), 40, 16, dt);
+        if (ufo.t > 5) { ufo.st = UF_OFF; ufo.cool = frange(60, 120); }
+        break;
+    }
+    if ((ufo.st == UF_BEAM || ufo.st == UF_CARRY) && frand() < dt * 40) {   // the beam: sparkles running up from the car
+        float k = frand();
+        prt_add(PK_GLINT, vadd(vadd(pc.p, vmul(vsub(ufo.p, pc.p), k)), V3(frange(-1.2f, 1.2f), 0, frange(-1.2f, 1.2f))), V3(0, 4, 0), 0.3f, 0.5f);
+    }
+}
+static void world_update(float dt) {
+    game_t += dt;
+    for (int i = 0; i < MAXPEND; i++) {
+        if (pend[i].power <= 0) continue;
+        pend[i].t -= dt;
+        if (pend[i].t > 0) continue;
+        v3 p = pend[i].p;
+        float pw = pend[i].power;
+        pend[i].power = 0;
+        boom(p, pw);
+    }
+    veh_update(dt);
+    rockets_update(dt);
+    debris_update(dt);
+    prt_update(dt);
+    if (shake > 0) shake = fmaxf(0, shake - dt * 1.6f);
+    if (flash > 0) flash = fmaxf(0, flash - dt * 2.5f);
+    if (msg_t > 0) msg_t -= dt;
+    if (msg2_t > 0) msg2_t -= dt;
+    if (chest.on && frand() < dt * 6) prt_add(PK_GLINT, vadd(chest.p, V3(frange(-0.6f, 0.6f), 1.2f, frange(-0.6f, 0.6f))), V3(0, frange(1, 3), 0), 0.25f, 0.7f);
+    // a banner when the land changes
+    BMix bm;
+    biome_mix(pc.p.x, pc.p.z, &bm);
+    if (bm.w[bm.dom] > 0.62f && bm.dom != cur_biome) {
+        if (++biome_wait > 20) {
+            cur_biome = bm.dom; biome_wait = 0;
+        }
+    } else biome_wait = 0;
+}

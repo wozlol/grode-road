@@ -1,0 +1,761 @@
+// Grode Road on SDL2 with OpenGL ES 2 (WebGL in a browser). Included by gr_main.inc when SDLGL is set.
+// The game draws its canvas (sky, text, menus) on the main chip at about 320 by 240. The 3D faces are collected in
+// batches and drawn by the graphics chip at the full screen size, with a depth buffer, then the canvas is laid on top.
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <GLES2/gl2.h>
+#else
+#define SDL_USE_BUILTIN_OPENGL_DEFINITIONS 1
+#include <SDL2/SDL_opengles2.h>
+// Every GL function is looked up at start, so the game needs no GL library at build time and runs on any GL ES 2 driver.
+#define GLFUNCS \
+    X(GLuint, glCreateShader, (GLenum)) X(void, glShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *)) \
+    X(void, glCompileShader, (GLuint)) X(void, glGetShaderiv, (GLuint, GLenum, GLint *)) X(void, glGetShaderInfoLog, (GLuint, GLsizei, GLsizei *, GLchar *)) \
+    X(GLuint, glCreateProgram, (void)) X(void, glAttachShader, (GLuint, GLuint)) X(void, glBindAttribLocation, (GLuint, GLuint, const GLchar *)) \
+    X(void, glLinkProgram, (GLuint)) X(void, glGetProgramiv, (GLuint, GLenum, GLint *)) X(void, glUseProgram, (GLuint)) \
+    X(GLint, glGetUniformLocation, (GLuint, const GLchar *)) X(void, glUniform2f, (GLint, GLfloat, GLfloat)) X(void, glUniform1i, (GLint, GLint)) \
+    X(void, glGenBuffers, (GLsizei, GLuint *)) X(void, glBindBuffer, (GLenum, GLuint)) X(void, glBufferData, (GLenum, GLsizeiptr, const void *, GLenum)) \
+    X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) X(void, glEnableVertexAttribArray, (GLuint)) X(void, glDisableVertexAttribArray, (GLuint)) \
+    X(void, glDrawArrays, (GLenum, GLint, GLsizei)) X(void, glGenTextures, (GLsizei, GLuint *)) X(void, glBindTexture, (GLenum, GLuint)) \
+    X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
+    X(void, glActiveTexture, (GLenum)) X(void, glViewport, (GLint, GLint, GLsizei, GLsizei)) X(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
+    X(void, glClear, (GLbitfield)) X(void, glEnable, (GLenum)) X(void, glDisable, (GLenum)) X(void, glDepthFunc, (GLenum)) X(void, glDepthMask, (GLboolean)) \
+    X(void, glBlendFunc, (GLenum, GLenum)) X(void, glStencilFunc, (GLenum, GLint, GLuint)) X(void, glStencilOp, (GLenum, GLenum, GLenum)) \
+    X(void, glLineWidth, (GLfloat)) X(void, glPixelStorei, (GLenum, GLint)) X(const GLubyte *, glGetString, (GLenum)) \
+    X(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *)) X(void, glGetIntegerv, (GLenum, GLint *)) X(void, glGetFloatv, (GLenum, GLfloat *))
+#define X(ret, name, args) static ret(GL_APIENTRY *p_##name) args;
+GLFUNCS
+#undef X
+#define glCreateShader p_glCreateShader
+#define glShaderSource p_glShaderSource
+#define glCompileShader p_glCompileShader
+#define glGetShaderiv p_glGetShaderiv
+#define glGetShaderInfoLog p_glGetShaderInfoLog
+#define glCreateProgram p_glCreateProgram
+#define glAttachShader p_glAttachShader
+#define glBindAttribLocation p_glBindAttribLocation
+#define glLinkProgram p_glLinkProgram
+#define glGetProgramiv p_glGetProgramiv
+#define glUseProgram p_glUseProgram
+#define glGetUniformLocation p_glGetUniformLocation
+#define glUniform2f p_glUniform2f
+#define glUniform1i p_glUniform1i
+#define glGenBuffers p_glGenBuffers
+#define glBindBuffer p_glBindBuffer
+#define glBufferData p_glBufferData
+#define glVertexAttribPointer p_glVertexAttribPointer
+#define glEnableVertexAttribArray p_glEnableVertexAttribArray
+#define glDisableVertexAttribArray p_glDisableVertexAttribArray
+#define glDrawArrays p_glDrawArrays
+#define glGenTextures p_glGenTextures
+#define glBindTexture p_glBindTexture
+#define glTexImage2D p_glTexImage2D
+#define glTexParameteri p_glTexParameteri
+#define glActiveTexture p_glActiveTexture
+#define glViewport p_glViewport
+#define glClearColor p_glClearColor
+#define glClear p_glClear
+#define glEnable p_glEnable
+#define glDisable p_glDisable
+#define glDepthFunc p_glDepthFunc
+#define glDepthMask p_glDepthMask
+#define glBlendFunc p_glBlendFunc
+#define glStencilFunc p_glStencilFunc
+#define glStencilOp p_glStencilOp
+#define glLineWidth p_glLineWidth
+#define glPixelStorei p_glPixelStorei
+#define glGetString p_glGetString
+#define glReadPixels p_glReadPixels
+#define glGetIntegerv p_glGetIntegerv
+#define glGetFloatv p_glGetFloatv
+static bool gl_load(void) {
+    bool ok = true;
+#define X(ret, name, args) p_##name = (ret(GL_APIENTRY *) args)SDL_GL_GetProcAddress(#name); if (!p_##name) { SDL_Log("missing %s", #name); ok = false; }
+    GLFUNCS
+#undef X
+    return ok;
+}
+#endif
+
+// ---------- batches of 3D faces
+typedef struct { float x, y, z; uint8_t r, g, b, a; } GV;
+typedef struct { GV *v; int n, cap; } Batch;
+enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_N };   // BT_HUD: sharp shapes over everything, at the full screen resolution
+static Batch bat[BT_N];
+static int scr_w = 640, scr_h = 480;   // the screen in pixels
+static GLuint prog_c, prog_t, vbo, tex_bg, tex_ov;
+static GLint u_sc_c, u_tex;
+static bool bg_have;
+static int flash_a;
+static uint16_t *bg_buf;
+
+static inline GV *bat_room(Batch *b, int k) {
+    if (b->n + k > b->cap) { b->cap = (b->n + k) * 2; b->v = realloc(b->v, sizeof(GV) * (size_t)b->cap); }
+    GV *p = b->v + b->n;
+    b->n += k;
+    return p;
+}
+// Depth: the graphics chip keeps a number per pixel, smaller is nearer. w (1 over the distance) times the near distance is 1
+// at the near plane and falls toward 0 far away. bias moves a face nearer in steps of 1/2048 of its distance, like the cyberdeck's.
+static inline float zdepth(float w, int bias) {
+    float d = w * (1.0f + bias * (1.0f / 2048.0f)) * NEAR_Z;
+    if (d > 1) d = 1;
+    return 1.0f - 2.0f * d;
+}
+static inline void gv_set(GV *v, float x, float y, float z, uint16_t c, uint8_t a) {
+    v->x = x; v->y = y; v->z = z;
+    v->r = (uint8_t)(((c >> 11) & 31) * 255 / 31); v->g = (uint8_t)(((c >> 5) & 63) * 255 / 63); v->b = (uint8_t)((c & 31) * 255 / 31); v->a = a;
+}
+static void gl_poly(const float *sx, const float *sy, const float *sw, int n, uint16_t col, int bias) {
+    GV *v = bat_room(&bat[BT_SOLID], (n - 2) * 3);
+    for (int t = 0; t < n - 2; t++) {
+        int idx[3] = {0, t + 1, t + 2};
+        for (int k = 0; k < 3; k++) gv_set(v++, sx[idx[k]], sy[idx[k]], zdepth(sw[idx[k]], bias), col, 255);
+    }
+}
+static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n) {
+    int r = add_r * 8, g = add_g * 4, b = add_b * 8;
+    uint16_t c = rgb565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
+    GV *v = bat_room(&bat[BT_ADD], (n - 2) * 3);
+    for (int t = 0; t < n - 2; t++) {
+        int idx[3] = {0, t + 1, t + 2};
+        for (int k = 0; k < 3; k++) gv_set(v++, sx[idx[k]], sy[idx[k]], zdepth(sw[idx[k]], 0), c, 255);
+    }
+}
+static void gl_hud_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t col) {
+    GV *v = bat_room(&bat[BT_HUD], 3);
+    gv_set(v, x0, y0, 0, col, 255); gv_set(v + 1, x1, y1, 0, col, 255); gv_set(v + 2, x2, y2, 0, col, 255);
+}
+static void gl_line(float x0, float y0, float w0, float x1, float y1, float w1, uint16_t col, int bias) {
+    GV *v = bat_room(&bat[BT_LINE], 2);
+    gv_set(v, x0, y0, zdepth(w0, bias), col, 255);
+    gv_set(v + 1, x1, y1, zdepth(w1, bias), col, 255);
+}
+static void gl_square(float sx, float sy, float h, float w, uint16_t col, bool see_through) {
+    Batch *b = &bat[see_through ? BT_SEE : BT_SOLID];
+    GV *v = bat_room(b, 6);
+    float z = zdepth(w, 0);
+    uint8_t a = see_through ? 128 : 255;
+    float x0 = sx - h, x1 = sx + h, y0 = sy - h, y1 = sy + h;
+    gv_set(v++, x0, y0, z, col, a); gv_set(v++, x1, y0, z, col, a); gv_set(v++, x1, y1, z, col, a);
+    gv_set(v++, x0, y0, z, col, a); gv_set(v++, x1, y1, z, col, a); gv_set(v++, x0, y1, z, col, a);
+}
+static void canvas_clear(void) { for (int i = 0; i < RW * RH; i++) fb[i] = KEY_CLEAR; }
+static void gl_bg_take(void) { memcpy(bg_buf, fb, (size_t)RW * RH * 2); bg_have = true; canvas_clear(); }
+static void gl_flash(int a) { flash_a = a; }
+
+// ---------- shaders
+static const char *VS_C =
+    "attribute vec3 a_p; attribute vec4 a_c; uniform vec2 u_sc; varying vec4 v_c;\n"
+    "void main() { gl_Position = vec4(a_p.x * u_sc.x - 1.0, 1.0 - a_p.y * u_sc.y, a_p.z, 1.0); v_c = a_c; }\n";
+static const char *FS_C =
+    "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_c;\nvoid main() { gl_FragColor = v_c; }\n";
+static const char *VS_T =
+    "attribute vec3 a_p; varying vec2 v_t;\n"
+    "void main() { gl_Position = vec4(a_p.xy, 0.0, 1.0); v_t = vec2(a_p.x * 0.5 + 0.5, 0.5 - a_p.y * 0.5); }\n";
+static const char *FS_T =   // the two key values: clear shows what is under, dim darkens it
+    "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec2 v_t; uniform sampler2D u_tex;\n"
+    "void main() { vec4 c = texture2D(u_tex, v_t);\n"
+    "  if (c.r < 0.004 && c.b < 0.004) { if (abs(c.g - 0.0159) < 0.006) discard; if (abs(c.g - 0.0317) < 0.006) { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.6); return; } }\n"
+    "  gl_FragColor = vec4(c.rgb, 1.0); }\n";
+// Neon Text bloom: the canvas again, blurred over 12 points around each pixel, bright colors only, added on top.
+static const char *FS_G =
+    "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec2 v_t; uniform sampler2D u_tex; uniform vec2 u_px;\n"
+    "vec3 tap(vec2 o, float w) { vec4 c = texture2D(u_tex, v_t + o * u_px); if (c.r < 0.004 && c.b < 0.004 && c.g < 0.04) return vec3(0.0); float l = max(c.r, max(c.g, c.b)), m = min(c.r, min(c.g, c.b));\n"
+    "  vec3 h = l - m < 0.15 ? vec3(0.45, 0.85, 1.0) * l : c.rgb; return h * l * l * w; }\n"   // white glows neon cyan
+    "void main() { vec3 s = tap(vec2(1.5, 0.0), 0.5) + tap(vec2(-1.5, 0.0), 0.5) + tap(vec2(0.0, 1.5), 0.5) + tap(vec2(0.0, -1.5), 0.5)\n"
+    "  + tap(vec2(1.8, 1.8), 0.8) + tap(vec2(-1.8, 1.8), 0.8) + tap(vec2(1.8, -1.8), 0.8) + tap(vec2(-1.8, -1.8), 0.8)\n"
+    "  + tap(vec2(3.2, 0.0), 0.6) + tap(vec2(-3.2, 0.0), 0.6) + tap(vec2(0.0, 3.2), 0.6) + tap(vec2(0.0, -3.2), 0.6)\n"
+    "  + tap(vec2(4.0, 3.0), 0.35) + tap(vec2(-4.0, 3.0), 0.35) + tap(vec2(4.0, -3.0), 0.35) + tap(vec2(-4.0, -3.0), 0.35);\n"
+    "  s = mix(vec3(dot(s, vec3(0.333))), s, 1.7); gl_FragColor = vec4(max(s, 0.0) * 0.24, 1.0); }\n";
+static GLuint prog_g;
+static GLint u_tex_g, u_px_g;
+static GLuint gl_shader(GLenum type, const char *src) {
+    GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &src, NULL);
+    glCompileShader(s);
+    GLint ok = 0;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) { char log[512]; glGetShaderInfoLog(s, sizeof log, NULL, log); SDL_Log("shader: %s", log); }
+    return s;
+}
+static GLuint gl_program(const char *vs, const char *fs) {
+    GLuint p = glCreateProgram();
+    glAttachShader(p, gl_shader(GL_VERTEX_SHADER, vs));
+    glAttachShader(p, gl_shader(GL_FRAGMENT_SHADER, fs));
+    glBindAttribLocation(p, 0, "a_p");
+    glBindAttribLocation(p, 1, "a_c");
+    glLinkProgram(p);
+    GLint ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) SDL_Log("program link failed");
+    return p;
+}
+static GLuint gl_tex(void) {
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return t;
+}
+static float line_w = 1;
+static void gl_setup(void) {
+    prog_c = gl_program(VS_C, FS_C);
+    prog_t = gl_program(VS_T, FS_T);
+    u_sc_c = glGetUniformLocation(prog_c, "u_sc");
+    u_tex = glGetUniformLocation(prog_t, "u_tex");
+    prog_g = gl_program(VS_T, FS_G);
+    u_tex_g = glGetUniformLocation(prog_g, "u_tex"); u_px_g = glGetUniformLocation(prog_g, "u_px");
+    glGenBuffers(1, &vbo);
+    tex_bg = gl_tex();
+    tex_ov = gl_tex();
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+    GLfloat lr[2] = {1, 1};
+    glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, lr);
+    line_w = fminf(fmaxf(1, (float)scr_h / RH), lr[1]);
+    GLint db = 0, sb = 0, ms = 0;
+    glGetIntegerv(GL_DEPTH_BITS, &db); glGetIntegerv(GL_STENCIL_BITS, &sb); glGetIntegerv(GL_SAMPLES, &ms);
+    SDL_Log("GL %s, %s, line width up to %.0f, depth %d bits, stencil %d, samples %d", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER), lr[1], db, sb, ms);
+}
+static void draw_batch(Batch *b, GLenum mode) {
+    if (!b->n) return;
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(GV) * (size_t)b->n), b->v, GL_STREAM_DRAW);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(GV), (void *)0);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GV), (void *)12);
+    glDrawArrays(mode, 0, b->n);
+}
+static void draw_canvas(GLuint t, const uint16_t *px, bool smooth) {
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, RW, RH, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, px);
+    static const float Q[] = {-1, -1, 0, 0, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 0};
+    glUseProgram(prog_t);
+    glUniform1i(u_tex, 0);
+    Batch q = {(GV *)Q, 6, 6};
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof Q, Q, GL_STREAM_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, (void *)0);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    (void)q;
+}
+static void gl_present(void) {
+    glViewport(0, 0, scr_w, scr_h);
+    glClearColor(CR(fog_c) / 255.0f, CG(fog_c) / 255.0f, CB(fog_c) / 255.0f, 1);
+    glDepthMask(GL_TRUE);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    glActiveTexture(GL_TEXTURE0);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    static int dbg = -1;
+    if (dbg < 0) dbg = getenv("GR_DBG") ? atoi(getenv("GR_DBG")) : 0;   // test: 1 no sky, 2 no canvas, 4 no 3D, 8 no stencil
+    if (bg_have && !(dbg & 1)) draw_canvas(tex_bg, bg_buf, true);
+    glUseProgram(prog_c);
+    glUniform2f(u_sc_c, 2.0f / RW, 2.0f / RH);
+    // solid faces: nearest wins, and each pixel they cover is marked for the pools of light
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_ALWAYS, 1, 0xFF);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    if (dbg & 8) glDisable(GL_STENCIL_TEST);
+    if (!(dbg & 4)) draw_batch(&bat[BT_SOLID], GL_TRIANGLES);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+    glDepthMask(GL_FALSE);
+    glDepthFunc(GL_LEQUAL);
+    glLineWidth(line_w);
+    draw_batch(&bat[BT_LINE], GL_LINES);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthFunc(GL_LESS);
+    draw_batch(&bat[BT_SEE], GL_TRIANGLES);
+    glBlendFunc(GL_ONE, GL_ONE);   // pools of light add to what is there, never to the open sky
+    glDepthFunc(GL_LEQUAL);
+    glStencilFunc(GL_EQUAL, 1, 0xFF);
+    draw_batch(&bat[BT_ADD], GL_TRIANGLES);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_DEPTH_TEST);
+    if (flash_a > 0) {   // a blast lights the whole view
+        int r = flash_a * 8, g = flash_a * 4, b = flash_a * 8 / 3;
+        Batch *q = &bat[BT_ADD];
+        q->n = 0;
+        GV *v = bat_room(q, 6);
+        uint16_t c = rgb565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
+        float W = (float)RW, H = (float)RH;
+        gv_set(v++, 0, 0, 0, c, 255); gv_set(v++, W, 0, 0, c, 255); gv_set(v++, W, H, 0, c, 255);
+        gv_set(v++, 0, 0, 0, c, 255); gv_set(v++, W, H, 0, c, 255); gv_set(v++, 0, H, 0, c, 255);
+        draw_batch(q, GL_TRIANGLES);
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (!(dbg & 2)) draw_canvas(tex_ov, fb, false);
+    if (bat[BT_HUD].n) {   // the guide arrow, sharp at the full resolution
+        glUseProgram(prog_c);
+        glUniform2f(u_sc_c, 2.0f / RW, 2.0f / RH);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        draw_batch(&bat[BT_HUD], GL_TRIANGLES);
+        glDisableVertexAttribArray(1);
+        glBindTexture(GL_TEXTURE_2D, tex_ov);
+        static const float Q[] = {-1, -1, 0, 0, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 0};
+        glBufferData(GL_ARRAY_BUFFER, sizeof Q, Q, GL_STREAM_DRAW);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, (void *)0);
+    }
+    if (!(dbg & 2) && gx[GX_NEON]) {   // the bloom around text and the HUD, from the canvas just sent
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glUseProgram(prog_g);
+        glUniform1i(u_tex_g, 0); glUniform2f(u_px_g, 1.0f / RW, 1.0f / RH);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    glDisable(GL_BLEND);
+}
+static void gl_begin_frame(void) {
+    for (int i = 0; i < BT_N; i++) bat[i].n = 0;
+    bg_have = false;
+    flash_a = 0;
+    canvas_clear();
+}
+static void emit_rect(int x, int y, int w, int h, uint16_t *buf) { (void)x; (void)y; (void)w; (void)h; (void)buf; }
+
+// ---------- saved settings: one line each, key=value, in groderoad.cfg (the browser keeps it in its own storage)
+#define NSET 160
+static char set_k[NSET][16];
+static int32_t set_v[NSET];
+static int set_n;
+static bool set_dirty;
+static char cfg_path[1024] = "groderoad.cfg";
+#ifdef __EMSCRIPTEN__
+EM_JS(char *, ls_get, (void), {
+    var s = localStorage.getItem("groderoad") || "";
+    var n = lengthBytesUTF8(s) + 1, p = _malloc(n);
+    stringToUTF8(s, p, n);
+    return p;
+});
+EM_JS(void, ls_set, (const char *s), { localStorage.setItem("groderoad", UTF8ToString(s)); });
+#endif
+static void settings_parse(char *text) {
+    for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n")) {
+        char *e = strchr(line, '=');
+        if (!e || set_n >= NSET) continue;
+        *e = 0;
+        snprintf(set_k[set_n], 16, "%s", line);
+        set_v[set_n++] = (int32_t)strtol(e + 1, NULL, 10);
+    }
+}
+static void settings_load_all(void) {
+#ifdef __EMSCRIPTEN__
+    char *s = ls_get();
+    settings_parse(s);
+    free(s);
+#else
+    const char *home = getenv("GR_HOME");
+    if (home && home[0]) snprintf(cfg_path, sizeof cfg_path, "%s/groderoad.cfg", home);
+    FILE *f = fopen(cfg_path, "rb");
+    if (!f) return;
+    static char buf[16384];
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    settings_parse(buf);
+#endif
+}
+static void settings_flush(void) {
+    if (!set_dirty) return;
+    set_dirty = false;
+    static char buf[16384];
+    size_t o = 0;
+    for (int i = 0; i < set_n && o < sizeof buf - 40; i++) o += (size_t)snprintf(buf + o, sizeof buf - o, "%s=%ld\n", set_k[i], (long)set_v[i]);
+#ifdef __EMSCRIPTEN__
+    ls_set(buf);
+#else
+    char tmp[1100];
+    snprintf(tmp, sizeof tmp, "%s.tmp", cfg_path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return;
+    fwrite(buf, 1, o, f);
+    fclose(f);
+    rename(tmp, cfg_path);
+#endif
+}
+static int32_t settings_get(const char *k, int32_t d) {
+    for (int i = 0; i < set_n; i++) if (!strcmp(set_k[i], k)) return set_v[i];
+    return d;
+}
+static void settings_set(const char *k, int32_t v) {
+    for (int i = 0; i < set_n; i++) if (!strcmp(set_k[i], k)) { if (set_v[i] != v) { set_v[i] = v; set_dirty = true; } return; }
+    if (set_n < NSET) { snprintf(set_k[set_n], 16, "%s", k); set_v[set_n++] = v; set_dirty = true; }
+}
+
+// ---------- buttons and keys
+// Keys are USB key numbers, the same numbers SDL uses for its scancodes. A handheld's buttons are turned into the same keys.
+// Driving: A gas, B brake, X rocket, Y view, L1 handbrake, R1 cruise, L2 and R2 nearer and farther, Select map, Start menu.
+// Pages: A choose, B back, D-pad moves. Menu with Start quits from anywhere.
+static bool pad_k[512];
+static SDL_GameController *pad;
+static int16_t stick_x;
+static bool kdown(uint16_t c);
+// The driving actions and the button each one is on. Changed on the Controls page, kept as gr_b0 to gr_b9.
+// Button numbers are SDL's, 100 and 101 are the L2 and R2 triggers. SDL's B is the right button, marked A on Nintendo style handhelds.
+enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_VIEW, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_N };
+static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Change View", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off"};
+static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "V", "Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H"};
+#define BT_L2 100
+#define BT_R2 101
+static const int CA_DEF[CA_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+                                 SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_L2, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSTICK};
+static int ca_btn[CA_N];
+// Keys: each action can also have a learned key, kept as gr_k0 on. 0 means only its usual keys. Learned keys count while driving.
+static const uint16_t CA_KDEF[CA_N] = {K_UP, K_DOWN, K_SPACE, K_V, K_LSHIFT, K_CAPS, K_TAB, K_ESC, K_MINUS, K_EQUAL, K_H};
+static int ca_key[CA_N];
+static bool ka_match(int a, uint16_t c) { return c == CA_KDEF[a] || (a == CA_GAS && c == K_W) || (a == CA_BRAKE && c == K_S) || (a == CA_ROCKET && (c == K_LCTRL || c == K_SLASH || c == K_ENTER)); }
+static int key_owner(int sc) { for (int a = 0; a < CA_N; a++) if (ca_key[a] && ca_key[a] == sc) return a; return -1; }
+static bool kdown(uint16_t c) {
+    if (c >= 512) return false;
+    const Uint8 *ks = SDL_GetKeyboardState(NULL);
+    if (pad_k[c]) return true;
+    if (state != ST_PLAY) return ks[c];
+    for (int a = 0; a < CA_N; a++) if (ca_key[a] && ka_match(a, c) && ks[ca_key[a]]) return true;
+    int o = key_owner(c);
+    return ks[c] && (o < 0 || ka_match(o, c));   // a key learned for another action no longer does its usual job
+}
+static const char *key_name(int a) {
+    static char b[CA_N][24];
+    if (!ca_key[a]) return CA_KEYS[a];
+    snprintf(b[a], sizeof b[a], "%s", SDL_GetScancodeName((SDL_Scancode)ca_key[a]));
+    return b[a][0] ? b[a] : "Key";
+}
+static const char *btn_name(int b) {
+    switch (b) {
+    case SDL_CONTROLLER_BUTTON_B: return "A";
+    case SDL_CONTROLLER_BUTTON_A: return "B";
+    case SDL_CONTROLLER_BUTTON_Y: return "X";
+    case SDL_CONTROLLER_BUTTON_X: return "Y";
+    case SDL_CONTROLLER_BUTTON_BACK: return "Select";
+    case SDL_CONTROLLER_BUTTON_START: return "Start";
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return "L1";
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return "R1";
+    case SDL_CONTROLLER_BUTTON_LEFTSTICK: return "L3";
+    case SDL_CONTROLLER_BUTTON_RIGHTSTICK: return "R3";
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: return "D-Pad Up";
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return "D-Pad Down";
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return "D-Pad Left";
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return "D-Pad Right";
+    case BT_L2: return "L2";
+    case BT_R2: return "R2";
+    default: return "None";
+    }
+}
+static void ctrl_load(void) { for (int i = 0; i < CA_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_b%d", i); ca_btn[i] = settings_get(k, CA_DEF[i]); snprintf(k, sizeof k, "gr_k%d", i); ca_key[i] = settings_get(k, 0); } }
+static void ctrl_save(void) { for (int i = 0; i < CA_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_b%d", i); settings_set(k, ca_btn[i]); snprintf(k, sizeof k, "gr_k%d", i); settings_set(k, ca_key[i]); } }
+static bool pbtn(int b) {
+    if (!pad || b < 0) return false;
+    if (b == BT_L2) return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
+    if (b == BT_R2) return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
+    return SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b);
+}
+static void pad_poll(void) {
+    memset(pad_k, 0, sizeof pad_k);
+    if (!pad) return;
+    stick_x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+    pad_k[K_UP] = pbtn(SDL_CONTROLLER_BUTTON_DPAD_UP);
+    pad_k[K_DOWN] = pbtn(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    pad_k[K_LEFT] = pbtn(SDL_CONTROLLER_BUTTON_DPAD_LEFT) || stick_x < -12000;
+    pad_k[K_RIGHT] = pbtn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || stick_x > 12000;
+    if (state == ST_PLAY) {
+        pad_k[K_W] = pad_k[K_W] || pbtn(ca_btn[CA_GAS]);
+        pad_k[K_S] = pad_k[K_S] || pbtn(ca_btn[CA_BRAKE]);
+        pad_k[K_SPACE] = pbtn(ca_btn[CA_ROCKET]);
+        pad_k[K_LSHIFT] = pbtn(ca_btn[CA_HAND]);
+    }
+}
+
+// ---------- the Controls page: what each button does, A on a row then the new button to change it
+// ct_row, ct_wait are declared in gr_plat.h. ct_wait: frames left to press the new button, 0 when not waiting
+#define CT_N (CA_N + 2)       // the actions, then Learn Buttons, then Reset to Defaults
+#define CT_LEARN CA_N
+#define CT_RESET (CA_N + 1)
+// Learn Buttons: asks for each action in turn. A button or a key sets it, the one it already has keeps it.
+// Esc or Menu stops and puts every button back as it was. Backspace goes back one step.
+static bool wz_on;
+static int wz_i, wz_bak_b[CA_N], wz_bak_k[CA_N];
+static char wz_note[48];
+static float wz_note_t;
+static void wz_start(void) { wz_on = true; wz_i = 0; memcpy(wz_bak_b, ca_btn, sizeof ca_btn); memcpy(wz_bak_k, ca_key, sizeof ca_key); wz_note_t = 0; }
+static void wz_cancel(void) { memcpy(ca_btn, wz_bak_b, sizeof ca_btn); memcpy(ca_key, wz_bak_k, sizeof ca_key); wz_on = false; }
+static void wz_next(void) { if (++wz_i >= CA_N) { wz_on = false; ctrl_save(); } }
+static void wz_refuse(const char *why) { snprintf(wz_note, sizeof wz_note, "%s", why); wz_note_t = 1.6f; }
+static void wz_button(int b) {
+    if (b == SDL_CONTROLLER_BUTTON_GUIDE) { wz_cancel(); return; }
+    if (b == SDL_CONTROLLER_BUTTON_DPAD_LEFT || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) { wz_refuse("Left and Right Steer, Press Another"); return; }
+    for (int a = 0; a < wz_i; a++) if (ca_btn[a] == b) { char m[48]; snprintf(m, sizeof m, "Already Used by %s", CA_NAME[a]); wz_refuse(m); return; }
+    for (int a = wz_i + 1; a < CA_N; a++) if (ca_btn[a] == b) ca_btn[a] = -1;   // a later action gives it up and is asked for later
+    ca_btn[wz_i] = b;
+    wz_next();
+}
+static void wz_key(int sc) {
+    if (sc == K_ESC) { wz_cancel(); return; }
+    if (sc == K_BKSP) { if (wz_i > 0) wz_i--; return; }
+    if (sc == K_LEFT || sc == K_RIGHT || sc == K_A || sc == K_D) { wz_refuse("That Key Steers, Press Another"); return; }
+    for (int a = 0; a < wz_i; a++) if (ca_key[a] == sc || (!ca_key[a] && ka_match(a, (uint16_t)sc))) { char m[48]; snprintf(m, sizeof m, "Already Used by %s", CA_NAME[a]); wz_refuse(m); return; }
+    for (int a = wz_i + 1; a < CA_N; a++) if (ca_key[a] == sc) ca_key[a] = 0;
+    ca_key[wz_i] = ka_match(wz_i, (uint16_t)sc) ? 0 : sc;   // its usual key keeps it as it was
+    wz_next();
+}
+static void draw_wizard(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "Learn Buttons", RW / 2, 8, GOLD);
+    char b[48];
+    snprintf(b, sizeof b, "Step %d of %d", wz_i + 1, CA_N);
+    text_c(F0, b, RW / 2, 40, DIM);
+    text_c(F0, "Press the Button or Key For", RW / 2, 70, WHITE);
+    text_c(F1, CA_NAME[wz_i], RW / 2, 88, GOLD);
+    snprintf(b, sizeof b, "Now %s and %s", btn_name(ca_btn[wz_i]), key_name(wz_i));
+    text_c(F0, b, RW / 2, 120, DIM);
+    text_c(F0, "Press the Same One to Keep It", RW / 2, 134, DIM);
+    if (wz_note_t > 0) text_c(F0, wz_note, RW / 2, 156, rgb565(240, 120, 90));
+    text_c(F0, "Menu or Esc Cancels and Keeps the Old Buttons", RW / 2, RH - 34, WHITE);
+    text_c(F0, "Backspace Goes Back a Step", RW / 2, RH - 20, DIM);
+}
+static void draw_ctrl_page(void) {
+    if (wz_on) { draw_wizard(); return; }
+    darken(0, 0, RW, RH);
+    text_c(F1, "Controls", RW / 2, 4, GOLD);
+    text(F0, "Action", 10, 24, DIM); text(F0, "Button", 118, 24, DIM); text(F0, "Key", 214, 24, DIM);
+    for (int r = 0; r < CT_N; r++) {
+        int y = 38 + r * 13;
+        uint16_t col = r == ct_row ? GOLD : WHITE;
+        if (r == CT_LEARN) { text(F0, "Learn Buttons", 10, y + 4, col); continue; }
+        if (r == CT_RESET) { text(F0, "Reset to Defaults", 10, y + 2, col); continue; }
+        text(F0, CA_NAME[r], 10, y, col);
+        text(F0, r == ct_row && ct_wait ? "Press One" : btn_name(ca_btn[r]), 118, y, col);
+        text(F0, key_name(r), 214, y, ca_key[r] ? col : DIM);
+    }
+    int y = 38 + CT_N * 13 + 2;
+    text(F0, "Steer", 10, y, DIM); text(F0, "D-Pad or Stick", 118, y, DIM); text(F0, "Left Right or A D", 214, y, DIM);
+    text(F0, "Quit", 10, y + 13, DIM); text(F0, "Menu + Start", 118, y + 13, DIM); text(F0, "Alt F4", 214, y + 13, DIM);
+}
+static void ctrl_assign(int b) {   // the new button for the waiting row, swapped with any action that had it
+    if (b == SDL_CONTROLLER_BUTTON_GUIDE) return;   // Menu stays for quitting
+    for (int i = 0; i < CA_N; i++) if (i != ct_row && ca_btn[i] == b) ca_btn[i] = ca_btn[ct_row];
+    ca_btn[ct_row] = b;
+    ct_wait = 0;
+    ctrl_save();
+}
+static void ctrl_assign_key(int sc) {   // a key for the waiting row, swapped with any action that had it learned
+    ct_wait = 0;
+    if (sc == K_ESC || sc == K_LEFT || sc == K_RIGHT || sc == K_A || sc == K_D) return;
+    int nk = ka_match(ct_row, (uint16_t)sc) ? 0 : sc;
+    for (int i = 0; i < CA_N; i++) if (i != ct_row && ca_key[i] && ca_key[i] == sc) ca_key[i] = ca_key[ct_row];
+    ca_key[ct_row] = nk;
+    ctrl_save();
+}
+static void ctrl_key(uint16_t c) {
+    if (wz_on) { wz_key(c); return; }
+    if (ct_wait) { ctrl_assign_key(c); return; }
+    if (c == K_UP) ct_row = (ct_row + CT_N - 1) % CT_N;
+    else if (c == K_DOWN) ct_row = (ct_row + 1) % CT_N;
+    else if (c == K_ENTER) {
+        if (ct_row == CT_RESET) { for (int i = 0; i < CA_N; i++) { ca_btn[i] = CA_DEF[i]; ca_key[i] = 0; } ctrl_save(); }
+        else if (ct_row == CT_LEARN) wz_start();
+        else ct_wait = 360;
+    }
+    else if (c == K_ESC || c == K_M) state = (state_t)page_back;
+}
+
+static void play_press(int b) {   // a button pressed while driving: the actions that happen once per press
+    if (b == ca_btn[CA_BRAKE]) handle_key(K_S);   // a tap on the brake ends cruise
+    if (b == ca_btn[CA_VIEW]) handle_key(K_V);
+    if (b == ca_btn[CA_CRUISE]) handle_key(K_CAPS);
+    if (b == ca_btn[CA_MAP]) handle_key(K_TAB);
+    if (b == ca_btn[CA_NEAR]) handle_key(K_MINUS);
+    if (b == ca_btn[CA_FAR]) handle_key(K_EQUAL);
+    if (b == ca_btn[CA_HUD]) handle_key(K_H);
+    if (b == ca_btn[CA_MENU]) handle_key(K_ESC);
+    else if (b == SDL_CONTROLLER_BUTTON_DPAD_DOWN) handle_key(K_DOWN);
+}
+static void pad_button(int b) {
+    if (b == SDL_CONTROLLER_BUTTON_START && pbtn(SDL_CONTROLLER_BUTTON_GUIDE)) { platform_exit(); return; }
+    if (b == SDL_CONTROLLER_BUTTON_GUIDE && pbtn(SDL_CONTROLLER_BUTTON_START)) { platform_exit(); return; }
+    if (state == ST_CTRL && wz_on) { wz_button(b); return; }
+    if (state == ST_CTRL && ct_wait) { ctrl_assign(b); return; }
+    if (state == ST_PLAY) { play_press(b); return; }
+    switch (b) {
+    case SDL_CONTROLLER_BUTTON_B: handle_key(K_ENTER); break;
+    case SDL_CONTROLLER_BUTTON_A: handle_key(K_ESC); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: handle_key(K_UP); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: handle_key(K_DOWN); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: handle_key(K_LEFT); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: handle_key(K_RIGHT); break;
+    default:
+        if (state == ST_MAP && b == ca_btn[CA_MAP]) handle_key(K_TAB);
+        else if ((state == ST_MENU || state == ST_MAP) && b == ca_btn[CA_MENU]) handle_key(K_ESC);
+        break;
+    }
+}
+static void pad_trigger(int axis) { pad_button(axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? BT_L2 : BT_R2); }
+
+// ---------- the main loop
+static SDL_Window *win;
+static Uint64 t_last, t_meter;
+static int meter_frames;
+static float meter_fps, meter_ms;
+static double work_ms, present_ms, swap_ms;
+static int auto_frames = -1;   // test: GR_SHOT=file and GR_FRAMES=n save the screen after n frames and quit
+static bool trig_l, trig_r;
+static void save_shot(const char *path) {
+    uint8_t *px = malloc((size_t)scr_w * scr_h * 4);
+    glReadPixels(0, 0, scr_w, scr_h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    FILE *f = fopen(path, "wb");
+    if (f) {
+        fprintf(f, "P6\n%d %d\n255\n", scr_w, scr_h);
+        for (int y = scr_h - 1; y >= 0; y--) for (int x = 0; x < scr_w; x++) fwrite(px + ((size_t)y * scr_w + x) * 4, 1, 3, f);
+        fclose(f);
+    }
+    free(px);
+}
+static void main_step(void) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        switch (e.type) {
+        case SDL_QUIT: platform_exit(); break;
+        case SDL_KEYDOWN:
+            if (e.key.keysym.scancode == SDL_SCANCODE_F4 && (e.key.keysym.mod & KMOD_ALT)) { platform_exit(); break; }
+            if (e.key.keysym.scancode < 512) {
+                int sc = e.key.keysym.scancode, o = state == ST_PLAY ? key_owner(sc) : -1;
+                if (e.key.repeat && state == ST_CTRL) break;
+                handle_key((uint16_t)(o >= 0 ? CA_KDEF[o] : sc));   // a learned key does its action's job while driving
+            }
+            break;
+        case SDL_CONTROLLERDEVICEADDED: if (!pad) pad = SDL_GameControllerOpen(e.cdevice.which); break;
+        case SDL_CONTROLLERBUTTONDOWN: pad_poll(); pad_button(e.cbutton.button); break;
+        case SDL_CONTROLLERAXISMOTION:
+            if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) { bool d = e.caxis.value > 16000; if (d && !trig_l) pad_trigger(e.caxis.axis); trig_l = d; }
+            if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) { bool d = e.caxis.value > 16000; if (d && !trig_r) pad_trigger(e.caxis.axis); trig_r = d; }
+            break;
+        }
+    }
+    pad_poll();
+    if (ct_wait && --ct_wait == 0) {}   // no button pressed in time: the old one stays
+    if (wz_note_t > 0) wz_note_t -= 1 / 60.0f;
+    Uint64 now = SDL_GetPerformanceCounter(), fq = SDL_GetPerformanceFrequency();
+    float dt = (float)((double)(now - t_last) / fq);
+    t_last = now;
+    if (dt > 0.06f) dt = 0.06f;
+    gl_begin_frame();
+    game_frame(dt);
+    if (gx[GX_METER] && state == ST_PLAY) {   // the frame meter, while driving only so it never covers a page. Frames a second, and the main chip time a frame.
+        char s[32];
+        if (gx[GX_METER] == 1) snprintf(s, sizeof s, "%.0f fps", meter_fps);
+        else if (gx[GX_METER] == 2) snprintf(s, sizeof s, "%.1f ms", meter_ms);
+        else snprintf(s, sizeof s, "%.0f fps %.1f ms", meter_fps, meter_ms);
+        text(F0, s, 4, RH - 22, rgb565(200, 230, 200));   // just above the health bar
+    }
+    work_ms += (double)(SDL_GetPerformanceCounter() - now) * 1000.0 / fq;
+    Uint64 tp = SDL_GetPerformanceCounter();
+    gl_present();
+    Uint64 ts = SDL_GetPerformanceCounter();
+    SDL_GL_SwapWindow(win);
+    present_ms += (double)(ts - tp) * 1000.0 / fq;
+    swap_ms += (double)(SDL_GetPerformanceCounter() - ts) * 1000.0 / fq;
+    meter_frames++;
+    if ((double)(now - t_meter) / fq >= 1.0) {
+        meter_fps = meter_frames / (float)((double)(now - t_meter) / fq);
+        meter_ms = (float)(work_ms / meter_frames);
+        static int logn;
+        if (getenv("GR_LOG") || logn++ % 10 == 0) SDL_Log("fps %.1f, game %.1f ms, GL calls %.1f ms, swap %.1f ms a frame, %d faces", meter_fps, meter_ms, present_ms / meter_frames, swap_ms / meter_frames, last_items);
+        // Auto Quality: frames late, the view comes in a step. Plenty of time left, it goes back out toward the setting.
+        float busy = meter_ms + (float)(present_ms / meter_frames);
+        if (gx[GX_AUTO] && state == ST_PLAY) {
+            if (meter_fps < 55 && auto_k > 0.45f) auto_k *= 0.88f;
+            else if (meter_fps >= 58 && busy < 10 && auto_k < 1) auto_k = fminf(1, auto_k * 1.06f);
+        }
+        meter_frames = 0; work_ms = 0; present_ms = 0; swap_ms = 0; t_meter = now;
+        settings_flush();
+    }
+    if (auto_frames > 0 && --auto_frames == 0) { save_shot(getenv("GR_SHOT")); sdl_quit = true; }
+}
+int main(int argc, char **argv) {
+    (void)argc; (void)argv;
+#ifndef __APPLE__
+    SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
+#endif
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
+#ifndef __APPLE__   // the Mac test build uses the Mac's own OpenGL 2.1, which runs the same shaders
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    settings_load_all();
+    if (settings_get("gr_g3", 1)) { SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1); SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4); }   // Smooth Edges
+#ifdef __EMSCRIPTEN__
+    win = SDL_CreateWindow("Grode Road", 0, 0, 960, 720, SDL_WINDOW_OPENGL);
+#else
+    SDL_DisplayMode dm;
+    int ww = 640, wh = 480;
+    if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0) { ww = dm.w; wh = dm.h; }
+    if (getenv("GR_WINDOW")) { ww = 640; wh = 480; }
+    win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN));
+#endif
+    if (!win && settings_get("gr_g3", 1)) {   // no smooth edges on this screen: try again without
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0); SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+#ifdef __EMSCRIPTEN__
+        win = SDL_CreateWindow("Grode Road", 0, 0, 960, 720, SDL_WINDOW_OPENGL);
+#else
+        win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN));
+#endif
+    }
+    if (!win) { SDL_Log("window: %s", SDL_GetError()); return 1; }
+    SDL_GLContext ctx = SDL_GL_CreateContext(win);
+    if (!ctx) { SDL_Log("GL context: %s", SDL_GetError()); return 1; }
+#ifndef __EMSCRIPTEN__
+    if (!gl_load()) return 1;
+#endif
+    SDL_GL_SetSwapInterval(getenv("GR_VSYNC") ? atoi(getenv("GR_VSYNC")) : 1);
+    SDL_GL_GetDrawableSize(win, &scr_w, &scr_h);
+    RH = 240;
+    RW = (int)lrintf(240.0f * scr_w / scr_h) & ~1;
+    SDL_ShowCursor(SDL_DISABLE);
+    gl_setup();
+    for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
+    fb_a = calloc((size_t)RW * RH, 2);
+    bg_buf = calloc((size_t)RW * RH, 2);
+    fb = fb_a;
+    game_init();
+    ctrl_load();
+    SDL_Log("screen %dx%d, canvas %dx%d, %s", scr_w, scr_h, RW, RH, pad ? SDL_GameControllerName(pad) : "no game pad");
+    if (getenv("GR_SHOT")) {
+        auto_frames = getenv("GR_FRAMES") ? atoi(getenv("GR_FRAMES")) : 60;
+        if (getenv("GR_DRIVE")) start_drive();
+        if (getenv("GR_UFO")) { ufo.st = UF_CHASE; ufo.var = 0; ufo.p = vadd(pc.p, V3(30, 15, 0)); ufo.t = 0; }   // test: a saucer starts chasing at once
+        if (getenv("GR_BIOME")) {   // test: drive in the land given, 0 city to 5 forest
+            int want = atoi(getenv("GR_BIOME")), woods = want == 6;   // 6: the autumn woods
+            if (woods) want = B_FOREST;
+            for (int k = -6, done = 0; k <= 6 && !done; k++) for (int zz = -8000; zz <= 8000 && !done; zz += 100) {
+                float x = ns_x(k, (float)zz);
+                BMix bm; biome_mix(x, (float)zz, &bm);
+                if (bm.dom == want && bm.w[want] > (getenv("GR_DEEP") ? 0.99f : 0.85f) && (!woods || woods_at(x, (float)zz))) { place_on_road(x, (float)zz, 0); chunks_update(pc.p.x, pc.p.z, 1000); place_on_road(x, (float)zz, 0); new_map(); done = 1; }
+            }
+        }
+        if (getenv("GR_PAGE")) { page_back = ST_TITLE; state = (state_t)atoi(getenv("GR_PAGE")); }
+        if (getenv("GR_WIZ")) { wz_start(); wz_i = 2; }   // test: Learn Buttons at its third step
+    }
+    t_last = t_meter = SDL_GetPerformanceCounter();
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop(main_step, 0, 1);
+#else
+    while (!sdl_quit) main_step();
+    settings_flush();
+    SDL_Quit();
+#endif
+    return 0;
+}
