@@ -403,16 +403,17 @@ static int16_t stick_x;
 static bool kdown(uint16_t c);
 // The driving actions and the button each one is on. Changed on the Controls page, kept as gr_b0 to gr_b9.
 // Button numbers are SDL's, 100 and 101 are the L2 and R2 triggers. SDL's B is the right button, marked A on Nintendo style handhelds.
-enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_VIEW, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_N };
-static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Change View", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off"};
-static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "V", "Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H"};
+enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_VIEW, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_FLY, CA_N };
+static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Change View", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off", "Fly or Land"};
+static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "V", "Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F"};
 #define BT_L2 100
 #define BT_R2 101
+#define BT_L1R1 102   // L1 and R1 pressed together
 static const int CA_DEF[CA_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
-                                 SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_L2, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSTICK};
+                                 SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_L2, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSTICK, BT_L1R1};
 static int ca_btn[CA_N];
 // Keys: each action can also have a learned key, kept as gr_k0 on. 0 means only its usual keys. Learned keys count while driving.
-static const uint16_t CA_KDEF[CA_N] = {K_UP, K_DOWN, K_SPACE, K_V, K_LSHIFT, K_CAPS, K_TAB, K_ESC, K_MINUS, K_EQUAL, K_H};
+static const uint16_t CA_KDEF[CA_N] = {K_UP, K_DOWN, K_SPACE, K_V, K_LSHIFT, K_CAPS, K_TAB, K_ESC, K_MINUS, K_EQUAL, K_H, K_F};
 static int ca_key[CA_N];
 static bool ka_match(int a, uint16_t c) { return c == CA_KDEF[a] || (a == CA_GAS && c == K_W) || (a == CA_BRAKE && c == K_S) || (a == CA_ROCKET && (c == K_LCTRL || c == K_SLASH || c == K_ENTER)); }
 static int key_owner(int sc) { for (int a = 0; a < CA_N; a++) if (ca_key[a] && ca_key[a] == sc) return a; return -1; }
@@ -449,6 +450,7 @@ static const char *btn_name(int b) {
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return "D-Pad Right";
     case BT_L2: return "L2";
     case BT_R2: return "R2";
+    case BT_L1R1: return "L1 + R1";
     default: return "None";
     }
 }
@@ -458,6 +460,7 @@ static bool pbtn(int b) {
     if (!pad || b < 0) return false;
     if (b == BT_L2) return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
     if (b == BT_R2) return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
+    if (b == BT_L1R1) return SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
     return SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b);
 }
 static void pad_poll(void) {
@@ -493,6 +496,8 @@ static void wz_next(void) { if (++wz_i >= CA_N) { wz_on = false; ctrl_save(); } 
 static void wz_refuse(const char *why) { snprintf(wz_note, sizeof wz_note, "%s", why); wz_note_t = 1.6f; }
 static void wz_button(int b) {
     if (b == SDL_CONTROLLER_BUTTON_GUIDE) { wz_cancel(); return; }
+    if (ca_btn[wz_i] == BT_L1R1 && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) && pbtn(BT_L1R1)) { wz_next(); return; }   // L1 and R1 together keep the pair
+    if (ca_btn[wz_i] == BT_L1R1 && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) return;   // maybe the first of the pair, wait for the second
     if (b == SDL_CONTROLLER_BUTTON_DPAD_LEFT || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) { wz_refuse("Left and Right Steer, Press Another"); return; }
     for (int a = 0; a < wz_i; a++) if (ca_btn[a] == b) { char m[48]; snprintf(m, sizeof m, "Already Used by %s", CA_NAME[a]); wz_refuse(m); return; }
     for (int a = wz_i + 1; a < CA_N; a++) if (ca_btn[a] == b) ca_btn[a] = -1;   // a later action gives it up and is asked for later
@@ -527,19 +532,21 @@ static void draw_ctrl_page(void) {
     if (wz_on) { draw_wizard(); return; }
     darken(0, 0, RW, RH);
     text_c(F1, "Controls", RW / 2, 4, GOLD);
-    text(F0, "Action", 10, 24, DIM); text(F0, "Button", 118, 24, DIM); text(F0, "Key", 214, 24, DIM);
+    text(F0, "Action", 10, 22, DIM); text(F0, "Button", 118, 22, DIM); text(F0, "Key", 214, 22, DIM);
     for (int r = 0; r < CT_N; r++) {
-        int y = 38 + r * 13;
+        int y = 34 + r * 11;
         uint16_t col = r == ct_row ? GOLD : WHITE;
-        if (r == CT_LEARN) { text(F0, "Learn Buttons", 10, y + 4, col); continue; }
+        if (r == CT_LEARN) { text(F0, "Learn Buttons", 10, y + 3, col); continue; }
         if (r == CT_RESET) { text(F0, "Reset to Defaults", 10, y + 2, col); continue; }
         text(F0, CA_NAME[r], 10, y, col);
         text(F0, r == ct_row && ct_wait ? "Press One" : btn_name(ca_btn[r]), 118, y, col);
         text(F0, key_name(r), 214, y, ca_key[r] ? col : DIM);
     }
-    int y = 38 + CT_N * 13 + 2;
+    int y = 34 + CT_N * 11 + 2;
     text(F0, "Steer", 10, y, DIM); text(F0, "D-Pad or Stick", 118, y, DIM); text(F0, "Left Right or A D", 214, y, DIM);
-    text(F0, "Quit", 10, y + 13, DIM); text(F0, "Menu + Start", 118, y + 13, DIM); text(F0, "Alt F4", 214, y + 13, DIM);
+    text(F0, "Fly Tip and Roll", 10, y + 12, DIM); text(F0, "D-Pad", 118, y + 12, DIM); text(F0, "Arrows", 214, y + 12, DIM);
+    text(F0, "Fly Up and Down", 10, y + 24, DIM); text(F0, "Gas and Brake", 118, y + 24, DIM); text(F0, "W and S", 214, y + 24, DIM);
+    text(F0, "Quit", 10, y + 36, DIM); text(F0, "Menu + Start", 118, y + 36, DIM); text(F0, "Alt F4", 214, y + 36, DIM);
 }
 static void ctrl_assign(int b) {   // the new button for the waiting row, swapped with any action that had it
     if (b == SDL_CONTROLLER_BUTTON_GUIDE) return;   // Menu stays for quitting
@@ -570,6 +577,12 @@ static void ctrl_key(uint16_t c) {
 }
 
 static void play_press(int b) {   // a button pressed while driving: the actions that happen once per press
+    if (ca_btn[CA_FLY] == BT_L1R1 && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) && pbtn(BT_L1R1)) {
+        if (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER && ca_btn[CA_CRUISE] == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) pc.cruise = false;   // R1 came first and set cruise, take it back
+        handle_key(K_F);
+        return;
+    }
+    if (b == ca_btn[CA_FLY]) { handle_key(K_F); return; }
     if (b == ca_btn[CA_BRAKE]) handle_key(K_S);   // a tap on the brake ends cruise
     if (b == ca_btn[CA_VIEW]) handle_key(K_V);
     if (b == ca_btn[CA_CRUISE]) handle_key(K_CAPS);
@@ -736,6 +749,7 @@ int main(int argc, char **argv) {
     if (getenv("GR_SHOT")) {
         auto_frames = getenv("GR_FRAMES") ? atoi(getenv("GR_FRAMES")) : 60;
         if (getenv("GR_DRIVE")) start_drive();
+        if (getenv("GR_FLY")) fly_toggle();   // test: start flying
         if (getenv("GR_UFO")) { ufo.st = UF_CHASE; ufo.var = 0; ufo.p = vadd(pc.p, V3(30, 15, 0)); ufo.t = 0; }   // test: a saucer starts chasing at once
         if (getenv("GR_BIOME")) {   // test: drive in the land given, 0 city to 5 forest
             int want = atoi(getenv("GR_BIOME")), woods = want == 6;   // 6: the autumn woods
