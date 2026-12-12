@@ -6,18 +6,18 @@
 #define NEAR_Z 0.12f
 static float fog0 = 140, fog1 = 470;   // the haze starts and is complete, nearer in rain and fog
 // ---------- the Graphics page: how far and how detailed the view is
-enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_REAL, GX_N };
-static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture", "Realism"};
-static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off 0/3", "Soft 1/3", "Rich 2/3", "Max 3/3"}};
-static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3, 4};
+enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_REAL, GX_SHAKE, GX_N };
+static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture", "Realism", "Screen Shake"};
+static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off 0/3", "Soft 1/3", "Rich 2/3", "Max 3/3"}, {"Off", "Low", "Medium", "Max"}};
+static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3, 4, 4};
 #ifdef SDLGL
 #if defined(__EMSCRIPTEN__) || defined(__APPLE__)
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 3};   // a browser or a Mac: Realism Max
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 3, 1};   // a browser or a Mac: Realism Max
 #else
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 1};   // a handheld: Realism Soft
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 1, 1};   // a handheld: Realism Soft
 #endif
 #else
-static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0};   // the cyberdeck: Medium, as it always was
+static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0, 1};   // the cyberdeck: Medium, as it always was
 #endif
 static bool neon_text(void) { return gx[GX_NEON] != 0; }
 static int gx_smooth_start;   // Smooth Edges as it was at start, it changes on the next start
