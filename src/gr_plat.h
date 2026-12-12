@@ -23,6 +23,7 @@ static void gl_line(float x0, float y0, float w0, float x1, float y1, float w1, 
 static void gl_square(float sx, float sy, float h, float w, uint16_t col, bool see_through);
 static void gl_bg_take(void);
 static void gl_flash(int a);
+static void gl_title(float cx, float y, float w);
 static void gl_hud_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t col);
 static void draw_ctrl_page(void);
 static void ctrl_key(uint16_t c);

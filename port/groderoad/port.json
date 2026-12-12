@@ -1,7 +1,7 @@
 {
     "version": 4,
     "name": "groderoad.zip",
-    "items": ["GrodeRoad.sh", "groderoad"],
+    "items": ["Grode Road.sh", "groderoad"],
     "items_opt": [],
     "attr": {
         "title": "Grode Road",

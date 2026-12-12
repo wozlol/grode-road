@@ -14,7 +14,7 @@
     X(void, glCompileShader, (GLuint)) X(void, glGetShaderiv, (GLuint, GLenum, GLint *)) X(void, glGetShaderInfoLog, (GLuint, GLsizei, GLsizei *, GLchar *)) \
     X(GLuint, glCreateProgram, (void)) X(void, glAttachShader, (GLuint, GLuint)) X(void, glBindAttribLocation, (GLuint, GLuint, const GLchar *)) \
     X(void, glLinkProgram, (GLuint)) X(void, glGetProgramiv, (GLuint, GLenum, GLint *)) X(void, glUseProgram, (GLuint)) \
-    X(GLint, glGetUniformLocation, (GLuint, const GLchar *)) X(void, glUniform2f, (GLint, GLfloat, GLfloat)) X(void, glUniform1i, (GLint, GLint)) \
+    X(GLint, glGetUniformLocation, (GLuint, const GLchar *)) X(void, glUniform2f, (GLint, GLfloat, GLfloat)) X(void, glUniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat)) X(void, glUniform1i, (GLint, GLint)) \
     X(void, glGenBuffers, (GLsizei, GLuint *)) X(void, glBindBuffer, (GLenum, GLuint)) X(void, glBufferData, (GLenum, GLsizeiptr, const void *, GLenum)) \
     X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) X(void, glEnableVertexAttribArray, (GLuint)) X(void, glDisableVertexAttribArray, (GLuint)) \
     X(void, glDrawArrays, (GLenum, GLint, GLsizei)) X(void, glGenTextures, (GLsizei, GLuint *)) X(void, glBindTexture, (GLenum, GLuint)) \
@@ -40,6 +40,7 @@ GLFUNCS
 #define glUseProgram p_glUseProgram
 #define glGetUniformLocation p_glGetUniformLocation
 #define glUniform2f p_glUniform2f
+#define glUniform4f p_glUniform4f
 #define glUniform1i p_glUniform1i
 #define glGenBuffers p_glGenBuffers
 #define glBindBuffer p_glBindBuffer
@@ -192,6 +193,46 @@ static GLuint gl_program(const char *vs, const char *fs) {
     if (!ok) SDL_Log("program link failed");
     return p;
 }
+#include "gr_title.h"
+// The title in thin Montserrat, sharp at the full screen size with a soft glow. Asked for by the title screen each frame.
+static const char *VS_A =
+    "attribute vec2 a_p; attribute vec2 a_c; uniform vec2 u_sc; varying vec2 v_t;\n"
+    "void main() { gl_Position = vec4(a_p.x * u_sc.x - 1.0, 1.0 - a_p.y * u_sc.y, 0.0, 1.0); v_t = a_c; }\n";
+static const char *FS_A =
+    "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec2 v_t; uniform sampler2D u_tex; uniform vec4 u_col;\n"
+    "void main() { gl_FragColor = vec4(u_col.rgb, u_col.a * texture2D(u_tex, v_t).a); }\n";
+static GLuint prog_a, tex_title;
+static GLint u_sc_a, u_tex_a, u_col_a;
+static float title_x, title_y, title_w;
+static bool title_want;
+static void gl_title(float cx, float y, float w) { title_x = cx; title_y = y; title_w = w; title_want = true; }
+static void title_quad(float ox, float oy, float r, float g, float b, float a) {
+    float h = title_w * TITLE_H / TITLE_W, x0 = title_x - title_w * 0.5f + ox, y0 = title_y + oy, x1 = x0 + title_w, y1 = y0 + h;
+    const float Q[] = {x0, y0, 0, 0, x1, y0, 1, 0, x1, y1, 1, 1, x0, y0, 0, 0, x1, y1, 1, 1, x0, y1, 0, 1};
+    glUniform4f(u_col_a, r, g, b, a);
+    glBufferData(GL_ARRAY_BUFFER, sizeof Q, Q, GL_STREAM_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, (void *)0);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16, (void *)8);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+}
+static void draw_title_gl(void) {
+    if (!title_want) return;
+    title_want = false;
+    glUseProgram(prog_a);
+    glUniform2f(u_sc_a, 2.0f / RW, 2.0f / RH);
+    glUniform1i(u_tex_a, 0);
+    glBindTexture(GL_TEXTURE_2D, tex_title);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // the glow: soft gold copies around it, added on
+    static const float O[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.7f, 0.7f}, {-0.7f, 0.7f}, {0.7f, -0.7f}, {-0.7f, -0.7f}};
+    for (int i = 0; i < 8; i++) title_quad(O[i][0] * 1.4f, O[i][1] * 1.4f, 1.0f, 0.62f, 0.2f, 0.32f);
+    for (int i = 0; i < 4; i++) title_quad(O[i][0] * 0.6f, O[i][1] * 0.6f, 1.0f, 0.75f, 0.3f, 0.5f);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    title_quad(0, 0, 1.0f, 0.96f, 0.86f, 1.0f);   // the letters, near white
+    glDisableVertexAttribArray(1);
+    glBindTexture(GL_TEXTURE_2D, tex_ov);
+}
 static GLuint gl_tex(void) {
     GLuint t;
     glGenTextures(1, &t);
@@ -211,6 +252,13 @@ static void gl_setup(void) {
     glGenBuffers(1, &vbo);
     tex_bg = gl_tex();
     tex_ov = gl_tex();
+    prog_a = gl_program(VS_A, FS_A);
+    u_sc_a = glGetUniformLocation(prog_a, "u_sc"); u_tex_a = glGetUniformLocation(prog_a, "u_tex"); u_col_a = glGetUniformLocation(prog_a, "u_col");
+    tex_title = gl_tex();
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, TITLE_W, TITLE_H, 0, GL_ALPHA, GL_UNSIGNED_BYTE, TITLE_PX);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
     GLfloat lr[2] = {1, 1};
     glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, lr);
@@ -295,6 +343,7 @@ static void gl_present(void) {
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (!(dbg & 2)) draw_canvas(tex_ov, fb, false);
+    draw_title_gl();
     if (bat[BT_HUD].n) {   // the guide arrow, sharp at the full resolution
         glUseProgram(prog_c);
         glUniform2f(u_sc_c, 2.0f / RW, 2.0f / RH);
