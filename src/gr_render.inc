@@ -141,9 +141,10 @@ static void draw_sky(float pitch);
 static void draw_pools(int own_car);
 static int nitem, ndrop;
 
+static bool cam_sky;   // test: the camera high in the sky
 static int pview_first = -1;   // test GR_PVIEW=n: prizes n to n+15 in a 4 by 4 grid in front of a camera high in the sky
 static void cam_set(v3 p, float yaw, float pitch, float roll) {
-    if (pview_first >= 0) { p.y += 400; pitch = 0; roll = 0; }
+    if (pview_first >= 0 || cam_sky) { p.y += 400; pitch = 0; roll = 0; }
     { static int top = -1; if (top < 0) top = getenv("GR_TOPCAM") ? atoi(getenv("GR_TOPCAM")) : 0; if (top > 0) { p.y += top; pitch = -1.1f; roll = 0; } }   // test: high up looking down
     float W[9];
     rot_ypr(yaw, pitch, roll, W);

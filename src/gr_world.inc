@@ -307,7 +307,7 @@ enum { P_PINE, P_TREE, P_PALM, P_CACTUS, P_ROCK, P_BOULDER, P_MESA, P_BLDG, P_HO
        P_BOARD, P_PUMP, P_FUEL, P_WTOWER, P_UMBR, P_LIFEG, P_SHACK, P_CABIN, P_LOGS, P_DERRICK, P_MAILBOX, P_HYDRANT, P_CONE, P_BARREL,
        P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_GARAGE,
        P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_DOG, P_CAT, P_LIZARD, P_OSTRICH, P_CAMEL, P_LLAMA, P_BEAR, P_ZEBRA, P_GIRAFFE, P_ELEPHANT,
-       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_STORE, P_TLIGHT, P_COUNT };
+       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_STORE, P_TLIGHT, P_FOUNTAIN, P_PLANTER, P_DUMPSTER, P_COUNT };
 static inline bool is_animal(int t) { return t >= P_COW && t <= P_ELEPHANT; }
 static inline bool is_plant(int t) { return t == P_ACACIA || t == P_PINE || t == P_TREE || t == P_PALM || t == P_CACTUS || t == P_BIRCH || t == P_AUTUMN || t == P_YUCCA || t == P_JOSHUA; }
 // crad: the collision radius when the model's own is too big, like a tree crown. cls: 0 breaks at a touch, 1 breaks when hit fast, 2 stops the car,
@@ -334,7 +334,8 @@ static const PType PT[P_COUNT] = {
     [P_DOG] = {0.4f, 0.8f, 1, 0, 0, 0, 120}, [P_CAT] = {0.4f, 0.7f, 1, 0, 0, 0, 120}, [P_LIZARD] = {0.5f, 0.5f, 1, 0, 0, 0, 120}, [P_OSTRICH] = {0.5f, 2.4f, 1, 0, 0, 0, 180},
     [P_CAMEL] = {0.8f, 2.3f, 1, 0, 0, 0, 200}, [P_LLAMA] = {0.5f, 1.9f, 1, 0, 0, 0, 170}, [P_BEAR] = {0.7f, 1.4f, 1, 0, 0, 0, 170}, [P_ZEBRA] = {0.7f, 2.0f, 1, 0, 0, 0, 180},
     [P_GIRAFFE] = {0.8f, 5.2f, 1, 0, 0, 0, 260}, [P_ELEPHANT] = {1.4f, 3.2f, 1, 0, 0, 0, 260}, [P_ACACIA] = {0.5f, 7, 40, 1, 0, 60, 260}, [P_FFENCE] = {0, 1.3f, 4, 0, 0, 20, 130},
-    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0}, [P_STORE] = {0, 9, 30000, 2, 0, 0, 900}, [P_TLIGHT] = {0.25f, 6, 12, 1, 0, 60, 300},
+    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0}, [P_STORE] = {0, 9, 30000, 2, 0, 0, 900}, [P_TLIGHT] = {0.25f, 6, 12, 1, 0, 60, 300}, [P_FOUNTAIN] = {2.6f, 3, 40, 1, 0, 200, 260}, [P_PLANTER] = {0.8f, 1.1f, 3, 0, 0, 20, 130},
+    [P_DUMPSTER] = {1.1f, 1.6f, 8, 0, 0, 60, 170},
 };
 #define GA_L 32.0f   // a parking garage: length, width, level height and the ramp lane on one long side
 #define GA_W 20.0f
@@ -362,7 +363,7 @@ static int ph_tn;
 static void lib_photo(float x, float y, float z, float hw, float hh, float yaw) { if (ph_tn < 2) { float *q = ph_tmp[ph_tn++]; q[0] = x; q[1] = y; q[2] = z; q[3] = hw; q[4] = hh; q[5] = yaw; } }   // a photo on the model, facing yaw
 static void lib_begin(void) { ph_tn = 0; mset(lib_store + lib_used, LIB_CAP - lib_used > 48 ? 48 : LIB_CAP - lib_used); }
 static void lib_end(int type) {
-    if (lib_nv[type] >= (type == P_PRIZE ? NPRIZE_ALL : NVAR)) return;
+    if (lib_nv[type] >= (type == P_PRIZE ? NPRIZE_ALL : type == P_BLDG ? NVAR * 2 : NVAR)) return;
     Model *m = &lib[type][lib_nv[type]++];
     m->p = cm; m->n = (uint8_t)cmn;
     m->nph = (uint8_t)ph_tn; memcpy(m->ph, ph_tmp, sizeof ph_tmp); ph_tn = 0;
@@ -547,11 +548,13 @@ static void build_farm(void);
 static void build_animals(void);
 static void build_prizes(void);
 static void build_tlights(void);
+static void build_district_bldgs(void);
+static void build_street_things(void);
 static void build_birds(void);
 static void build_stores(void);
 static void build_animals2(void);
 static void build_props(void) {
-    for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * (t == P_PRIZE ? NPRIZE_ALL : NVAR));
+    for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * (t == P_PRIZE ? NPRIZE_ALL : t == P_BLDG ? NVAR * 2 : NVAR));
     rgb_t trunk = C3(100, 70, 45), glass = C3(40, 56, 76);
     // Every model is drawn from random sizes, counts and colors, so no two look alike. Every trunk goes 1.2 m into the ground.
     for (int v = 0; v < NVAR; v++) {   // pines: spruce, fir, sparse, lopsided, from blue to yellow greens
@@ -841,6 +844,7 @@ static void build_props(void) {
         P(M_BOX, 3, 2.6f, 0.3f, 0, 1.3f, d * 0.5f + 0.1f, C3(60, 50, 40))->role = 3 | RL_DARK;
         lib_end(P_BLDG);
     }
+    build_district_bldgs();
     for (int v = 0; v < NVAR; v++) {   // houses: one or two floors, steep or low roofs, porches, garages, chimneys
         lib_begin();
         float w = frange(6.5f, 11), d = frange(6.5f, 9.5f), h = frand() < 0.3f ? frange(5.4f, 6.4f) : frange(2.8f, 3.6f), rh = frange(1.2f, 3.2f);
@@ -924,7 +928,7 @@ static void build_props(void) {
         lib_end(P_PARKBOAT);
     }
     for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_photo(0, 1.45f, -0.72f, 1.2f, 0.75f, 0); lib_photo(0, 1.45f, -0.78f, 1.2f, 0.75f, PI_F); lib_end(P_BUSSTOP); }
-    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores(); build_tlights();
+    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores(); build_tlights(); build_street_things();
     for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
         static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
         int n = GN[v];
@@ -1004,6 +1008,13 @@ static const Spawn SP_WOODS[] = {{P_AUTUMN, 36, 8, 255, 0}, {P_BIRCH, 24, 8, 255
                                  {P_ROCK, 6, 9, 255, 0}, {P_SIGN, 3, 7, 7, 1}, {P_HAY, 2, 12, 80, 0}, {0, 0, 0, 0, 0}};
 static const Spawn SP_SAVANNA[] = {{P_ACACIA, 22, 9, 255, 0}, {P_ROCK, 8, 9, 255, 0}, {P_BOULDER, 5, 14, 255, 0}, {P_YUCCA, 3, 8, 255, 0}, {P_SHACK, 1, 14, 80, 0}, {P_POLE, 5, 9, 9, 1}, {P_SIGN, 3, 7, 7, 1},
                                    {P_WTOWER, 1, 30, 200, 0}, {P_WINDMILL, 1, 25, 200, 0}, {P_FUEL, 1, 16, 40, 0}, {0, 0, 0, 0, 0}};
+// Parts of a city are upscale or run-down, from a slow noise over the land: shiny towers, street trees and fountains
+// in one, old brick walk-ups, warehouses, dumpsters and power poles in the other.
+static const Spawn SP_CITY_UP[] = {{P_BLDG, 50, 13, 90, 0}, {P_GARAGE, 2, 16, 80, 0}, {P_LAMP, 14, 7, 7, 1}, {P_TREE, 10, 8, 8, 1}, {P_PLANTER, 8, 9, 9, 1}, {P_HYDRANT, 4, 7, 7, 1},
+                                   {P_BUSSTOP, 3, 8, 8, 1}, {P_FOUNTAIN, 3, 16, 40, 0}, {P_PARKED, 10, 6, 6, 1}, {P_TREE, 6, 10, 40, 0}, {P_BOARD, 2, 15, 15, 1}, {0, 0, 0, 0, 0}};
+static const Spawn SP_CITY_RUN[] = {{P_BLDG, 40, 13, 70, 0}, {P_HOUSE, 6, 14, 50, 0}, {P_POLE, 8, 8, 8, 1}, {P_LAMP, 4, 7, 7, 1}, {P_DUMPSTER, 7, 9, 30, 0}, {P_BARREL, 6, 8, 30, 0},
+                                    {P_FENCE, 5, 9, 9, 1}, {P_PARKED, 10, 6, 6, 1}, {P_BOARD, 5, 14, 30, 0}, {P_HYDRANT, 3, 7, 7, 1}, {P_MAILBOX, 2, 7, 7, 1}, {P_PUMP, 2, 12, 30, 0}, {0, 0, 0, 0, 0}};
+static inline float city_tone(float x, float z) { return vnoise2(x * (1 / 650.0f), z * (1 / 650.0f), wseed * 5u + 77u); }   // over 0.25 upscale, under -0.25 run-down
 static const Spawn *const SPAWNS[NB] = {SP_CITY, SP_MOUNT, SP_BEACH, SP_PLAINS, SP_DESERT, SP_FOREST};
 static const uint8_t TRIES[NB] = {22, 13, 12, 15, 12, 20};
 
@@ -1079,7 +1090,8 @@ static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc,
     force_var = -1;
     if (c->n >= CHMAX || lib_nv[type] == 0) return NULL;
     uint32_t id = hash3((uint32_t)c->cx, (uint32_t)c->cz, (uint32_t)c->n * 977u + 13u);
-    int var = fv >= 0 && fv < lib_nv[type] ? fv : (int)(g32() % lib_nv[type]);
+    int nv = type == P_BLDG && lib_nv[type] > NVAR ? NVAR : lib_nv[type];   // the upscale and run-down buildings only where they are asked for
+    int var = fv >= 0 && fv < lib_nv[type] ? fv : (int)(g32() % (uint32_t)nv);
     const Model *md = &lib[type][var];
     float rad = md->rad * sc;
     if (type != P_STORE) for (int i = 0; i < ch_ns; i++) { float dx = ch_st[i].x - x, dz = ch_st[i].z - z; if (dx * dx + dz * dz < (rad + 15) * (rad + 15)) return NULL; }
@@ -1112,7 +1124,8 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
     BMix bm;
     biome_mix(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f, &bm);
     int dom = bm.dom;
-    const Spawn *sp = dom == B_FOREST && woods_at(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f) ? SP_WOODS : dom == B_DESERT && savanna_at(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f) ? SP_SAVANNA : SPAWNS[dom];
+    float tone = dom == B_CITY ? city_tone(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f) : 0;
+    const Spawn *sp = dom == B_CITY && tone > 0.25f ? SP_CITY_UP : dom == B_CITY && tone < -0.25f ? SP_CITY_RUN : dom == B_FOREST && woods_at(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f) ? SP_WOODS : dom == B_DESERT && savanna_at(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f) ? SP_SAVANNA : SPAWNS[dom];
     // a bridge whose crossing lies in this piece goes in first, so nothing else is put where it stands
     if (WOV(WO_BRIDGES) > 0) {
         int k = (int)floorf((x0 + CHUNK * 0.5f) / NS_SP + 0.5f), j = (int)floorf((z0 + CHUNK * 0.5f) / EW_SP + 0.5f);
@@ -1224,6 +1237,7 @@ no_obst:;
         float gh = ground_h(x, z);
         if (gh < 0.4f) continue;
         if (s->type == P_UMBR && gh > 5) continue;
+        if (s->type == P_BLDG && lib_nv[P_BLDG] >= NVAR * 2 && fabsf(tone) > 0.25f && gf() < 0.7f) force_var = NVAR + (tone > 0 ? 0 : NVAR / 2) + (int)(g32() % (NVAR / 2));   // mostly this district's own buildings
         chunk_add(c, s->type, x, z, yaw, sc, 0);
     }
     prize_spawn(c);

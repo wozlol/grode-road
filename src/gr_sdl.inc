@@ -1597,6 +1597,16 @@ int main(int argc, char **argv) {
             RoadHit rh; float d = road_dist(pc.p.x + 200, pc.p.z, &rh);
             SDL_Log("streets: BCELL %.0f, %d of %d points, here %d, near road axis %d idx %d d %.1f", (double)BCELL, on, tot, street_on(pc.p.x, pc.p.z), rh.axis, rh.idx, d);
         }
+        if (getenv("GR_TONE")) {   // test: onto a road in an upscale (u) or run-down (r) part of a city near the start
+            bool up = getenv("GR_TONE")[0] == 'u';
+            float bx = 0, bz = 0, bd = 1e18f;
+            for (int i = -60; i <= 60; i++) for (int j = -60; j <= 60; j++) {
+                float x = i * 64.0f, z = j * 64.0f, t = city_tone(x, z);
+                BMix m; biome_mix(x, z, &m);
+                if (m.dom == B_CITY && m.w[B_CITY] > 0.85f && (up ? t > 0.4f : t < -0.4f) && road_dist(x, z, NULL) < 30 && x * x + z * z < bd) { bd = x * x + z * z; bx = x; bz = z; }
+            }
+            if (bd < 1e18f) { place_on_road(bx, bz, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000); for (int k = 0; k < 20; k++) veh_spawn(); }
+        }
         if (getenv("GR_HWY")) { place_on_road(ns_x(1, 300), 300, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000); for (int k = 0; k < 60; k++) veh_spawn(); }   // test: on the first highway, with traffic
         if (getenv("GR_OWN")) {   // test: own a car of a kind, kind,var,paint,pattern,lights, and drive it
             int k = 0, vr = 5, pt = 0, pa = 0, li = 1;
@@ -1666,6 +1676,20 @@ int main(int argc, char **argv) {
             }
         }
         if (getenv("GR_PVIEW")) pview_first = atoi(getenv("GR_PVIEW"));
+        if (getenv("GR_BROW")) {   // test: four building looks from the number given (or another kind with GR_BTYPE), in a row high in the sky, facing the camera
+            cam_sky = true; chunks_update(pc.p.x, pc.p.z, 1000);
+            int v0 = atoi(getenv("GR_BROW")), ty = getenv("GR_BTYPE") ? atoi(getenv("GR_BTYPE")) : P_BLDG;
+            for (int n = 0; n < 4; n++) {
+                float f = getenv("GR_BDIST") ? (float)atof(getenv("GR_BDIST")) : ty == P_BLDG ? 120 : 16, side = (n - 1.5f) * f * (ty == P_BLDG ? 0.28f : 0.32f);
+                float x = pc.p.x + sinf(pc.yaw) * f + cosf(pc.yaw) * side, z = pc.p.z + cosf(pc.yaw) * f - sinf(pc.yaw) * side;
+                Chunk *c = chunk_get((int)floorf(x / CHUNK), (int)floorf(z / CHUNK));
+                if (!c) continue;
+                add_free = true; force_var = v0 + n;
+                Obj *o = chunk_add(c, ty, x, z, pc.yaw + PI_F, 1, 0);
+                add_free = false;
+                if (o) o->y = pc.p.y + 400 - (ty == P_BLDG ? 30 : 2.5f);
+            }
+        }
         if (getenv("GR_PRIZES")) {   // test: all prizes in rows ahead of the car
             v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)), r = V3(cosf(pc.yaw), 0, -sinf(pc.yaw));
             int first = atoi(getenv("GR_PRIZES"));

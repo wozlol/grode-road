@@ -678,6 +678,157 @@ static void sg_seg(float u1, float v1, float u2, float v2, float th, rgb_t col) 
 static void sg_ring(int n, float ru, float rv, float a0, float th, rgb_t col) {
     for (int i = 0; i < n; i++) { float a = a0 + 6.2832f * i / n, b = a0 + 6.2832f * (i + 1) / n; sg_seg(cosf(a) * ru, sinf(a) * rv, cosf(b) * ru, sinf(b) * rv, th, col); }
 }
+// Upscale buildings: glass towers, stepped towers with a crown, twin slabs joined high up, and low glass fronted shops
+// with a garden on the roof. Run-down buildings: brick walk-ups with a fire escape and boarded windows, warehouses with
+// a sawtooth roof, corner shops with a faded awning and a shutter, and narrow row houses with front steps.
+static const rgb_t UP_C[6] = {C3(232, 228, 216), C3(214, 204, 178), C3(190, 196, 204), C3(244, 240, 232), C3(176, 182, 190), C3(222, 206, 160)};
+static const rgb_t UP_GL[4] = {C3(70, 120, 170), C3(60, 150, 160), C3(110, 140, 180), C3(46, 80, 120)};
+static const rgb_t RUN_C[6] = {C3(134, 74, 58), C3(118, 96, 80), C3(112, 116, 108), C3(150, 112, 84), C3(98, 110, 116), C3(140, 128, 104)};
+static const rgb_t GOLD_T = C3(214, 176, 90), BOARD_C = C3(132, 100, 64), RUST_C = C3(120, 70, 44);
+static void build_district_bldgs(void) {
+    for (int v = 0; v < NVAR / 2; v++) {   // upscale
+        lib_begin();
+        int st = v % 4;
+        rgb_t c = UP_C[irange(0, 5)], gl = UP_GL[irange(0, 3)];
+        if (st == 0) {   // glass tower: all glass, thin frames up the sides, a lit crown
+            float w = frange(12, 18), d = frange(12, 18), h = frange(44, 72);
+            P(M_BOX, w, h, d, 0, h * 0.5f, 0, cscale(gl, 0.8f));
+            int nb = 9;
+            for (int i = 0; i < nb; i++) fwin(w + 0.12f, h / nb * 0.62f, d + 0.12f, 0, 3 + i * (h - 4) / nb + h / nb * 0.3f, 0, gl);
+            for (int i = 0; i < 4; i++) { float fx = (i & 1 ? 0.5f : -0.5f) * w, fz = (i & 2 ? 0.5f : -0.5f) * d; PD(M_BOX, 0.5f, h, 0.5f, fx, h * 0.5f, fz, c); }
+            P(M_BOX, w * 0.8f, 2.5f, d * 0.8f, 0, h + 1.25f, 0, c);
+            PD(M_BOX, w * 0.82f, 0.4f, d * 0.82f, 0, h + 2.3f, 0, C3(150, 220, 255))->f |= PF_GLOW;
+            P(M_BOX, w + 2, 4, d + 2, 0, 2, 0, c);    // the lobby
+            fwin(w + 2.1f, 2.6f, d + 2.1f, 0, 1.9f, 0, gl);
+        } else if (st == 1) {   // stepped tower with gold trim, a crown and a spire
+            float w = frange(16, 22), d = frange(16, 22), y = 0;
+            int ns = irange(3, 4);
+            for (int i = 0; i < ns; i++) {
+                float k = 1 - i * 0.2f, sh = i == 0 ? frange(18, 26) : frange(8, 14);
+                P(M_BOX, w * k, sh, d * k, 0, y + sh * 0.5f, 0, c);
+                facade(w * k, sh, d * k, 0, y, 0, c, gl, 2);
+                PD(M_BOX, w * k + 0.3f, 0.5f, d * k + 0.3f, 0, y + sh - 0.25f, 0, GOLD_T);
+                y += sh;
+            }
+            float k = 1 - ns * 0.2f;
+            if (k < 0.25f) k = 0.25f;
+            P(M_PYR, w * k, 6, d * k, 0, y + 3, 0, GOLD_T);
+            PD(M_CYL6, 0.25f, 10, 0.25f, 0, y + 9, 0, C3(200, 200, 206));
+            PD(M_BOX, 0.5f, 0.5f, 0.5f, 0, y + 14, 0, C3(255, 70, 60))->f |= PF_GLOW;
+        } else if (st == 2) {   // two slim slabs with a glass bridge between them high up
+            float w = frange(9, 12), d = frange(12, 16), gap = frange(6, 10), h = frange(40, 60), h2 = h * frange(0.75f, 0.95f);
+            for (int s = -1; s <= 1; s += 2) {
+                float hh = s < 0 ? h : h2, x = s * (gap + w) * 0.5f;
+                P(M_BOX, w, hh, d, x, hh * 0.5f, 0, c);
+                facade(w, hh, d, x, 0, 0, c, gl, 1);
+            }
+            float by = h2 * 0.7f;
+            P(M_BOX, gap + 0.4f, 4, d * 0.5f, 0, by, 0, cscale(gl, 0.9f));
+            fwin(gap + 0.5f, 2.6f, d * 0.5f + 0.1f, 0, by, 0, gl);
+            P(M_BOX, gap + w * 2 + 2, 3.5f, d + 2, 0, 1.75f, 0, c);
+        } else {   // low shop with big windows, awnings and a garden on the roof
+            float w = frange(14, 20), d = frange(12, 16), h = frange(7, 10);
+            P(M_BOX, w, h, d, 0, h * 0.5f, 0, c);
+            fwin(w + 0.12f, 3.2f, d + 0.12f, 0, 2.1f, 0, gl);
+            fwin(w + 0.12f, 1.6f, d + 0.12f, 0, h - 2.2f, 0, gl);
+            rgb_t aw = frand() < 0.5f ? C3(40, 70, 60) : C3(30, 40, 70);
+            PD(M_BOX, w * 0.9f, 0.2f, 1.8f, 0, 4.0f, d * 0.5f + 0.9f, aw)->role = 3;
+            P(M_BOX, w * 0.9f, 0.6f, d * 0.9f, 0, h + 0.3f, 0, C3(80, 140, 70));
+            for (int i = 0; i < 3; i++) { float tx = (i - 1) * w * 0.28f; PD(M_CYL6, 0.15f, 1.6f, 0.15f, tx, h + 1.4f, d * 0.15f, C3(100, 76, 50)); PD(M_ICO, 1.4f, 1.3f, 1.4f, tx, h + 2.6f, d * 0.15f, C3(70, 150, 70)); }
+            PD(M_BOX, w * 0.94f, 1, 0.2f, 0, h + 0.5f, d * 0.47f, C3(200, 210, 220));   // a glass rail
+        }
+        lib_end(P_BLDG);
+    }
+    for (int v = 0; v < NVAR / 2; v++) {   // run-down
+        lib_begin();
+        int st = v % 4;
+        rgb_t c = RUN_C[irange(0, 5)], gl = C3(52, 58, 60);
+        if (st == 0) {   // brick walk-up with a fire escape on the front and some windows boarded up
+            float w = frange(10, 14), d = frange(10, 14), fh = 3.2f;
+            int nf = irange(3, 5);
+            float h = nf * fh + 1;
+            P(M_BOX, w, h, d, 0, h * 0.5f, 0, c);
+            PD(M_BOX, w + 0.3f, 0.6f, d + 0.3f, 0, h - 0.3f, 0, cscale(c, 0.8f));   // a cornice
+            for (int f = 0; f < nf; f++) for (int i = 0; i < 3; i++) {
+                float wx = (i - 1) * w * 0.3f, wy = 2 + f * fh;
+                bool board = frand() < 0.3f;
+                PD(M_BOX, 1.3f, 1.7f, 0.12f, wx, wy, d * 0.5f + 0.04f, board ? BOARD_C : gl)->f |= board ? 0 : PF_WIN;
+                if (board) PD(M_BOX, 1.5f, 0.25f, 0.18f, wx, wy + 0.3f, d * 0.5f + 0.08f, cscale(BOARD_C, 0.8f));
+            }
+            for (int f = 1; f < nf; f++) {   // landings and the ladder between them
+                float y = f * fh;
+                PD(M_BOX, w * 0.45f, 0.15f, 1.2f, w * 0.18f, y, d * 0.5f + 0.6f, C3(40, 40, 42));
+                PD(M_BOX, w * 0.45f, 0.9f, 0.08f, w * 0.18f, y + 0.5f, d * 0.5f + 1.2f, C3(40, 40, 42));
+                PR(M_BOX, 0.6f, 0.1f, fh * 1.25f, w * 0.18f + (f & 1 ? 1 : -1) * w * 0.12f, y + fh * 0.5f, d * 0.5f + 0.6f, 0, 0.9f, 0, C3(40, 40, 42));
+            }
+            PD(M_CYL8, 1.6f, 2.4f, 1.6f, w * 0.25f, h + 2.4f, -d * 0.2f, cscale(BOARD_C, 0.9f));   // a water tank on legs
+            for (int l = 0; l < 4; l++) PD(M_BOX, 0.15f, 1.2f, 0.15f, w * 0.25f + (l & 1 ? 0.9f : -0.9f), h + 0.6f, -d * 0.2f + (l & 2 ? 0.9f : -0.9f), C3(60, 50, 40));
+            P(M_BOX, 1.6f, 2.4f, 0.3f, -w * 0.3f, 1.2f, d * 0.5f + 0.1f, C3(60, 46, 36))->role = 3 | RL_DARK;
+        } else if (st == 1) {   // old warehouse: a sawtooth roof, a roll-up door and a row of dark high windows
+            float w = frange(18, 26), d = frange(14, 20), h = frange(6, 8);
+            P(M_BOX, w, h, d, 0, h * 0.5f, 0, c);
+            int nt = irange(3, 5);
+            for (int i = 0; i < nt; i++) { float tx = (i + 0.5f) / nt * w - w * 0.5f; PR(M_BOX, w / nt, 0.3f, d * 0.98f, tx, h + 1.1f, 0, 0, 0, 0.55f, cscale(c, 0.8f));  PD(M_BOX, 0.2f, 2.0f, d * 0.98f, tx + w / nt * 0.45f, h + 1, 0, gl); }
+            PD(M_BOX, 5, 4.2f, 0.15f, -w * 0.15f, 2.1f, d * 0.5f + 0.05f, C3(150, 146, 136));
+            for (int i = 0; i < 6; i++) PD(M_BOX, 5, 0.06f, 0.2f, -w * 0.15f, 0.4f + i * 0.7f, d * 0.5f + 0.1f, C3(110, 106, 98));
+            fwin(w + 0.1f, 0.9f, d + 0.1f, 0, h - 1.3f, 0, gl);
+            PD(M_BOX, w * 0.3f, 1.2f, 0.12f, w * 0.25f, h - 2.6f, d * 0.5f + 0.05f, RUST_C);   // an old faded sign
+        } else if (st == 2) {   // corner shop: faded striped awning, a shutter half down, flat roof with old junk
+            float w = frange(10, 14), d = frange(10, 13), h = frange(7, 9);
+            P(M_BOX, w, h, d, 0, h * 0.5f, 0, c);
+            PD(M_BOX, w * 0.8f, 2.6f, 0.12f, 0, 1.9f, d * 0.5f + 0.04f, gl)->f |= PF_WIN;
+            PD(M_BOX, w * 0.8f, 1.4f, 0.18f, 0, 2.6f, d * 0.5f + 0.1f, C3(140, 140, 136));   // the shutter
+            rgb_t a1 = cmix(C3(190, 60, 50), C3(150, 140, 130), 0.5f), a2 = C3(200, 190, 170);
+            for (int i = 0; i < 6; i++) PR(M_BOX, w * 0.85f / 6, 0.12f, 1.8f, (i + 0.5f) / 6 * w * 0.85f - w * 0.425f, 3.9f, d * 0.5f + 0.8f, 0, -0.35f, 0, i & 1 ? a1 : a2);
+            PD(M_BOX, w * 0.5f, 0.9f, 0.2f, 0, 5.0f, d * 0.5f + 0.1f, cscale(C3(60, 120, 150), 0.7f));
+            fwin(w + 0.1f, 1.4f, d + 0.1f, 0, h - 2, 0, gl);
+            PD(M_BOX, 1.4f, 1, 1.4f, -w * 0.25f, h + 0.5f, 0, C3(150, 150, 150));   // an old cooling box
+            PD(M_CYL6, 0.2f, 2.5f, 0.2f, w * 0.3f, h + 1.25f, -d * 0.2f, C3(120, 120, 124));
+        } else {   // narrow row houses, two to three joined, front steps
+            int nh = irange(2, 3);
+            float hw = frange(5, 6.5f), d = frange(10, 12);
+            for (int i = 0; i < nh; i++) {
+                float x = (i - (nh - 1) * 0.5f) * hw, h = frange(7, 10);
+                rgb_t ci = RUN_C[(i * 2 + v) % 6];
+                P(M_BOX, hw - 0.1f, h, d, x, h * 0.5f, 0, ci);
+                PD(M_BOX, hw, 0.5f, d + 0.2f, x, h + 0.25f, 0, cscale(ci, 0.75f));
+                for (int f = 0; f < 2; f++) { bool board = frand() < 0.25f; PD(M_BOX, 1.2f, 1.6f, 0.12f, x + hw * 0.18f, 2.4f + f * 3.2f, d * 0.5f + 0.04f, board ? BOARD_C : gl)->f |= board ? 0 : PF_WIN; }
+                P(M_BOX, 1.2f, 2.3f, 0.2f, x - hw * 0.2f, 1.85f, d * 0.5f + 0.08f, C3(70, 50, 40))->role = 3 | RL_DARK;
+                for (int s = 0; s < 3; s++) PD(M_BOX, 1.6f, 0.25f, 0.5f, x - hw * 0.2f, 0.125f + s * 0.25f, d * 0.5f + 1.2f - s * 0.4f, C3(150, 146, 140));
+            }
+        }
+        lib_end(P_BLDG);
+    }
+}
+// a fountain for a plaza, a planter with a hedge or flowers, and a dumpster with its lid up or down
+static void build_street_things(void) {
+    for (int v = 0; v < 4; v++) {
+        lib_begin();
+        rgb_t stone = v & 1 ? C3(214, 208, 196) : C3(186, 190, 196), water = C3(80, 170, 220);
+        P(M_CYL12, 5.2f, 0.9f, 5.2f, 0, 0.45f, 0, stone);
+        PD(M_CYL12, 4.8f, 0.1f, 4.8f, 0, 0.82f, 0, water)->f |= PF_GLOW;
+        P(M_CYL8, 0.6f, 2.0f, 0.6f, 0, 1.4f, 0, stone);
+        P(M_CYL12, 2.0f, 0.4f, 2.0f, 0, 2.4f, 0, stone);
+        if (v >= 2) { P(M_CYL8, 0.4f, 1.0f, 0.4f, 0, 3.0f, 0, stone); P(M_CYL8, 1.0f, 0.3f, 1.0f, 0, 3.5f, 0, stone); }
+        PD(M_ICO, 0.5f, v >= 2 ? 1.4f : 1.0f, 0.5f, 0, v >= 2 ? 4.2f : 3.1f, 0, C3(190, 230, 255))->f |= PF_GLOW;
+        lib_end(P_FOUNTAIN);
+    }
+    for (int v = 0; v < 4; v++) {
+        lib_begin();
+        P(M_BOX, 1.6f, 0.6f, 0.9f, 0, 0.3f, 0, v & 1 ? C3(120, 120, 124) : C3(150, 110, 80));
+        if (v < 2) P(M_BOX, 1.5f, 0.6f, 0.8f, 0, 0.85f, 0, C3(60, 130, 60));
+        else { static const rgb_t FL[3] = {C3(230, 80, 120), C3(250, 210, 60), C3(170, 110, 230)}; for (int i = 0; i < 5; i++) PD(M_ICO, 0.35f, 0.3f, 0.35f, -0.6f + i * 0.3f, 0.75f, (i & 1) ? 0.15f : -0.15f, FL[(i + v) % 3]); P(M_BOX, 1.5f, 0.15f, 0.8f, 0, 0.62f, 0, C3(70, 120, 60)); }
+        lib_end(P_PLANTER);
+    }
+    for (int v = 0; v < 4; v++) {
+        lib_begin();
+        rgb_t c = v & 1 ? C3(50, 110, 70) : C3(50, 80, 130);
+        P(M_BOX, 2.2f, 1.3f, 1.4f, 0, 0.8f, 0, c);
+        if (v < 2) PR(M_BOX, 2.2f, 0.1f, 1.4f, 0, 1.5f, -0.25f, 0, 0.5f, 0, cscale(c, 0.8f)); else P(M_BOX, 2.25f, 0.1f, 1.45f, 0, 1.5f, 0, cscale(c, 0.8f));
+        for (int i = 0; i < 4; i++) PD(M_CYL6, 0.12f, 0.15f, 0.12f, (i & 1 ? 0.9f : -0.9f), 0.08f, (i & 2 ? 0.55f : -0.55f), C3(30, 30, 30));
+        lib_end(P_DUMPSTER);
+    }
+}
 // a traffic light: a pole on the corner, an arm out over the lanes, and a head of three lamps facing the cars coming in
 static const rgb_t TL_R = C3(255, 40, 30), TL_Y = C3(255, 190, 20), TL_G = C3(40, 255, 110), TL_OFF = C3(40, 40, 36);
 static void build_tlights(void) {
