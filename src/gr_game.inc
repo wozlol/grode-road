@@ -1336,6 +1336,43 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
     player_W(pc.W);
     if (frand() < dt * 30) prt_add(PK_MIST, vadd(pc.p, mat_v(pc.W, V3(frange(-0.8f, 0.8f), 0, frange(-1.6f, 1.6f)))), V3(frange(-0.6f, 0.6f), frange(-2.2f, -1.0f), frange(-0.6f, 0.6f)), frange(0.8f, 1.3f), frange(1.6f, 2.6f));   // a glowing mist that falls away under the car
 }
+// Giants: a really big animal out in the fields. When the car comes near it turns and runs off, then is gone in a cloud of dust.
+#define NGIANT 4
+static struct { Obj *o; uint32_t id; float t, dx, dz; } giant[NGIANT];
+static void giant_update(float dt) {
+    int ccx = (int)floorf(pc.p.x / CHUNK), ccz = (int)floorf(pc.p.z / CHUNK);
+    for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
+        Chunk *c = chunk_get(ccx + dx, ccz + dz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            Obj *o = &c->o[i];
+            if (!o->alive || o->sc < 3 || !is_animal(o->type)) continue;
+            float ex = o->x - pc.p.x, ez = o->z - pc.p.z, d = sqrtf(ex * ex + ez * ez) + 0.01f;
+            if (d > 40 + o->sc * 4) continue;   // it runs before you can reach it
+            bool have = false;
+            for (int g = 0; g < NGIANT; g++) if (giant[g].o == o && giant[g].id == o->id) have = true;
+            if (have) continue;
+            for (int g = 0; g < NGIANT; g++) if (!giant[g].o) { giant[g].o = o; giant[g].id = o->id; giant[g].t = 0; giant[g].dx = ex / d; giant[g].dz = ez / d; break; }
+        }
+    }
+    for (int g = 0; g < NGIANT; g++) {
+        Obj *o = giant[g].o;
+        if (!o) continue;
+        if (!o->alive || o->id != giant[g].id) { giant[g].o = NULL; continue; }
+        giant[g].t += dt;
+        float sp = (4 + giant[g].t * 10) * o->sc * 0.5f;
+        o->yaw += wrap_pi(atan2f(giant[g].dx, giant[g].dz) - o->yaw) * fminf(1, dt * 3);   // turns away, then runs
+        o->x += giant[g].dx * sp * dt; o->z += giant[g].dz * sp * dt;
+        o->y = ground_h(o->x, o->z);
+        if (frand() < dt * 20) prt_add(PK_DUST, V3(o->x + frange(-1, 1) * o->sc, o->y + 0.3f * o->sc, o->z + frange(-1, 1) * o->sc), V3(frange(-2, 2), frange(1, 3), frange(-2, 2)), o->sc * frange(0.5f, 0.9f), frange(1.2f, 2.2f));
+        if (giant[g].t > 1.8f) {   // gone in a cloud of dust
+            for (int k = 0; k < 24; k++) prt_add(PK_DUST, V3(o->x + frange(-1.5f, 1.5f) * o->sc, o->y + frange(0, 1.5f) * o->sc, o->z + frange(-1.5f, 1.5f) * o->sc), V3(frange(-3, 3), frange(1, 4), frange(-3, 3)), o->sc * frange(0.8f, 1.4f), frange(1.8f, 3.0f));
+            o->alive = 0;
+            mark_dead(o->id);
+            giant[g].o = NULL;
+        }
+    }
+}
 static void world_update(float dt) {
     game_t += dt;
     for (int i = 0; i < MAXPEND; i++) {
@@ -1348,6 +1385,7 @@ static void world_update(float dt) {
         boom(p, pw);
     }
     veh_update(dt);
+    giant_update(dt);
     rockets_update(dt);
     debris_update(dt);
     prt_update(dt);

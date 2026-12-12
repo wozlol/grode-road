@@ -123,6 +123,195 @@ static void build_animals(void) {
     }
 }
 
+
+// ---------- more animals: pets, desert, mountain, woods and savanna kinds, each in many coats and builds
+static void build_animals2(void) {
+    for (int v = 0; v < NVAR; v++) {   // dogs: small, medium and big builds, floppy or pointed ears
+        lib_begin();
+        static const rgb_t DC[8] = {C3(214, 168, 90), C3(36, 32, 30), C3(236, 230, 220), C3(130, 80, 44), C3(150, 146, 140), C3(196, 120, 60), C3(90, 60, 40), C3(226, 206, 170)};
+        int k = v % 8, b = (v / 8) % 4;
+        rgb_t c = DC[k], c2 = k == 2 ? C3(60, 50, 44) : k == 1 ? C3(170, 120, 70) : C3(240, 236, 228);
+        float L = b == 0 ? 0.55f : b == 1 ? 0.8f : b == 2 ? 1.0f : 0.7f, H = b == 0 ? 0.22f : b == 3 ? 0.3f : 0.45f, T = b == 3 ? 0.36f : L * 0.42f;
+        P(M_BOX, L * 0.42f, T, L, 0, H + T * 0.5f, 0, c);
+        if (v & 1) PD(M_BOX, L * 0.43f, T * 0.5f, L * 0.4f, 0, H + T * 0.4f, L * 0.2f, c2);   // a chest patch
+        for (int i = 0; i < 4; i++) P(M_BOX, L * 0.12f, H, L * 0.12f, i & 1 ? L * 0.14f : -L * 0.14f, H * 0.5f, i & 2 ? L * 0.38f : -L * 0.38f, c);
+        bool sit = v % 5 == 0;
+        float hy = H + T + L * 0.18f, hz = L * 0.55f;
+        P(M_BOX, L * 0.32f, L * 0.3f, L * 0.32f, 0, hy, hz, c);
+        PD(M_BOX, L * 0.18f, L * 0.15f, L * 0.22f, 0, hy - L * 0.06f, hz + L * 0.24f, cscale(c, 0.85f));   // snout
+        PD(M_BOX, L * 0.07f, L * 0.06f, L * 0.05f, 0, hy - L * 0.02f, hz + L * 0.36f, C3(30, 26, 26));   // nose
+        for (int sd = -1; sd <= 1; sd += 2) {
+            if (v % 3 == 0) PR(M_BOX, L * 0.06f, L * 0.18f, L * 0.08f, sd * L * 0.12f, hy + L * 0.2f, hz - L * 0.04f, 0, 0, sd * 0.2f, cscale(c, 0.9f));   // pointed
+            else PR(M_BOX, L * 0.05f, L * 0.2f, L * 0.12f, sd * L * 0.18f, hy - L * 0.02f, hz, 0, 0, sd * 0.25f, cscale(c, 0.75f));   // floppy
+        }
+        PR(M_BOX, L * 0.07f, L * 0.07f, L * 0.4f, 0, H + T + (sit ? 0 : L * 0.1f), -L * 0.62f, 0, sit ? 0.2f : -0.7f, 0, c);   // tail up, or down when sitting
+        if (v % 7 == 3) PD(M_BOX, L * 0.34f, L * 0.06f, L * 0.06f, 0, hy - L * 0.18f, hz - L * 0.1f, C3(200, 40, 40));   // a red collar
+        lib_end(P_DOG);
+    }
+    for (int v = 0; v < NVAR; v++) {   // cats: big ones, tabby, black, gray, white, calico and tuxedo, some sitting
+        lib_begin();
+        static const rgb_t CC[6] = {C3(226, 140, 60), C3(30, 28, 30), C3(140, 140, 146), C3(240, 236, 230), C3(236, 226, 210), C3(30, 28, 30)};
+        int k = v % 6;
+        rgb_t c = CC[k];
+        bool sit = v % 4 == 1;
+        if (sit) {
+            PR(M_BOX, 0.36f, 0.6f, 0.45f, 0, 0.36f, 0, 0, 0.35f, 0, c);
+            P(M_BOX, 0.3f, 0.26f, 0.26f, 0, 0.75f, 0.12f, c);
+            PD(M_BOX, 0.08f, 0.06f, 0.75f, 0.18f, 0.04f, 0, c);   // tail round the feet
+        } else {
+            P(M_BOX, 0.3f, 0.3f, 0.85f, 0, 0.5f, 0, c);
+            for (int i = 0; i < 4; i++) P(M_BOX, 0.08f, 0.36f, 0.08f, i & 1 ? 0.1f : -0.1f, 0.18f, i & 2 ? 0.32f : -0.32f, c);
+            P(M_BOX, 0.3f, 0.26f, 0.26f, 0, 0.72f, 0.5f, c);
+            PR(M_BOX, 0.06f, 0.06f, 0.7f, 0, 0.82f, -0.62f, 0, -1.0f, 0, c);   // tail up
+        }
+        float hy = sit ? 0.75f : 0.72f, hz = sit ? 0.12f : 0.5f;
+        for (int sd = -1; sd <= 1; sd += 2) PR(M_PYR, 0.1f, 0.13f, 0.06f, sd * 0.1f, hy + 0.18f, hz - 0.02f, 0, 0, 0, c);   // ears
+        if (k == 0 || k == 2) for (int i = 0; i < 4; i++) PD(M_BOX, 0.31f, 0.31f, 0.05f, 0, sit ? 0.4f : 0.5f, -0.3f + i * 0.17f, cscale(c, 0.7f));   // tabby stripes
+        if (k == 4) { PD(M_BOX, 0.31f, 0.2f, 0.3f, 0, sit ? 0.45f : 0.6f, -0.2f, C3(226, 140, 60)); PD(M_BOX, 0.31f, 0.18f, 0.25f, 0, sit ? 0.3f : 0.55f, 0.15f, C3(40, 36, 36)); }   // calico
+        if (k == 5) PD(M_BOX, 0.31f, 0.2f, 0.2f, 0, hy - 0.18f, hz + 0.04f, C3(240, 238, 234));   // tuxedo bib
+        PD(M_BOX, 0.12f, 0.05f, 0.03f, 0, hy + 0.04f, hz + 0.14f, k == 1 || k == 5 ? C3(230, 210, 60) : C3(90, 170, 90));   // eyes
+        lib_end(P_CAT);
+    }
+    for (int v = 0; v < NVAR; v++) {   // big lizards: long and low, sprawled legs, a long tail
+        lib_begin();
+        static const rgb_t LC[5] = {C3(96, 120, 60), C3(120, 100, 70), C3(110, 110, 104), C3(190, 166, 110), C3(70, 96, 70)};
+        rgb_t c = LC[v % 5], sp = cmix(c, C3(230, 214, 150), 0.5f);
+        P(M_BOX, 0.4f, 0.24f, 0.9f, 0, 0.26f, 0, c);
+        P(M_BOX, 0.22f, 0.16f, 0.38f, 0, 0.28f, 0.6f, c);
+        PD(M_BOX, 0.18f, 0.12f, 0.2f, 0, 0.26f, 0.85f, cscale(c, 0.9f));
+        for (int i = 0; i < 3; i++) P(M_BOX, 0.26f - i * 0.07f, 0.16f - i * 0.03f, 0.45f, 0, 0.22f - i * 0.03f, -0.65f - i * 0.42f, c);
+        for (int i = 0; i < 4; i++) {
+            float sx = i & 1 ? 1 : -1, z = i & 2 ? 0.3f : -0.3f;
+            PR(M_BOX, 0.3f, 0.08f, 0.09f, sx * 0.32f, 0.16f, z, 0, 0, sx * -0.5f, cscale(c, 0.9f));
+            P(M_BOX, 0.08f, 0.14f, 0.12f, sx * 0.45f, 0.06f, z + 0.03f, cscale(c, 0.85f));
+        }
+        if (v & 1) for (int i = 0; i < 5; i++) PD(M_BOX, 0.08f, 0.02f, 0.08f, (i & 1 ? 0.1f : -0.08f), 0.385f, -0.35f + i * 0.16f, sp);
+        if (v % 4 == 2) PD(M_BOX, 0.04f, 0.08f, 0.8f, 0, 0.42f, 0, cscale(c, 0.7f));   // a ridge down the back
+        lib_end(P_LIZARD);
+    }
+    for (int v = 0; v < NVAR; v++) {   // ostriches
+        lib_begin();
+        bool male = v & 1;
+        rgb_t body = male ? C3(30, 28, 28) : C3(130, 112, 92), skin = male ? C3(214, 150, 140) : C3(176, 160, 150);
+        P(M_ICO, 0.8f, 0.7f, 1.05f, 0, 1.35f, 0, body);
+        PD(M_ICO, 0.5f, 0.35f, 0.3f, 0, 1.5f, -0.5f, male ? C3(244, 240, 232) : C3(200, 190, 176));   // the tail plume
+        for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 1.05f, 0.1f, s * 0.16f, 0.52f, 0.05f, skin);
+        bool low = v % 4 == 2;
+        PR(M_BOX, 0.08f, 0.9f, 0.08f, 0, low ? 1.25f : 1.95f, low ? 0.75f : 0.4f, 0, low ? -1.8f : -0.15f, 0, skin);
+        float hy = low ? 1.0f : 2.4f, hz = low ? 1.15f : 0.47f;
+        P(M_BOX, 0.12f, 0.12f, 0.2f, 0, hy, hz, skin);
+        PD(M_BOX, 0.06f, 0.04f, 0.1f, 0, hy - 0.03f, hz + 0.14f, C3(200, 170, 120));
+        lib_end(P_OSTRICH);
+    }
+    for (int v = 0; v < NVAR; v++) {   // camels, with one hump or two
+        lib_begin();
+        rgb_t c = cmix(C3(196, 156, 100), C3(150, 110, 70), frand());
+        P(M_BOX, 0.7f, 0.75f, 1.7f, 0, 1.5f, 0, c);
+        if (v & 1) P(M_ICO, 0.6f, 0.6f, 0.75f, 0, 1.95f, 0, c);
+        else { P(M_ICO, 0.55f, 0.5f, 0.55f, 0, 1.92f, 0.38f, c); P(M_ICO, 0.55f, 0.5f, 0.55f, 0, 1.92f, -0.38f, c); }
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.14f, 1.2f, 0.14f, i & 1 ? 0.22f : -0.22f, 0.6f, i & 2 ? 0.62f : -0.62f, cscale(c, 0.92f));
+        PR(M_BOX, 0.22f, 0.9f, 0.26f, 0, 1.75f, 1.0f, 0, 0.7f, 0, c);
+        PR(M_BOX, 0.2f, 0.6f, 0.24f, 0, 2.25f, 1.32f, 0, -0.2f, 0, c);
+        PR(M_BOX, 0.22f, 0.22f, 0.5f, 0, 2.5f, 1.5f, 0, 0.1f, 0, c);
+        PD(M_BOX, 0.06f, 0.5f, 0.06f, 0, 1.3f, -0.88f, cscale(c, 0.7f));
+        lib_end(P_CAMEL);
+    }
+    for (int v = 0; v < NVAR; v++) {   // llamas, woolly with banana ears
+        lib_begin();
+        static const rgb_t LL[5] = {C3(240, 236, 226), C3(150, 100, 60), C3(40, 34, 32), C3(220, 196, 150), C3(120, 110, 104)};
+        rgb_t c = LL[v % 5];
+        P(M_BOX, 0.55f, 0.6f, 1.1f, 0, 1.05f, 0, c);
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.12f, 0.8f, 0.12f, i & 1 ? 0.17f : -0.17f, 0.4f, i & 2 ? 0.38f : -0.38f, cscale(c, 0.9f));
+        P(M_BOX, 0.22f, 0.8f, 0.24f, 0, 1.55f, 0.48f, c);
+        P(M_BOX, 0.2f, 0.2f, 0.36f, 0, 1.98f, 0.6f, c);
+        for (int sd = -1; sd <= 1; sd += 2) PR(M_BOX, 0.05f, 0.2f, 0.06f, sd * 0.07f, 2.15f, 0.5f, 0, 0, sd * 0.2f, c);
+        if (v % 3 == 1) PD(M_BOX, 0.57f, 0.15f, 0.5f, 0, 1.38f, 0, LL[(v + 2) % 5]);   // a woven blanket
+        PD(M_BOX, 0.1f, 0.2f, 0.1f, 0, 1.2f, -0.6f, c);
+        lib_end(P_LLAMA);
+    }
+    for (int v = 0; v < NVAR; v++) {   // bears: brown, black and cinnamon
+        lib_begin();
+        static const rgb_t BC[3] = {C3(100, 66, 40), C3(34, 30, 30), C3(150, 96, 56)};
+        rgb_t c = cmix(BC[v % 3], C3(80, 60, 40), frange(0, 0.15f));
+        P(M_BOX, 0.85f, 0.8f, 1.5f, 0, 0.85f, 0, c);
+        P(M_ICO, 0.9f, 0.5f, 0.6f, 0, 1.2f, 0.4f, c);   // the shoulder hump
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.24f, 0.5f, 0.26f, i & 1 ? 0.27f : -0.27f, 0.25f, i & 2 ? 0.52f : -0.52f, cscale(c, 0.9f));
+        P(M_BOX, 0.46f, 0.42f, 0.42f, 0, 1.0f, 0.88f, c);
+        PD(M_BOX, 0.22f, 0.18f, 0.2f, 0, 0.92f, 1.16f, v % 3 == 1 ? C3(150, 120, 90) : cscale(c, 1.2f));
+        for (int sd = -1; sd <= 1; sd += 2) PD(M_BOX, 0.12f, 0.12f, 0.06f, sd * 0.17f, 1.25f, 0.8f, c);
+        lib_end(P_BEAR);
+    }
+    for (int v = 0; v < NVAR; v++) {   // zebras: the horse shape with black stripes, each one its own pattern
+        lib_begin();
+        rgb_t w = C3(240, 238, 232), bk = C3(26, 24, 24);
+        P(M_BOX, 0.6f, 0.68f, 1.6f, 0, 1.25f, 0, w);
+        for (int i = 0; i < 4; i++) {
+            float x = i & 1 ? 0.19f : -0.19f, z = i & 2 ? 0.6f : -0.6f;
+            P(M_BOX, 0.13f, 0.92f, 0.13f, x, 0.46f, z, w);
+            PD(M_BOX, 0.14f, 0.06f, 0.14f, x, 0.3f + (i & 1) * 0.05f, z, bk); PD(M_BOX, 0.14f, 0.06f, 0.14f, x, 0.6f, z, bk);
+        }
+        int ns = 6 + v % 4;
+        for (int i = 0; i < ns; i++) { float z = -0.7f + i * 1.4f / (ns - 1); PR(M_BOX, 0.62f, 0.7f, 0.07f, 0, 1.25f, z, 0, frange(-0.3f, 0.3f), 0, bk)->f |= PF_DETAIL; }
+        bool graze = v % 3 == 0;
+        if (graze) { PR(M_BOX, 0.28f, 0.9f, 0.38f, 0, 0.95f, 0.92f, 0, -2.2f, 0, w); PR(M_BOX, 0.24f, 0.26f, 0.58f, 0, 0.42f, 1.2f, 0, -1.3f, 0, w); }
+        else {
+            PR(M_BOX, 0.28f, 0.85f, 0.38f, 0, 1.72f, 0.8f, 0, -0.55f, 0, w);
+            for (int i = 0; i < 3; i++) PR(M_BOX, 0.29f, 0.06f, 0.39f, 0, 1.55f + i * 0.2f, 0.7f + i * 0.12f, 0, -0.55f, 0, bk)->f |= PF_DETAIL;
+            PR(M_BOX, 0.24f, 0.26f, 0.58f, 0, 2.1f, 1.12f, 0, -0.4f, 0, w);
+            PR(M_BOX, 0.06f, 0.8f, 0.2f, 0, 1.85f, 0.72f, 0, -0.55f, 0, bk);   // the short upright mane
+        }
+        PR(M_BOX, 0.08f, 0.6f, 0.08f, 0, 1.05f, -0.85f, 0, 0.3f, 0, bk);
+        lib_end(P_ZEBRA);
+    }
+    for (int v = 0; v < NVAR; v++) {   // giraffes: long legs, a long neck, patches
+        lib_begin();
+        rgb_t tan = cmix(C3(230, 196, 130), C3(214, 176, 110), frand()), pt = v % 3 == 0 ? C3(110, 60, 30) : C3(150, 90, 44);
+        float lg = frange(1.8f, 2.1f);
+        PR(M_BOX, 0.7f, 0.9f, 1.6f, 0, lg + 0.35f, 0, 0, -0.18f, 0, tan);
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.12f, lg + (i & 2 ? 0.15f : 0), 0.12f, i & 1 ? 0.22f : -0.22f, (lg + (i & 2 ? 0.15f : 0)) * 0.5f, i & 2 ? 0.6f : -0.6f, tan);
+        bool reach = v % 4 != 1;
+        float np = reach ? -0.3f : -0.7f, nl = 2.2f;
+        PR(M_BOX, 0.24f, nl, 0.3f, 0, lg + 0.8f + nl * 0.45f * cosf(np), 0.75f + nl * 0.45f * -sinf(np), 0, np, 0, tan);
+        float hy = lg + 0.8f + nl * 0.95f * cosf(np), hz = 0.75f + nl * 0.95f * -sinf(np);
+        P(M_BOX, 0.22f, 0.24f, 0.55f, 0, hy, hz + 0.15f, tan);
+        for (int sd = -1; sd <= 1; sd += 2) PD(M_BOX, 0.05f, 0.2f, 0.05f, sd * 0.06f, hy + 0.2f, hz, pt);   // ossicones
+        for (int i = 0; i < 10; i++) PD(M_BOX, 0.72f, frange(0.18f, 0.3f), frange(0.18f, 0.3f), 0, lg + frange(0.1f, 0.7f), frange(-0.7f, 0.7f), pt)->f |= PF_DECAL;
+        for (int i = 0; i < 4; i++) PR(M_BOX, 0.25f, 0.18f, 0.31f, 0, lg + 1.2f + i * 0.4f * cosf(np), 0.8f + i * 0.4f * -sinf(np), 0, np, 0, pt)->f |= PF_DETAIL;
+        PD(M_BOX, 0.05f, 0.8f, 0.05f, 0, lg + 0.1f, -0.85f, tan);
+        lib_end(P_GIRAFFE);
+    }
+    for (int v = 0; v < NVAR; v++) {   // elephants: big ears, a trunk, tusks on some
+        lib_begin();
+        rgb_t c = cmix(C3(140, 136, 132), C3(110, 104, 100), frand());
+        float k = v < 6 ? 0.7f : 1;   // a few smaller ones
+        P(M_BOX, 1.6f * k, 1.7f * k, 2.8f * k, 0, 2.1f * k, 0, c);
+        for (int i = 0; i < 4; i++) P(M_CYL8, 0.55f * k, 1.4f * k, 0.55f * k, (i & 1 ? 0.5f : -0.5f) * k, 0.7f * k, (i & 2 ? 0.95f : -0.95f) * k, cscale(c, 0.95f));
+        P(M_BOX, 1.1f * k, 1.2f * k, 0.9f * k, 0, 2.5f * k, 1.7f * k, c);
+        for (int sd = -1; sd <= 1; sd += 2) PR(M_BOX, 0.1f * k, 1.2f * k, 0.9f * k, sd * 0.7f * k, 2.4f * k, 1.5f * k, sd * 0.4f, 0, 0, cscale(c, 0.92f));   // ears
+        bool up = v % 5 == 2;
+        for (int i = 0; i < 3; i++) PR(M_BOX, (0.32f - i * 0.05f) * k, 0.55f * k, (0.32f - i * 0.05f) * k, 0, (up ? 2.2f + i * 0.35f : 2.0f - i * 0.5f) * k, (2.2f + (up ? 0.25f + i * 0.2f : i * 0.08f)) * k, 0, up ? 0.9f : 0.15f, 0, c);
+        if (v % 3 != 0) for (int sd = -1; sd <= 1; sd += 2) PR(M_BOX, 0.09f * k, 0.09f * k, 0.6f * k, sd * 0.25f * k, 2.0f * k, 2.3f * k, 0, -0.5f, 0, C3(240, 232, 214));
+        PD(M_BOX, 0.08f * k, 0.9f * k, 0.08f * k, 0, 2.2f * k, -1.45f * k, c);
+        lib_end(P_ELEPHANT);
+    }
+    for (int v = 0; v < NVAR; v++) {   // acacia trees: a forked trunk and a wide flat top
+        lib_begin();
+        rgb_t tr = cmix(C3(96, 76, 56), C3(70, 60, 50), frand()), g = cmix(C3(110, 132, 58), C3(140, 150, 70), frand());
+        float h = frange(3.5f, 6.5f), w = frange(4.5f, 9.0f), lean = frange(-0.25f, 0.25f);
+        PR(M_CYL6, 0.35f, h * 0.55f + 1.2f, 0.35f, 0, h * 0.275f - 0.6f, 0, 0, lean, 0, tr);
+        int nb = irange(2, 3);
+        for (int i = 0; i < nb; i++) {
+            float a = i * 6.28f / nb + frange(-0.4f, 0.4f), r = w * 0.25f;
+            float bl = h * 0.55f, tilt = frange(0.45f, 0.75f);   // branches reach up and out from the top of the trunk
+            PR(M_CYL6, 0.18f, bl, 0.18f, sinf(a) * bl * 0.5f * sinf(tilt), h * 0.5f + bl * 0.5f * cosf(tilt), cosf(a) * bl * 0.5f * sinf(tilt), a, -tilt, 0, tr);
+            (void)r;
+        }
+        int nc = irange(1, 3);
+        for (int i = 0; i < nc; i++) P(M_ICO, w * frange(0.6f, 1.0f), frange(0.8f, 1.4f), w * frange(0.5f, 0.9f), frange(-1, 1) * w * 0.15f, h + frange(-0.2f, 0.6f), frange(-1, 1) * w * 0.15f, cscale(g, frange(0.9f, 1.1f)));
+        lib_end(P_ACACIA);
+    }
+}
+
 // ---------- farm buildings with more variety: barns, silos and grain bins, water towers, windmills, long field fences
 static void build_farm(void) {
     for (int v = 0; v < NVAR; v++) {   // barns: gable or gambrel roofs, many colors and sizes, now and then a cupola or a lean-to
@@ -345,17 +534,36 @@ static void farmstead(Chunk *c, float x0, float z0) {   // a barn facing the roa
     static const uint8_t PEN[4] = {P_PIG, P_GOAT, P_SHEEP, P_HORSE};
     int t = PEN[(int)(gf() * 4)], n = 3 + (int)(gf() * 4);
     for (int i = 0; i < n; i++) life_add(c, t, AT(pa + (gf() - 0.5f) * 11, po + (gf() - 0.5f) * 11), gf() * 6.28f, t == P_HORSE ? 0.85f + gf() * 0.3f : 0.7f + gf() * 0.5f, -1);
+    for (int i = 0, nd = gf() < 0.6f ? 1 + (int)(gf() * 2) : 0; i < nd; i++) life_add(c, P_DOG, AT(-6 + gf() * 10, 12 + gf() * 6), gf() * 6.28f, 0.85f + gf() * 0.35f, -1);   // the farm dogs
+    if (gf() < 0.5f) life_add(c, P_CAT, AT(-14 + gf() * 4, 18 + gf() * 4), gf() * 6.28f, 1.6f + gf() * 0.8f, -1);   // a big barn cat
 #undef AT
 }
+// A giant: now and then out in the open fields a really big animal stands far from the road. Come near and it runs off and is gone.
+static void giant_spawn(Chunk *c, int dom, float x0, float z0, bool sav) {
+    static float chance = -1;
+    if (chance < 0) chance = getenv("GR_GIANTS") ? 0.3f : 0.012f;   // test: many giants
+    if (gf() > chance) return;
+    float x = x0 + 10 + gf() * (CHUNK - 20), z = z0 + 10 + gf() * (CHUNK - 20);
+    if (road_dist(x, z, NULL) < 70) return;
+    static const uint8_t FIELD[6] = {P_COW, P_HORSE, P_SHEEP, P_CAT, P_DOG, P_RABBIT}, SAV[5] = {P_ELEPHANT, P_GIRAFFE, P_ZEBRA, P_OSTRICH, P_CAT};
+    int t = sav ? SAV[(int)(gf() * 5)] : FIELD[(int)(gf() * 6)];
+    float sc = (t == P_ELEPHANT || t == P_GIRAFFE ? 5 : t == P_RABBIT ? 20 : t == P_CAT || t == P_DOG ? 15 : 11) * (0.85f + gf() * 0.3f);   // as tall as a building
+    add_free = true;
+    life_add(c, t, x, z, gf() * 6.28f, sc, -1);
+    add_free = false;
+    (void)dom;
+}
 static void life_spawn(Chunk *c, int dom, float x0, float z0, bool woods, float rd) {
+    float mx = x0 + CHUNK * 0.5f, mz = z0 + CHUNK * 0.5f;
     if (dom == B_PLAINS) {
         field_fences(c, x0, z0);
         if (rd < 45 && gf() < 0.22f) farmstead(c, x0, z0);
         else if (gf() < 0.55f) {   // a herd out in a field
             float x = x0 + 8 + gf() * (CHUNK - 16), z = z0 + 8 + gf() * (CHUNK - 16), d = road_dist(x, z, NULL);
-            if (d > 14) herd(c, herd_kind(gf()), x, z, 3 + (int)(gf() * 7), 5 + gf() * 6);
+            if (d > 14) herd(c, gf() < 0.05f ? P_LLAMA : herd_kind(gf()), x, z, 3 + (int)(gf() * 7), 5 + gf() * 6);
         }
         if (gf() < 0.2f) herd(c, P_RABBIT, x0 + gf() * CHUNK, z0 + gf() * CHUNK, 1 + (int)(gf() * 3), 4);
+        giant_spawn(c, dom, x0, z0, false);
     } else if (dom == B_FOREST || dom == B_MOUNT) {
         if (gf() < 0.25f) {   // deer, and in the mountains now and then a moose
             float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK;
@@ -368,6 +576,36 @@ static void life_spawn(Chunk *c, int dom, float x0, float z0, bool woods, float 
             }
         }
         if (woods && gf() < 0.2f) herd(c, P_RABBIT, x0 + gf() * CHUNK, z0 + gf() * CHUNK, 1 + (int)(gf() * 2), 3);
+        if (gf() < (dom == B_MOUNT ? 0.06f : 0.08f)) { float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK; if (road_dist(x, z, NULL) > 16) life_add(c, P_BEAR, x, z, gf() * 6.28f, 0.8f + gf() * 0.4f, -1); }
+        if (dom == B_MOUNT && gf() < 0.12f) { float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK; if (road_dist(x, z, NULL) > 12) herd(c, P_LLAMA, x, z, 2 + (int)(gf() * 5), 6); }
+    } else if (dom == B_DESERT) {
+        bool sav = savanna_at(mx, mz);
+        float x = x0 + 8 + gf() * (CHUNK - 16), z = z0 + 8 + gf() * (CHUNK - 16), d = road_dist(x, z, NULL);
+        if (sav) {   // the savanna: zebra herds, giraffes, elephants and ostriches
+            float r = gf();
+            if (d > 14 && r < 0.3f) herd(c, P_ZEBRA, x, z, 3 + (int)(gf() * 8), 8 + gf() * 6);
+            else if (d > 16 && r < 0.48f) herd(c, P_GIRAFFE, x, z, 1 + (int)(gf() * 4), 10);
+            else if (d > 20 && r < 0.62f) herd(c, P_ELEPHANT, x, z, 1 + (int)(gf() * 5), 10);
+            else if (d > 12 && r < 0.74f) herd(c, P_OSTRICH, x, z, 1 + (int)(gf() * 5), 8);
+            giant_spawn(c, dom, x0, z0, true);
+        } else {   // the desert: camels, big lizards and now and then ostriches
+            float r = gf();
+            if (d > 14 && r < 0.12f) herd(c, P_CAMEL, x, z, 1 + (int)(gf() * 5), 8);
+            else if (d > 8 && r < 0.3f) life_add(c, P_LIZARD, x, z, gf() * 6.28f, 0.8f + gf() * 0.6f, -1);
+            else if (d > 12 && r < 0.36f) herd(c, P_OSTRICH, x, z, 1 + (int)(gf() * 3), 6);
+        }
+        if (gf() < 0.12f) { float lx = x0 + gf() * CHUNK, lz = z0 + gf() * CHUNK; if (road_dist(lx, lz, NULL) > 7) life_add(c, P_LIZARD, lx, lz, gf() * 6.28f, 0.8f + gf() * 0.6f, -1); }
+    } else if (dom == B_CITY || dom == B_BEACH) {   // dogs and big cats about the streets, yards and beach
+        if (gf() < (dom == B_CITY ? 0.3f : 0.15f)) {
+            RoadHit rh;
+            if (road_dist(mx, mz, &rh) < 40) {
+                float tx, tz; v3 p;
+                road_point(rh.axis, rh.idx, (rh.axis == 0 ? mz : mx) + (gf() - 0.5f) * 50, &p, &tx, &tz);
+                float o = (ROAD_HW + 3 + gf() * 6) * (gf() < 0.5f ? -1 : 1);
+                bool cat = dom == B_CITY && gf() < 0.45f;
+                life_add(c, cat ? P_CAT : P_DOG, p.x + tz * o, p.z - tx * o, gf() * 6.28f, cat ? 1.6f + gf() * 0.8f : 0.8f + gf() * 0.45f, -1);
+            }
+        }
     }
 }
 // Prizes on garage top decks and on some flat roofs, after the rest of the piece is made.

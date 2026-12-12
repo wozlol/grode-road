@@ -16,7 +16,7 @@ The bar at the bottom left is your car's health. It refills slowly when you stay
 
 Prizes sit on top of parking garages and on some flat roofs: a rubber duck, a donut, a trophy, a jukebox, a teddy bear and many more. Drive or fly into one to collect it. Each prize is checked off the Found List, in the main menu and the pause menu, the first time you find it.
 
-The farms have fenced fields, barns, silos and grain bins, water towers and windmills, herds of cows, sheep, horses and goats, and pens of pigs. Deer and rabbits live in the woods and mountains. Ravens, rooks, jackdaws, magpies, jays and nutcrackers walk and peck, sit on poles and roofs, take off when you come near, and mob any saucer that shows up. Animals are never hurt, they dash off in a puff of dust.
+The farms have fenced fields, barns, silos and grain bins, water towers and windmills, herds of cows, sheep, horses and goats, and pens of pigs. Deer, bears and rabbits live in the woods and mountains, with llamas up high. Dogs and big cats roam the city streets, yards and farms. The desert has camels, ostriches and big lizards, and parts of it are golden savanna with acacia trees, zebra herds, giraffes and elephants. Now and then, far out in the open fields, stands a giant animal as tall as a building. Get close and it runs off and is gone in a cloud of dust. Ravens, rooks, jackdaws, magpies, jays and nutcrackers walk and peck, sit on poles and roofs, take off when you come near, and mob any saucer that shows up. Animals are never hurt, they dash off in a puff of dust.
 
 If a treasure ever lands somewhere you cannot reach, open the menu and choose Skip This Treasure.
 
