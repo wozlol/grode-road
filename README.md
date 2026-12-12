@@ -42,7 +42,7 @@ Press L1 and R1 together, or F, and the car lifts off and hovers. D-pad Up and D
 
 ## Saucers
 
-Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. While carried, steer to turn and Gas and Brake to look up and down. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.
+Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. It carries you about 30 m up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.
 
 ## Settings
 
