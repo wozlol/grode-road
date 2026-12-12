@@ -126,7 +126,7 @@ static float floor_at(float x, float z, float yref) {
 }
 
 // ---------- game state
-typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND } state_t;
+typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL } state_t;
 static state_t state = ST_TITLE;
 static bool driving;   // a drive has started since the program came up
 static CarSpec spec = {0, 2, 0, 0, 0};
@@ -205,6 +205,7 @@ static int view, zoom = 1;   // view 0 first person, 1 third person. zoom is how
 static bool hood = true;      // first person: the hood and dashboard are seen. Without them every indicator is off too
 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
+static void store_check(void);
 static Site near_st[4];   // the four nearest stores, nearest first, for the guide at the top
 static int near_n;
 static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; }
@@ -1570,6 +1571,7 @@ static void world_update(float dt) {
             if (dx * dx + dz * dz < 26 * 26) { if (at_key != near_st[0].key) { char b[48]; snprintf(b, sizeof b, "%s Store", ZONE_NAME[near_st[0].zone]); pop(b); msg2_t = 2.5f; at_key = near_st[0].key; } }
             else if (dx * dx + dz * dz > 60 * 60 && at_key == near_st[0].key) at_key = 0;
         }
+        store_check();
     }
     if (chest.on && frand() < dt * 6) prt_add(PK_GLINT, vadd(chest.p, V3(frange(-0.6f, 0.6f), 1.2f, frange(-0.6f, 0.6f))), V3(0, frange(1, 3), 0), 0.25f, 0.7f);
     // a banner when the land changes

@@ -26,6 +26,12 @@ Traffic has drivers of every kind: calm, in a hurry, timid, distracted, show off
 
 If a treasure ever lands somewhere you cannot reach, open the menu and choose Skip This Treasure.
 
+## Stores
+
+Stop in front of a store to go in. Each store sells what was made around it: the cars its roads carry, the animals living nearby, the buildings and everything else, from hay bales to water towers. Pick a kind, then a thing, and buy it with your treasure coins. Animals all have names, like Mabel the Big Cow or Otis the Little Goat, and every thing turns in the corner so you can look it over.
+
+What you buy goes into My Collection, in the store and the pause menu, along with the zone it came from. Sell things back at any store. A store pays more for things from far away, and more again for things from another zone, so you can trade your way to more coins or keep everything and build a collection. Stores do not take prizes.
+
 ## Store Zones
 
 | Zone | Color |

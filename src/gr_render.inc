@@ -857,6 +857,7 @@ static void draw_particles(void) {
 #endif
     }
 }
+static void draw_preview(void);
 static Model chest_model;
 static MPart star_parts[6];
 static int star_n;
@@ -923,6 +924,7 @@ static void render_world(int own_car) {   // own_car: 0 not drawn, 1 the parts s
     birds_draw();
     draw_particles();
     draw_chest();
+    draw_preview();
     int n0 = nitem;
     draw_debris();
     draw_vehicles();
