@@ -111,6 +111,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_DOWN || c == K_S) pc.cruise = false;   // a tap on the brake ends cruise, like a real car
         else if (c == K_V) { view_set(view_idx() + 1); view_save(); }
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
+        else if (c == K_F) fly_toggle();
         else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; } else hood = false; view_save(); }
         else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else hood = true; view_save(); }
         break;
@@ -183,7 +184,11 @@ static void game_frame(float dt) {
     if (state == ST_PLAY) {
         float gas = kdown(K_UP) || kdown(K_W) ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
-        if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
+        if (fly.on) {   // flying: arrows or D-pad tip the nose, Gas climbs and Brake sinks
+            float pin = (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);
+            fly_update(dt, pin, st, kdown(K_W) ? 1.0f : 0, kdown(K_S) ? 1.0f : 0);
+        } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
+        if (pc.dead) fly.on = false;
         ufo_update(dt, gas, brake, st, kdown(K_LSHIFT));
         if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER)) fire_rocket();
         spot_timer += dt;
@@ -227,7 +232,7 @@ static void game_frame(float dt) {
         if (eye.y < gy) eye.y = gy;
         v3 tgt = vadd(pc.p, V3(f.x * 4, 1.0f, f.z * 4));
         v3 d = vsub(tgt, eye);
-        cam_set(eye, atan2f(d.x, d.z) + sx, atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) + sy + (ufo_holds() ? pc.pitch : 0), 0);   // carried: the view tips with the car
+        cam_set(eye, atan2f(d.x, d.z) + sx, atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) + sy + (ufo_holds() ? pc.pitch : fly.on ? pc.pitch * 0.5f : 0), 0);   // carried or flying: the view tips with the car
         own = 2;
     } else {
         v3 eye = vadd(pc.p, mat_v(pc.W, V3(cdim.eye_x, cdim.eye_y, cdim.eye_z)));

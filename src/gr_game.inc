@@ -512,6 +512,8 @@ static void rockets_update(float dt) {
 
 // ---------- treasure maps
 static struct { v3 p; bool on, ok; int moves; } chest;   // ok: checked clear of buildings once the land there is made
+static bool soft_land;   // the next landing does no harm: after a saucer lets go or flying ends
+static struct { bool on; float vf, vs, vy; } fly;   // flying: forward, sideways and up speeds
 static void new_map(void) {
     for (int tries = 0; tries < 40; tries++) {
         float a = frange(0, 2 * PI_F), d = frange(250, 600);   // near enough that the drive there never gets dull
@@ -556,6 +558,7 @@ static void open_chest(void) {
 
 // ---------- start, and back on the road
 static void place_on_road(float x, float z, float yaw_pref) {
+    fly.on = false;
     RoadHit rh;
     road_dist(x, z, &rh);
     float tx, tz;
@@ -1008,6 +1011,7 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
         if (pc.p.y <= g) {
             float imp = -pc.vy;
             pc.p.y = g; pc.air = false; pc.vy = 0;
+            if (soft_land) { soft_land = false; imp = fminf(imp, 13); }
             if (imp > 13) { hurt((imp - 13) * 1.6f); shake = fminf(1.2f, shake + imp * 0.03f); dust(pc.p, 6, 1.5f); }
         }
     } else {
@@ -1071,10 +1075,27 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
 // The saucer. Now and then a hovering saucer near the car wakes up, chases it and beams it up, then wanders the land carrying it.
 // Press Handbrake to break free, or hit it with a rocket. While carried, steering turns the car, Gas and Brake tip it up and down, rockets fire where it points.
 enum { UF_OFF, UF_CHASE, UF_BEAM, UF_CARRY, UF_LEAVE };
-static struct { int st, var; v3 p, v, goal; float t, cool, soft; bool was_hand; } ufo = {.cool = 25};
+static struct { int st, var; v3 p, v, goal; float t, cool; bool was_hand; } ufo = {.cool = 25};
 static bool ufo_holds(void) { return ufo.st == UF_CARRY; }
-static void ufo_release(void) {   // the car drops, falling gently so the landing never hurts
-    pc.air = true; pc.vy = 0; ufo.soft = 1;
+// the top of anything tall near a point, so a low flight passes over it
+static float top_near(float x, float z, float r) {
+    float top = ground_h(x, z);
+    int ccx = (int)floorf(x / CHUNK), ccz = (int)floorf(z / CHUNK);
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        Chunk *c = chunk_get(ccx + dx, ccz + dz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            const Obj *o = &c->o[i];
+            if (!o->alive || o->type == P_SAUCER) continue;
+            const Model *md = &lib[o->type][o->var];
+            float ex = o->x - x, ez = o->z - z, rr = md->rad * o->sc + r;
+            if (ex * ex + ez * ez < rr * rr) top = fmaxf(top, o->y + md->hgt * o->sc * 1.35f);
+        }
+    }
+    return top;
+}
+static void ufo_release(void) {   // the car drops at normal speed, and that landing does no harm
+    pc.air = true; pc.vy = 0; soft_land = true;
     ufo.st = UF_LEAVE; ufo.t = 0;
 }
 static void ufo_wake(void) {
@@ -1106,7 +1127,6 @@ static void ufo_steer_to(v3 goal, float top, float acc, float dt) {
     if (ufo.p.y < g + 8) ufo.p.y = g + 8;
 }
 static void ufo_update(float dt, float gas, float brake, float steer, bool hand) {
-    if (ufo.soft > 0) { if (pc.air) pc.vy = fmaxf(pc.vy, -11); else ufo.soft = 0; }
     if (ufo.st == UF_OFF) {
         ufo.cool -= dt;
         if (ufo.cool <= 0 && !pc.dead) { ufo.cool = 3; ufo_wake(); }
@@ -1133,7 +1153,7 @@ static void ufo_update(float dt, float gas, float brake, float steer, bool hand)
     case UF_CHASE:
         ufo_steer_to(vadd(vadd(pc.p, V3(0, 12, 0)), vmul(pc.vel, 0.6f)), 34, 14, dt);
         if (pc.dead || ph > 450 || ufo.t > 50) { ufo.st = UF_LEAVE; ufo.t = 0; }
-        else if (ph < 5 && ufo.p.y - pc.p.y < 18) { ufo.st = UF_BEAM; ufo.t = 0; }
+        else if (ph < 5 && ufo.p.y - pc.p.y < 18) { ufo.st = UF_BEAM; ufo.t = 0; fly.on = false; }
         break;
     case UF_BEAM: {   // the car rises into the beam, and can still be torn loose
         ufo_steer_to(vadd(pc.p, V3(0, 12, 0)), 12, 10, dt);
@@ -1148,8 +1168,11 @@ static void ufo_update(float dt, float gas, float brake, float steer, bool hand)
     case UF_CARRY: {   // it wanders far and high, the car hanging below, steering turns the car to look around
         float gx = ufo.goal.x - ufo.p.x, gz = ufo.goal.z - ufo.p.z;
         if (gx * gx + gz * gz < 40 * 40) { float a = frange(0, 6.28f), d = frange(300, 800); ufo.goal = V3(ufo.p.x + sinf(a) * d, 0, ufo.p.z + cosf(a) * d); }
-        ufo.goal.y = ground_h(ufo.p.x, ufo.p.z) + 45 + 15 * sinf(ufo.t * 0.2f);
-        ufo_steer_to(ufo.goal, 24, 5, dt);
+        {   // low, about 16 m over the land so the view shows what passes below, and over anything tall ahead
+            v3 ah = vadd(ufo.p, vmul(V3(ufo.v.x, 0, ufo.v.z), 1.5f));
+            ufo.goal.y = fmaxf(ground_h(ufo.p.x, ufo.p.z) + 16 + 3 * sinf(ufo.t * 0.3f), fmaxf(top_near(ufo.p.x, ufo.p.z, 8), top_near(ah.x, ah.z, 8)) + 10);
+        }
+        ufo_steer_to(ufo.goal, 20, 6, dt);
         pc.yaw += steer * 1.4f * dt;
         pc.p = vadd(ufo.p, V3(sinf(ufo.t * 0.9f) * 0.4f, -5, cosf(ufo.t * 0.7f) * 0.4f));
         pc.vel = V3(ufo.v.x, 0, ufo.v.z); pc.vy = 0; pc.air = true; pc.spd = 0;
@@ -1169,6 +1192,58 @@ static void ufo_update(float dt, float gas, float brake, float steer, bool hand)
         float k = frand();
         prt_add(PK_GLINT, vadd(vadd(pc.p, vmul(vsub(ufo.p, pc.p), k)), V3(frange(-1.2f, 1.2f), 0, frange(-1.2f, 1.2f))), V3(0, 4, 0), 0.3f, 0.5f);
     }
+}
+// Flying: the car lifts off and hovers. Arrows or D-pad Up and Down tip the nose to move forward and back, Left and Right roll it,
+// which drifts it sideways and banks it into a gentle turn. There is no direct turning. Gas climbs, Brake sinks.
+// Let go and it levels itself and slows to a hover. It never goes below 2 m over the ground. Fly again to land, softly.
+static void fly_toggle(void) {
+    if (pc.dead || ufo_holds() || ufo.st == UF_BEAM) return;
+    fly.on = !fly.on;
+    if (fly.on) {
+        v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw));
+        fly.vf = vdot(pc.vel, f) * 0.6f; fly.vs = 0; fly.vy = 4;
+        pc.air = true; pc.cruise = false; pc.vy = 0;
+        snprintf(msg2, sizeof msg2, "Flying, Fly Again to Land"); msg2_t = 2.5f;
+    } else {
+        pc.air = true; pc.vy = fly.vy * 0.3f; soft_land = true;
+    }
+}
+static void fly_update(float dt, float pitch_in, float roll_in, float climb, float sink) {
+    float k = fminf(1, dt * 3);
+    pc.pitch += (-pitch_in * 0.45f - pc.pitch) * k;
+    pc.roll += (roll_in * 0.6f - pc.roll) * k;
+    v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)), r = V3(f.z, 0, -f.x);
+    fly.vf += (-pc.pitch * 70 - fly.vf) * fminf(1, dt * 1.2f);
+    fly.vs += (pc.roll * 18 - fly.vs) * fminf(1, dt * 1.5f);
+    fly.vy += ((climb - sink) * 9 - fly.vy) * fminf(1, dt * 2.5f);
+    pc.yaw += pc.roll * (fly.vf / (fabsf(fly.vf) + 8)) * 1.2f * dt;   // a banked turn, only when moving
+    pc.vel = vadd(vmul(f, fly.vf), vmul(r, fly.vs));
+    pc.p = vadd(pc.p, vmul(pc.vel, dt));
+    pc.p.y += fly.vy * dt;
+    float g = floor_at(pc.p.x, pc.p.z, pc.p.y + 1) + 2;
+    if (pc.p.y < g) { pc.p.y += (g - pc.p.y) * fminf(1, dt * 8); if (fly.vy < 0) fly.vy = 0; }
+    float gt = ground_h(pc.p.x, pc.p.z) + 220;
+    if (pc.p.y > gt) { pc.p.y = gt; if (fly.vy > 0) fly.vy = 0; }
+    // bump off buildings, trees and the rest instead of passing through
+    int ccx = (int)floorf(pc.p.x / CHUNK), ccz = (int)floorf(pc.p.z / CHUNK);
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        Chunk *c = chunk_get(ccx + dx, ccz + dz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            const Obj *o = &c->o[i];
+            if (!o->alive || PT[o->type].cls == 3 || PT[o->type].cls == 4) continue;
+            const Model *md = &lib[o->type][o->var];
+            float rad = (PT[o->type].crad > 0 ? PT[o->type].crad : md->rad * 0.8f) * o->sc + 1.2f, ex = pc.p.x - o->x, ez = pc.p.z - o->z, d2 = ex * ex + ez * ez;
+            if (d2 > rad * rad || pc.p.y > o->y + md->hgt * o->sc * 1.3f || pc.p.y < o->y - 1) continue;
+            float d = sqrtf(d2) + 1e-3f;
+            pc.p.x = o->x + ex / d * rad; pc.p.z = o->z + ez / d * rad;
+            float into = (pc.vel.x * -ex + pc.vel.z * -ez) / d;
+            if (into > 6) { shake = fminf(1, shake + 0.3f); for (int s = 0; s < 10; s++) prt_add(PK_SPARK, pc.p, vadd(vmul(rnd_dir(), frange(4, 10)), V3(0, 3, 0)), 0.2f, frange(0.4f, 0.9f)); fly.vf *= 0.3f; fly.vs *= 0.3f; }
+        }
+    }
+    pc.spd = fly.vf; pc.vy = 0; pc.air = true;
+    player_W(pc.W);
+    if (frand() < dt * 25) prt_add(PK_GLINT, vadd(pc.p, mat_v(pc.W, V3(frange(-0.7f, 0.7f), 0.1f, frange(-1.5f, 1.5f)))), V3(frange(-0.3f, 0.3f), -3, frange(-0.3f, 0.3f)), 0.22f, 0.4f);
 }
 static void world_update(float dt) {
     game_t += dt;
