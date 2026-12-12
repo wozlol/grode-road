@@ -1047,7 +1047,6 @@ int main(int argc, char **argv) {
     if (getenv("GR_SHOT")) {
         auto_frames = getenv("GR_FRAMES") ? atoi(getenv("GR_FRAMES")) : 60;
         if (getenv("GR_DRIVE")) start_drive();
-        if (getenv("GR_FLY")) fly_toggle();   // test: start flying
         if (getenv("GR_SCENE")) {   // test: time of day, night look and weather held still, as tod,night,weather
             float t = 0.92f; int nl = 0, w = 0;
             sscanf(getenv("GR_SCENE"), "%f,%d,%d", &t, &nl, &w);
@@ -1066,6 +1065,7 @@ int main(int argc, char **argv) {
         }
         if (getenv("GR_PAGE")) { page_back = ST_TITLE; state = (state_t)atoi(getenv("GR_PAGE")); }
         if (getenv("GR_WIZ")) { wz_start(); wz_i = 2; }   // test: Learn Buttons at its third step
+        if (getenv("GR_CARRY")) { ufo.st = UF_CARRY; ufo.var = 0; ufo.p = vadd(pc.p, V3(0, 25, 0)); pc.p = vadd(ufo.p, V3(0, -5, 0)); ufo.goal = pc.p; ufo.t = 0; }   // test: a saucer already carrying the car
         if (getenv("GR_GARAGE") || getenv("GR_ROOF")) {   // test: start at the foot of a parking garage ramp, or over a building roof
             bool roof = getenv("GR_ROOF") != NULL, done = false;
             for (int r = 1; r < 40 && !done; r++) {
@@ -1087,6 +1087,8 @@ int main(int argc, char **argv) {
             }
             if (!done) SDL_Log("test: none found");
         }
+        if (getenv("GR_FLY") && !fly.on) fly_toggle();   // test: start flying, after the place is picked
+        if (getenv("GR_FACE")) { pc.yaw = atan2f(-0.9f, 0.42f) + atof(getenv("GR_FACE")) - 1; player_W(pc.W); }   // test: face the evening sun, plus an angle
     }
     t_last = t_meter = SDL_GetPerformanceCounter();
 #ifdef __EMSCRIPTEN__

@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<gameList>
+	<game>
+		<path>./Grode Road.sh</path>
+		<name>Grode Road</name>
+		<desc>Low poly driving and destruction in an endless world made as you drive. Cities, farms, autumn woods, mountains, beaches and deserts. Smash everything, fly, land on roofs, find treasure and get carried off by saucers.</desc>
+		<image>./groderoad/screenshot.jpg</image>
+		<developer>woz.lol</developer>
+		<publisher>woz.lol</publisher>
+		<genre>Racing</genre>
+	</game>
+</gameList>
