@@ -291,29 +291,69 @@ static void draw_sky(float pitch) {
 
 // ---------- light added over the finished picture: pools under lamps and in front of headlights
 // A flat shape a little above the ground adds light to every pixel it covers that is not nearer than it.
-static void pool_shape(const v3 *ring, int n, v3 mid, int ar, int ag, int ab) {
+static void pool_shape(const v3 *ring, int n, v3 mid, int ar, int ag, int ab, const float *rw, float mw) {   // rw: light at each ring point, mw at the middle, for a soft pool
     add_r = ar; add_g = ag; add_b = ab; add_mode = true;
+    float keep[3] = {tx_s[0], tx_s[1], tx_s[2]};
+    add_soft = rw != NULL;
     v3 m = to_cam(mid);
-    for (int i = 0; i < n; i++) put_tri(m, to_cam(ring[i]), to_cam(ring[(i + 1) % n]), 0, 0, 0, 0);
-    add_mode = false;
+    for (int i = 0; i < n; i++) {
+        if (rw) { tx_s[0] = mw; tx_s[1] = rw[i]; tx_s[2] = rw[(i + 1) % n]; }
+        put_tri(m, to_cam(ring[i]), to_cam(ring[(i + 1) % n]), 0, 0, 0, 0);
+    }
+    add_mode = false; add_soft = false;
+    tx_s[0] = keep[0]; tx_s[1] = keep[1]; tx_s[2] = keep[2];
 }
 static void lamp_pool(v3 c, float R, int ar, int ag, int ab) {
+#ifdef SDLGL
+    if (gx[GX_REAL]) {   // one wide pool, brightest under the lamp and fading to nothing at the edge
+        v3 rg[12];
+        static const float Z[12];
+        for (int i = 0; i < 12; i++) rg[i] = V3(c.x + sinf(i * PI_F / 6) * R * 1.25f, c.y, c.z + cosf(i * PI_F / 6) * R * 1.25f);
+        pool_shape(rg, 12, c, ar, ag, ab, Z, 2.4f);
+        return;
+    }
+#endif
     v3 ring[8];
     for (int k = 0; k < 2; k++) {   // a wide dim disc and a small bright one, so the light fades out at the edge
         float r = k ? R * 0.5f : R;
         for (int i = 0; i < 8; i++) ring[i] = V3(c.x + sinf(i * PI_F / 4) * r, c.y, c.z + cosf(i * PI_F / 4) * r);
-        pool_shape(ring, 8, c, ar, ag, ab);
+        pool_shape(ring, 8, c, ar, ag, ab, NULL, 1);
     }
 }
 static void beam_pool(v3 p, float yaw, float yref, float len, float wid, int ar, int ag, int ab) {
     v3 f = V3(sinf(yaw), 0, cosf(yaw)), r = V3(cosf(yaw), 0, -sinf(yaw));
+    float hgt = yref - 2 - floor_at(p.x, p.z, yref);   // how high the car is over what is under it
+    float up = clampf(1 - (hgt - 1.5f) / 7, 0, 1);       // flying: the beam on the ground fades as the car climbs
+    if (up <= 0.02f) return;
+    ar = (int)(ar * up + 0.5f); ag = (int)(ag * up + 0.5f); ab = (int)(ab * up + 0.5f);
+    bool soft = false;
+#ifdef SDLGL
+    soft = gx[GX_REAL] != 0;
+#endif
+    if (soft) {   // one beam shaped like a cone with a round far end, brightest a little ahead of the car and fading to nothing at every edge
+        enum { NB = 14 };
+        v3 rg[NB];
+        static float Z[NB];
+        float L = len * 1.1f, W = wid * 1.25f;
+        for (int i = 0; i < NB; i++) {
+            float u = (float)i / (NB - 1), a = (u - 0.5f) * 2.2f;            // round the far end
+            float d = i == 0 || i == NB - 1 ? 1.4f : L * (0.55f + 0.45f * cosf(a * 0.7f)), s = i == 0 ? -1.2f : i == NB - 1 ? 1.2f : sinf(a) * W;
+            v3 q = vadd(vadd(p, vmul(f, d)), vmul(r, s));
+            q.y = floor_at(q.x, q.z, yref + 4) + 0.3f;
+            rg[i] = q;
+        }
+        v3 mid = vadd(p, vmul(f, L * 0.32f));
+        mid.y = floor_at(mid.x, mid.z, yref + 2) + 0.3f;
+        pool_shape(rg, NB, mid, ar, ag, ab, Z, 2.2f);
+        return;
+    }
     for (int k = 0; k < 2; k++) {
         float L = k ? len * 0.55f : len, W = k ? wid * 0.55f : wid;
         v3 n0 = vadd(p, vmul(f, 1.8f)), n1 = vadd(p, vmul(f, L));
         float y0 = floor_at(n0.x, n0.z, yref) + 0.3f, y1 = floor_at(n1.x, n1.z, yref + 4) + 0.3f;
         v3 ring[4] = {V3(n0.x - r.x * 1.1f, y0, n0.z - r.z * 1.1f), V3(n1.x - r.x * W, y1, n1.z - r.z * W), V3(n1.x + r.x * W, y1, n1.z + r.z * W), V3(n0.x + r.x * 1.1f, y0, n0.z + r.z * 1.1f)};
         v3 mid = V3((n0.x + n1.x) * 0.5f, (y0 + y1) * 0.5f, (n0.z + n1.z) * 0.5f);
-        pool_shape(ring, 4, mid, ar, ag, ab);
+        pool_shape(ring, 4, mid, ar, ag, ab, NULL, 1);
     }
 }
 static void draw_pools(int own_car) {

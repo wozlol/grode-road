@@ -273,7 +273,7 @@ static void part_to_debris(const MPart *q, const float *W, v3 pos, float sc, v3 
 }
 
 // ---------- sparks, fire and smoke
-enum { PK_FIRE, PK_SMOKE, PK_SPARK, PK_DUST, PK_SPLASH, PK_GLINT, PK_TRAIL, PK_MIST, PK_EMBER };   // MIST: the soft glow under a flying car, EMBER: a rocket's glowing wake
+enum { PK_FIRE, PK_SMOKE, PK_SPARK, PK_DUST, PK_SPLASH, PK_GLINT, PK_TRAIL, PK_MIST, PK_EMBER, PK_HAZE };   // HAZE: the soft glowing mist in a saucer beam   // MIST: the soft glow under a flying car, EMBER: a rocket's glowing wake
 typedef struct { v3 p, v; float life, max, size, gy; uint8_t type, on; } Prt;
 #define MAXPRT 900
 static Prt *prt;
@@ -859,6 +859,7 @@ static void prt_update(float dt) {
         case PK_SPARK: case PK_SPLASH: case PK_GLINT: q->v.y -= GRAV * dt; break;
         case PK_MIST: q->v = vmul(q->v, expf(-1.2f * dt)); q->size *= 1 + 0.9f * dt; break;   // slows, spreads and hangs in the air
         case PK_EMBER: q->v = vmul(q->v, expf(-2.5f * dt)); q->size *= 1 + 1.5f * dt; break;
+        case PK_HAZE: q->v = vmul(q->v, expf(-0.5f * dt)); q->size *= 1 + 0.8f * dt; break;
         default: q->v.y -= 2 * dt; q->v = vmul(q->v, expf(-1.5f * dt)); break;
         }
         q->p = vadd(q->p, vmul(q->v, dt));
@@ -1241,9 +1242,9 @@ static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt
         if (ufo.t > 5) { ufo.st = UF_OFF; ufo.cool = frange(60, 120); }
         break;
     }
-    if ((ufo.st == UF_BEAM || ufo.st == UF_CARRY) && frand() < dt * 40) {   // the beam: sparkles running up from the car
+    if ((ufo.st == UF_BEAM || ufo.st == UF_CARRY) && frand() < dt * 14) {   // the beam: soft glowing mist drifting up from the car
         float k = frand();
-        prt_add(PK_GLINT, vadd(vadd(pc.p, vmul(vsub(ufo.p, pc.p), k)), V3(frange(-1.2f, 1.2f), 0, frange(-1.2f, 1.2f))), V3(0, 4, 0), 0.3f, 0.5f);
+        prt_add(PK_HAZE, vadd(vadd(pc.p, vmul(vsub(ufo.p, pc.p), k)), V3(frange(-1, 1), 0, frange(-1, 1))), V3(frange(-0.3f, 0.3f), 2.5f, frange(-0.3f, 0.3f)), 1.3f, 1.4f);
     }
 }
 // Flying: the car lifts off and hovers. Arrows or D-pad Up and Down tip the nose to move forward and back. Left and Right turn it

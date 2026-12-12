@@ -203,7 +203,7 @@ static void draw_garage(void) {
 #else
     text_c(F0, b, RW / 2, 30, WHITE);
 #endif
-    darken(0, 66, RW, RH);
+    darken(0, 0, RW, RH);   // the whole view, like the pause menu, so the title and text glow
     static const char *const ROWN[GR_N] = {"Drive", "Car", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "How to Play", "Exit"};
     for (int r = 0; r < GR_SHOWN; r++) {
         int y = 70 + r * 12;

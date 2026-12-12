@@ -21,7 +21,8 @@ static void gl_poly(const float *sx, const float *sy, const float *sw, int n, ui
 static void gl_poly_tex(const float *sx, const float *sy, const float *sw, const float *tu, const float *tv, const float *ts, const float *ta, int n, uint16_t col, int bias);
 static void gl_glow(float sx, float sy, float r, float w, int cr, int cg, int cb, float sq);
 static void gl_flare(float sx, float sy, float len, float th, float w, int cr, int cg, int cb);
-static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n);
+static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n, const float *wt);
+static void gl_soft(float sx, float sy, float r, float w, int cr, int cg, int cb, float a);
 static void gl_line(float x0, float y0, float w0, float x1, float y1, float w1, uint16_t col, int bias);
 static void gl_square(float sx, float sy, float h, float w, uint16_t col, bool see_through);
 static void gl_bg_take(void);

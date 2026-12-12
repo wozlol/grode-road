@@ -5,14 +5,18 @@
 #define NEAR_Z 0.12f
 static float fog0 = 140, fog1 = 470;   // the haze starts and is complete, nearer in rain and fog
 // ---------- the Graphics page: how far and how detailed the view is
-enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_N };
-static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture"};
-static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}};
-static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3};
+enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_REAL, GX_N };
+static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture", "Realism"};
+static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off", "Soft", "Rich", "Max"}};
+static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3, 4};
 #ifdef SDLGL
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0};
+#if defined(__EMSCRIPTEN__) || defined(__APPLE__)
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 2};   // a browser or a Mac: Realism Rich
 #else
-static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2};   // the cyberdeck: Medium, as it always was
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 1};   // a handheld: Realism Soft
+#endif
+#else
+static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0};   // the cyberdeck: Medium, as it always was
 #endif
 static bool neon_text(void) { return gx[GX_NEON] != 0; }
 static int gx_smooth_start;   // Smooth Edges as it was at start, it changes on the next start
@@ -114,6 +118,7 @@ static void tx_pick_real(rgb_t cc, int slot, uint8_t f) {
     else { tx_kind = 26; tx_gl = 0.5f; tx_ex = 20; }
 }
 static rgb_t fog_c, sky_top;
+static bool add_soft;   // the pool fades by the shine numbers at its corners, for Realism
 static int add_r, add_g, add_b;   // light added by a pool, in the picture's own color steps
 static bool add_mode;
 static float lt_r = 1, lt_g = 1, lt_b = 1, neon_f, lamp_f;   // the light on everything, 1 is full daylight
@@ -311,7 +316,7 @@ static void put_tri(v3 a, v3 b, v3 c, uint16_t col, uint16_t ecol, uint8_t ef, i
     for (int i = 1; i < n; i++) { mnx = fminf(mnx, sx[i]); mxx = fmaxf(mxx, sx[i]); mny = fminf(mny, sy[i]); mxy = fmaxf(mxy, sy[i]); }
     if (mxx < 0 || mnx > RW || mxy < 0 || mny > RH) return;
 #ifdef SDLGL
-    if (add_mode) { gl_poly_add(sx, sy, sw, n); return; }
+    if (add_mode) { gl_poly_add(sx, sy, sw, n, add_soft ? S : NULL); return; }
     if (tx_on) {
         float A[4];
         for (int i = 0; i < n; i++) { float k = 1 - fog_of(P[i].z); A[i] = tx_str * (1.0f / 255) * k; S[i] *= k; }
@@ -737,6 +742,23 @@ static void draw_particles(void) {
         default: col = (i + (int)(game_t * 12)) & 1 ? C3(255, 230, 90) : C3(255, 255, 220); break;
         }
 #ifdef SDLGL
+        float iz0 = 1.0f / c.z, psx = midx + c.x * iz0 * foc, psy = midy - c.y * iz0 * foc, ppr = q->size * iz0 * foc, fo = 1 - fog_of(c.z);
+        if (q->type == PK_HAZE) {   // the saucer beam: pale glowing mist
+            float f = fo * (1 - t) * (t < 0.2f ? t / 0.2f : 1) * 0.11f * fminf(1, c.z / 6);
+            if (c.z > NEAR_Z + 0.3f) gl_glow(psx, psy, fminf(80, ppr), iz0, (int)(190 * f), (int)(235 * f), (int)(255 * f), 0.25f);
+            continue;
+        }
+        if (gx[GX_REAL] && c.z > NEAR_Z + 0.3f && q->type != PK_MIST && q->type != PK_EMBER) {   // Realism: soft puffs and glows in place of squares
+            float in = t < 0.12f ? t / 0.12f : 1;
+            if (q->type == PK_SMOKE || q->type == PK_DUST || q->type == PK_TRAIL || q->type == PK_SPLASH) {
+                float a = (q->type == PK_SMOKE ? 0.5f : q->type == PK_SPLASH ? 0.45f : 0.32f) * (1 - t) * in * fo;
+                gl_soft(psx, psy, fminf(160, ppr * 1.5f), iz0, (int)(CR(col) * lt_r * 1.15f), (int)(CG(col) * lt_g * 1.15f), (int)(CB(col) * lt_b * 1.15f), a);
+            } else {   // fire, sparks and glints give their own light
+                float f = fo * (q->type == PK_FIRE ? 0.85f * (1 - t * 0.6f) : 1), rr = q->type == PK_FIRE ? fminf(120, ppr * 1.6f) : fmaxf(2.5f, fminf(14, ppr * 3));
+                gl_glow(psx, psy, rr, iz0, (int)(CR(col) * f), (int)(CG(col) * f), (int)(CB(col) * f), q->type == PK_FIRE ? 0.3f : 0.45f);
+            }
+            continue;
+        }
         if (q->type == PK_MIST || q->type == PK_EMBER) {   // soft glowing discs, light added to what is behind
             float f = (1 - fog_of(c.z)) * (1 - t) * (t < 0.15f ? t / 0.15f : 1);
             int r, g, b;
