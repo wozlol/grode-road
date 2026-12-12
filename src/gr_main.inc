@@ -221,7 +221,9 @@ static void game_frame(float dt) {
     if (state == ST_MAP) { map_work(10); draw_map(); return; }
     bool bare = !gx[GX_HUD] && !garage && !pc.dead;   // HUD off: nothing over the view
     // the camera
-    float sx = shake > 0 ? frange(-1, 1) * shake * 0.12f : 0, sy = shake > 0 ? frange(-1, 1) * shake * 0.08f : 0;
+    // Screen Shake: Max is the full shake. Low and Medium keep small knocks nearly still and save the big shake for the worst hits
+    float shk = gx[GX_SHAKE] == 0 ? 0 : gx[GX_SHAKE] == 1 ? fminf(shake, shake * shake * shake * 0.5f) : gx[GX_SHAKE] == 2 ? fminf(shake, shake * shake * 0.75f) : shake;
+    float sx = shk > 0 ? frange(-1, 1) * shk * 0.12f : 0, sy = shk > 0 ? frange(-1, 1) * shk * 0.08f : 0;
     int own = 0;
     if (garage) {
         float a = game_t * 0.25f + 2.2f;
