@@ -38,7 +38,7 @@ If a treasure ever lands somewhere you cannot reach, open the menu and choose Sk
 | Fly or land | L1 and R1 together | F |
 | Quit | Menu and Start together | Alt F4 |
 
-Change View steps through hood, bumper and five chase distances. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
+Change View steps through hood, bumper and five chase distances. Camera Nearer and Farther glide the camera along one line, from far behind the car all the way into the driver seat and back out. Cruise works flying too: it holds your forward speed, Up and Down still take over, and a tap on Down ends it. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
 
 Every button and key can be changed on the Controls page, in the garage or the menu. Choose a row and press the new button or key. Learn Buttons asks for each action in turn: press the button you want, or the current one to keep it. Esc or Menu cancels and puts every button back, Backspace goes back a step. Reset to Defaults restores everything.
 

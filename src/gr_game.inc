@@ -1287,7 +1287,7 @@ static void fly_toggle(void) {
     if (fly.on) {
         v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw));
         fly.vf = vdot(pc.vel, f) * 0.6f; fly.vs = 0; fly.vy = 4;
-        pc.air = true; pc.cruise = false; pc.vy = 0;
+        pc.air = true; pc.vy = 0;   // cruise stays on and holds the same speed in the air
         snprintf(msg2, sizeof msg2, "Flying, Fly Again to Land"); msg2_t = 2.5f;
     } else {
         pc.air = true; pc.vy = fly.vy * 0.3f; soft_land = true;
@@ -1295,6 +1295,7 @@ static void fly_toggle(void) {
 }
 static void fly_update(float dt, float pitch_in, float roll_in, float climb, float sink) {
     float k = fminf(1, dt * 3);
+    if (pc.cruise && pitch_in == 0) pitch_in = clampf(pc.cruise_v / 31.5f, -1, 1);   // cruise tips the nose just enough to hold its speed, Up and Down still take over
     pc.pitch += (-pitch_in * 0.45f - pc.pitch) * k;
     // Hovering still, Left and Right turn on the spot like the car on the ground, with the same roll as a moving turn.
     // Moving at all, they roll, slide and bank into a turn exactly as before.

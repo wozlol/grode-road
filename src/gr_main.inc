@@ -104,17 +104,17 @@ static void handle_key(uint16_t c) {
         else if (c == K_TAB) { map_open(); state = ST_MAP; }
         else if (c == K_R && !pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Back on the Road"); }
         else if (c == K_CAPS && !pc.dead) {   // sets cruise at the speed now, like a real car, from 10 mph up
-            float v = vdot(pc.vel, V3(sinf(pc.yaw), 0, cosf(pc.yaw)));
+            float v = fly.on ? fly.vf : vdot(pc.vel, V3(sinf(pc.yaw), 0, cosf(pc.yaw)));   // flying, cruise holds the forward speed
             if (pc.cruise) pc.cruise = false;
             else if (v >= 4.4f) { pc.cruise = true; pc.cruise_v = v; pc.cruise_i = 0; }
             else say("Cruise Starts at 10 mph");
         }
-        else if (c == K_DOWN || c == K_S) pc.cruise = false;   // a tap on the brake ends cruise, like a real car
+        else if (c == K_DOWN || (c == K_S && !fly.on)) pc.cruise = false;   // a tap on the brake ends cruise, like a real car. Flying, Brake sinks and Down tips back, so only Down ends it
         else if (c == K_V) { view_set(view_idx() + 1); view_save(); }
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
         else if (c == K_F) fly_toggle();
-        else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; } else hood = false; view_save(); }
-        else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else hood = true; view_save(); }
+        else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = true; } } else hood = false; view_save(); }   // nearer, all the way into the car
+        else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else if (!hood) hood = true; else { view = 1; zoom = 0; } view_save(); }   // farther, out of the car to behind it
         break;
     case ST_MENU: {
         int mi[MI_N], mn = menu_items(mi), it = mi[m_sel < mn ? m_sel : 0];
@@ -237,24 +237,35 @@ static void game_frame(float dt) {
         if (eye.y < gy) eye.y = gy;
         v3 d = vsub(tgt, eye);
         cam_set(eye, atan2f(d.x, d.z), atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)), 0);
-    } else if (view) {   // third person: behind and above, turning after the car
+    } else {   // the camera glides along one line: inside the car at -1, then behind it at the five distances 0 to 4
         static const float ZD[5] = {5.5f, 7.5f, 10.5f, 15, 22}, ZH[5] = {2.0f, 2.7f, 4.0f, 6.5f, 10.5f};
-        static float cyaw;
+        static float cyaw, vz;
         static bool cinit;
-        if (!cinit || garage) { cyaw = pc.yaw; cinit = true; }
+        float want = view ? (float)zoom : -1;
+        if (!cinit || garage) { cyaw = pc.yaw; vz = want; cinit = true; }
         cyaw += wrap_pi(pc.yaw - cyaw) * (1 - expf(-4.5f * dt));
+        vz += (want - vz) * (1 - expf(-5.0f * dt));
+        if (fabsf(want - vz) < 0.002f) vz = want;
+        // behind the car, between the two nearest distances
+        float zc = fmaxf(vz, 0); int z0 = (int)zc; if (z0 > 3) z0 = 3;
+        float zt = zc - z0, zd = lerpf(ZD[z0], ZD[z0 + 1], zt), zh = lerpf(ZH[z0], ZH[z0 + 1], zt);
         v3 f = V3(sinf(cyaw), 0, cosf(cyaw));
-        v3 eye = vadd(pc.p, V3(-f.x * ZD[zoom], ZH[zoom], -f.z * ZD[zoom]));
-        float gy = floor_at(eye.x, eye.z, eye.y) + 0.7f;
-        if (eye.y < gy) eye.y = gy;
+        v3 te = vadd(pc.p, V3(-f.x * zd, zh, -f.z * zd));
+        float gy = floor_at(te.x, te.z, te.y) + 0.7f;
+        if (te.y < gy) te.y = gy;
         v3 tgt = vadd(pc.p, V3(f.x * 4, 1.0f, f.z * 4));
-        v3 d = vsub(tgt, eye);
-        cam_set(eye, atan2f(d.x, d.z) + sx, atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) + sy + (ufo_holds() ? pc.pitch : fly.on ? pc.pitch * 0.5f : 0), 0);   // carried or flying: the view tips with the car
-        own = 2;
-    } else {
-        v3 eye = vadd(pc.p, mat_v(pc.W, V3(cdim.eye_x, cdim.eye_y, cdim.eye_z)));
-        cam_set(eye, pc.yaw + sx, pc.pitch - 0.035f + sy, (fly.on || ufo_holds()) ? 0 : pc.roll * 0.7f);   // flying or carried the view stays level, so the sky and clouds never tilt
-        own = hood ? 1 : 0;
+        v3 d = vsub(tgt, te);
+        float tyaw = atan2f(d.x, d.z), tpit = atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) + (ufo_holds() ? pc.pitch : fly.on ? pc.pitch * 0.5f : 0);   // carried or flying: the view tips with the car
+        if (vz >= 0) { cam_set(te, tyaw + sx, tpit + sy, 0); own = 2; }
+        else {   // inside the car, or on the way in or out
+            v3 fe = vadd(pc.p, mat_v(pc.W, V3(cdim.eye_x, cdim.eye_y, cdim.eye_z)));
+            float froll = (fly.on || ufo_holds()) ? 0 : pc.roll * 0.7f;   // flying or carried the view stays level, so the sky and clouds never tilt
+            float k = smooth01(vz + 1);   // 0 inside, 1 just behind
+            v3 eye = vadd(fe, vmul(vsub(te, fe), k));
+            float yaw = pc.yaw + wrap_pi(tyaw - pc.yaw) * k, pit = lerpf(pc.pitch - 0.035f, tpit, k);
+            cam_set(eye, yaw + sx, pit + sy, froll * (1 - k));
+            own = k > 0.45f ? 2 : hood ? 1 : 0;
+        }
     }
     render_world(own);
     draw_precip(dt);
