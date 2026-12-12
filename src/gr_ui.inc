@@ -169,7 +169,7 @@ enum { GR_DRIVE, GR_CAR, GR_SHOP, GR_FOUND, GR_WORLD, GR_SKY, GR_GFX, GR_CTRL, G
 #endif
 static int g_row, c_row;
 #define CARROW_N 5   // Car, Paint, Wheels, Wing, Stripe
-static int opt_count(int row) { return row == 0 ? 3 : row == 1 ? 24 : row == 2 ? 6 : row == 3 ? 3 : 6; }
+static int opt_count(int row) { return row == 0 ? 4 : row == 1 ? 24 : row == 2 ? 6 : row == 3 ? 3 : 6; }
 static int *opt_ref(int row) { return row == 0 ? &spec.model : row == 1 ? &spec.paint : row == 2 ? &spec.rim : row == 3 ? &spec.wing : &spec.stripe; }
 static bool opt_ok(int row, int v) { return row == 0 ? true : is_unlocked(row == 1 ? 0 : row == 2 ? 1 : row == 3 ? 2 : 3, v); }
 static void spec_save(void) {

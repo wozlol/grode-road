@@ -324,7 +324,7 @@ static void game_init(void) {
     best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); found_mask = (uint32_t)settings_get("gr_found", 0);
     unlocked = settings_get("gr_unl", 0); chests = settings_get("gr_chests", 0);
     outlines = settings_get("gr_edges", 1) != 0;
-    spec.model = settings_get("gr_car", 0) % 3; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;
+    spec.model = settings_get("gr_car", 0) % 4; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;
     spec.wing = settings_get("gr_wing", 0) % 3; spec.stripe = settings_get("gr_stripe", 0) % 6;
     if (!opt_ok(1, spec.paint)) spec.paint = 2;
     if (!opt_ok(2, spec.rim)) spec.rim = 0;

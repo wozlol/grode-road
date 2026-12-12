@@ -128,7 +128,7 @@ static Mesh *mk_extrude(int k, const float *zy, const float *hw, const uint8_t *
 
 // ---------- body profiles, z from 0.5 (front) to -0.5, y from 0 to 1
 enum { BD_SEDAN, BD_CAB_SEDAN, BD_CAB_HATCH, BD_CAB_WAGON, BD_VAN, BD_TRUCKCAB, BD_PICKCAB, BD_HULL, BD_CAMPER, BD_RV,
-       BD_S1_LOW, BD_S1_CAB, BD_S2_LOW, BD_S2_CAB, BD_S3_LOW, BD_S3_CAB, BD_COUNT };
+       BD_S1_LOW, BD_S1_CAB, BD_S2_LOW, BD_S2_CAB, BD_S3_LOW, BD_S3_CAB, BD_FIN_LOW, BD_FIN_CAB, BD_COUNT };
 static Mesh *BODY[BD_COUNT];
 static void bodies_init(void) {
     static const float HW5[5] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, HW6[6] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
@@ -179,6 +179,13 @@ static void bodies_init(void) {
     static const uint8_t ES_S3[4] = {1, 0, 1, 0};
     static const float HWS3[4] = {0.5f, 0.38f, 0.38f, 0.5f};
     BODY[BD_S3_CAB] = mk_extrude(4, s3c, HWS3, ES_S3, 1);
+    // The Fin: a long low late fifties body, flat hood and deck, a low cabin with a wraparound windshield
+    static const float fl[] = {0.5f, 0.14f, 0.5f, 0.8f, 0.4f, 0.96f, -0.47f, 1.0f, -0.5f, 0.82f, -0.5f, 0.14f};
+    BODY[BD_FIN_LOW] = mk_extrude(6, fl, HW6, NULL, 0);
+    static const float fc[] = {0.5f, 0, 0.22f, 1, -0.3f, 1, -0.5f, 0};
+    static const uint8_t ES_FC[4] = {1, 0, 1, 0};
+    static const float HWFC[4] = {0.5f, 0.43f, 0.43f, 0.5f};
+    BODY[BD_FIN_CAB] = mk_extrude(4, fc, HWFC, ES_FC, 1);
 }
 
 static void meshes_init(void) {
@@ -250,14 +257,15 @@ static const char *const RIM_NAME[6] = {"Silver", "Black", "Gold", "White", "Red
 static const rgb_t STRIPE[6] = {0, C3(240, 240, 240), C3(25, 25, 28), C3(210, 30, 30), C3(40, 80, 200), C3(220, 180, 60)};
 static const char *const STRIPE_NAME[6] = {"None", "White", "Black", "Red", "Blue", "Gold"};
 static const char *const WING_NAME[3] = {"None", "Lip", "Big Wing"};
-static const char *const CAR_NAME[3] = {"Steel Wedge", "Low Wedge", "Wide Strakes"};
+static const char *const CAR_NAME[4] = {"Steel Wedge", "Low Wedge", "Wide Strakes", "The Fin"};
 
 typedef struct { int model, paint, rim, wing, stripe; } CarSpec;
 typedef struct { float hl, hw, hh, eye_y, eye_z, eye_x, top, accel, grip; } CarDims;
-static const CarDims CDIM[3] = {
+static const CarDims CDIM[4] = {
     {2.1f, 0.93f, 1.14f, 1.02f, -0.15f, -0.36f, 55, 9.0f, 7.5f},
     {2.08f, 1.0f, 1.07f, 0.92f, -0.2f, -0.38f, 76, 12.0f, 8.5f},
     {2.24f, 0.99f, 1.13f, 1.0f, -0.1f, -0.38f, 70, 11.0f, 8.0f},
+    {2.75f, 1.0f, 1.27f, 1.07f, -0.3f, -0.4f, 62, 8.5f, 7.0f},   // The Fin: long, heavy, a cruiser
 };
 // ---------- color schemes: each car, building, trailer or load takes one, then each of its sections a random color from it
 #define NSCH 28
@@ -345,6 +353,25 @@ static void build_sports(const CarSpec *c) {
         lamps(W * 0.5f, 0.38f, L * 0.5f, -L * 0.5f, 0.5f);
         swheel(-W * 0.5f + 0.14f, 1.25f, 0.64f, 0.26f, rim); swheel(W * 0.5f - 0.14f, 1.25f, 0.64f, 0.26f, rim);
         swheel(-W * 0.5f + 0.16f, -1.3f, 0.7f, 0.36f, rim); swheel(W * 0.5f - 0.16f, -1.3f, 0.7f, 0.36f, rim);
+    } else if (c->model == 3) {   // The Fin: tailfins of the real late fifties size, chrome bumpers, twin headlamps, bullet tail lamps
+        L = 5.5f; W = 2.0f;
+        rgb_t chrome = C3(214, 218, 224);
+        p = P(BODY[BD_FIN_LOW], W, 0.6f, L, 0, 0.3f, 0, col); p->f |= PF_FP;
+        P(BODY[BD_FIN_CAB], W * 0.86f, 0.4f, 2.0f, 0, 0.87f, -0.25f, col);
+        float deck = 0.3f + 0.6f * 0.99f;
+        for (int s = -1; s <= 1; s += 2) {
+            PR(M_WEDGE, 0.12f, 0.3f, 1.8f, s * (W * 0.5f - 0.07f), deck + 0.15f, -L * 0.5f + 0.9f, 0, 0, s * 0.06f, col);   // the fin, rising gently to the back
+            p = PR(M_CYL8, 0.13f, 0.08f, 0.13f, s * (W * 0.5f - 0.07f), deck + 0.12f, -L * 0.5f - 0.02f, 0, PI_F / 2, 0, C3(220, 30, 30)); p->f |= PF_GLOW | PF_DETAIL;   // bullet tail lamp
+            PD(M_BOX, 0.03f, 0.05f, L * 0.62f, s * (W * 0.5f + 0.01f), 0.62f, -0.2f, chrome);   // the chrome spear along the side
+            if (c->stripe > 0) PD(M_BOX, 0.025f, 0.16f, L * 0.42f, s * (W * 0.5f + 0.008f), 0.53f, -0.75f, STRIPE[c->stripe % 6])->f |= PF_DECAL;   // the side cove in a second color
+            for (int t = 0; t < 2; t++) { p = PD(M_BOX, 0.2f, 0.17f, 0.05f, s * (W * 0.5f - 0.2f - t * 0.25f), 0.72f, L * 0.5f + 0.01f, C3(250, 245, 210)); p->f |= PF_GLOW; }   // twin headlamps
+        }
+        PD(M_BOX, W * 0.5f, 0.2f, 0.04f, 0, 0.62f, L * 0.5f + 0.01f, dark);   // grille
+        for (int i = 0; i < 3; i++) PD(M_BOX, W * 0.5f, 0.025f, 0.05f, 0, 0.55f + i * 0.07f, L * 0.5f + 0.02f, chrome);
+        PD(M_BOX, W + 0.06f, 0.14f, 0.16f, 0, 0.38f, L * 0.5f + 0.04f, chrome);   // front bumper
+        PD(M_BOX, W + 0.06f, 0.14f, 0.16f, 0, 0.38f, -L * 0.5f - 0.04f, chrome);   // rear bumper
+        PD(M_BOX, 0.05f, 0.06f, 0.25f, 0, deck + 0.03f, L * 0.5f - 0.2f, chrome);   // hood ornament
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.15f), 1.6f, 0.7f, 0.24f, rim); wheel(s * (W * 0.5f - 0.15f), -1.55f, 0.7f, 0.24f, rim); }
     } else {
         L = 4.48f; W = 1.98f;
         p = P(BODY[BD_S3_LOW], W, 0.62f, L, 0, 0.26f, 0, col); p->f |= PF_FP;
@@ -360,9 +387,9 @@ static void build_sports(const CarSpec *c) {
         swheel(-W * 0.5f + 0.16f, -1.35f, 0.7f, 0.34f, rim); swheel(W * 0.5f - 0.16f, -1.35f, 0.7f, 0.34f, rim);
     }
     // the dash in front of the driver, only seen from inside
-    const CarDims *cd = &CDIM[c->model % 3];
+    const CarDims *cd = &CDIM[c->model % 4];
     p = P(M_BOX, W * 0.8f, 0.25f, 0.3f, 0, cd->eye_y - 0.315f, cd->eye_z + 0.45f, dark); p->f |= PF_FP;
-    if (c->stripe > 0) {
+    if (c->stripe > 0 && c->model != 3) {
         rgb_t sc = STRIPE[c->stripe % 6];
         int lb = c->model == 0 ? BD_S1_LOW : c->model == 1 ? BD_S2_LOW : BD_S3_LOW;
         float lh = c->model == 0 ? 0.62f : c->model == 1 ? 0.6f : 0.62f, ly = c->model == 1 ? 0.25f : c->model == 0 ? 0.28f : 0.26f;
@@ -406,12 +433,12 @@ static void build_vehicle(int kind, Dims *d) {
         break;
     }
     case V_SPORT: {
-        CarSpec c = {(int)(rnd32() % 3), 0, (int)(rnd32() % 6), (int)(rnd32() % 3), frand() < 0.3f ? 1 + (int)(rnd32() % 5) : 0};
+        CarSpec c = {(int)(rnd32() % 4), 0, (int)(rnd32() % 6), (int)(rnd32() % 3), frand() < 0.3f ? 1 + (int)(rnd32() % 5) : 0};
         sports_paint = col;
         build_sports(&c);
         sports_paint = 0;
         for (int i = 0; i < cmn; i++) cm[i].f &= (uint8_t)~PF_FP;
-        L = 4.3f; W = 1.95f; H = 1.15f;
+        L = c.model == 3 ? 5.5f : 4.3f; W = c.model == 3 ? 2.0f : 1.95f; H = c.model == 3 ? 1.27f : 1.15f;
         break;
     }
     case V_PICKUP: {
