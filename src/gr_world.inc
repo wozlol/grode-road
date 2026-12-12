@@ -283,8 +283,9 @@ typedef struct { MPart *p; uint8_t n, nph; float rad, hgt, roof, rx, rz, rox, ro
 #else
 #define NVAR 8
 #endif
-static Model lib[P_COUNT][NVAR];
-static uint8_t lib_nv[P_COUNT];
+#define NPRIZE_ALL 256   // prizes have 256 looks, everything else NVAR
+static Model *lib[P_COUNT];
+static uint16_t lib_nv[P_COUNT];   // looks made of each kind, 256 for prizes
 #ifdef SDLGL
 #define LIB_CAP 44000
 #else
@@ -297,7 +298,7 @@ static int ph_tn;
 static void lib_photo(float x, float y, float z, float hw, float hh, float yaw) { if (ph_tn < 2) { float *q = ph_tmp[ph_tn++]; q[0] = x; q[1] = y; q[2] = z; q[3] = hw; q[4] = hh; q[5] = yaw; } }   // a photo on the model, facing yaw
 static void lib_begin(void) { ph_tn = 0; mset(lib_store + lib_used, LIB_CAP - lib_used > 48 ? 48 : LIB_CAP - lib_used); }
 static void lib_end(int type) {
-    if (lib_nv[type] >= NVAR) return;
+    if (lib_nv[type] >= (type == P_PRIZE ? NPRIZE_ALL : NVAR)) return;
     Model *m = &lib[type][lib_nv[type]++];
     m->p = cm; m->n = (uint8_t)cmn;
     m->nph = (uint8_t)ph_tn; memcpy(m->ph, ph_tmp, sizeof ph_tmp); ph_tn = 0;
@@ -305,7 +306,11 @@ static void lib_end(int type) {
     for (int i = 0; i < cmn; i++) {
         const MPart *q = &cm[i];
         float ex = fabsf(q->o[0]) + 0.5f * fmaxf(q->s[0], q->s[2]), ez = fabsf(q->o[2]) + 0.5f * fmaxf(q->s[0], q->s[2]);
-        float rr = sqrtf(ex * ex + ez * ez) * 0.85f, hh = q->o[1] + 0.5f * fmaxf(q->s[1], fmaxf(q->s[0], q->s[2]));
+        if (type == P_PRIZE) {   // prizes count turned parts by their real reach, so a lying pin is as wide as it is long
+            ex = fabsf(q->o[0]) + 0.5f * (fabsf(q->R[0]) * q->s[0] + fabsf(q->R[1]) * q->s[1] + fabsf(q->R[2]) * q->s[2]);
+            ez = fabsf(q->o[2]) + 0.5f * (fabsf(q->R[6]) * q->s[0] + fabsf(q->R[7]) * q->s[1] + fabsf(q->R[8]) * q->s[2]);
+        }
+        float rr = sqrtf(ex * ex + ez * ez) * 0.85f, hh = type == P_PRIZE ? q->o[1] + 0.5f * (fabsf(q->R[3]) * q->s[0] + fabsf(q->R[4]) * q->s[1] + fabsf(q->R[5]) * q->s[2]) : q->o[1] + 0.5f * fmaxf(q->s[1], fmaxf(q->s[0], q->s[2]));
         if (rr > r) r = rr;
         if (hh > h) h = hh;
     }
@@ -481,6 +486,7 @@ static void build_birds(void);
 static void build_stores(void);
 static void build_animals2(void);
 static void build_props(void) {
+    for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * (t == P_PRIZE ? NPRIZE_ALL : NVAR));
     rgb_t trunk = C3(100, 70, 45), glass = C3(40, 56, 76);
     // Every model is drawn from random sizes, counts and colors, so no two look alike. Every trunk goes 1.2 m into the ground.
     for (int v = 0; v < NVAR; v++) {   // pines: spruce, fir, sparse, lopsided, from blue to yellow greens

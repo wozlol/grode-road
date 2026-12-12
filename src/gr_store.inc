@@ -381,7 +381,19 @@ static void coll_key(uint16_t c) {
     else if (c == K_ESC || c == K_M || c == K_LEFT) state = (state_t)page_back;
 }
 // the chosen item, turning in the clear part of the screen
+static void draw_pview(void) {
+    v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
+    for (int i = 0; i < 16 && pview_first + i < (int)lib_nv[P_PRIZE]; i++) {
+        const Model *m = &lib[P_PRIZE][pview_first + i];
+        float sc = 1.1f / fmaxf(0.3f, fmaxf(m->rad, m->hgt * 0.55f));
+        v3 pos = vadd(cam_p, vadd(vmul(f, 14), vadd(vmul(r, ((i % 4) - 1.5f) * 3.6f), vmul(u, (1.5f - i / 4) * 2.6f + 0.2f - m->hgt * sc * 0.5f))));
+        float W[9];
+        rot_ypr(0.6f, 0.25f, 0, W);
+        draw_model(m->p, m->n, W, pos, sc, 9, 0, false, m->n);
+    }
+}
 static void draw_preview(void) {
+    if (pview_first >= 0) { draw_pview(); return; }
     if (!prev_it || (state != ST_STORE && state != ST_COLL)) return;
     const MPart *p; int n; float rad, hgt;
     if (prev_it->type >= IT_CAR) { car_build(prev_it->type - IT_CAR, prev_it->var); p = car_parts; n = car_n; rad = 3; hgt = 2; }

@@ -139,7 +139,9 @@ static void draw_sky(float pitch);
 static void draw_pools(int own_car);
 static int nitem, ndrop;
 
+static int pview_first = -1;   // test GR_PVIEW=n: prizes n to n+15 in a 4 by 4 grid in front of a camera high in the sky
 static void cam_set(v3 p, float yaw, float pitch, float roll) {
+    if (pview_first >= 0) { p.y += 400; pitch = 0; roll = 0; }
     float W[9];
     rot_ypr(yaw, pitch, roll, W);
     for (int i = 0; i < 3; i++) { camR[i] = W[i * 3]; camR[3 + i] = W[i * 3 + 1]; camR[6 + i] = W[i * 3 + 2]; }
