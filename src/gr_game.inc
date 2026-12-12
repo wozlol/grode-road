@@ -311,12 +311,24 @@ typedef struct {
     uint8_t ntp;
     v3 tax;   // the trailer axle
     float tyaw, taxle;
+    float bp, br, bz, vbp, vbr, vbz;   // the body on its springs: extra pitch, roll and bounce, and how fast each moves
+    float pers, lat, pv, pyaw;   // its driver: 0 calm to 1 wobbly, where in the lane now, last speed and heading
 } Veh;
 #define MAXVEH 14
 static Veh *veh;
 static float spawn_t;
 
-static void veh_W(const Veh *v, float *W) { rot_ypr(v->yaw, v->pitch, 0, W); }
+static void veh_W(const Veh *v, float *W) { rot_ypr(v->yaw, v->pitch + v->bp, v->br, W); }
+static inline bool veh_heavy(const Veh *v) { return v->kind >= V_VAN && v->kind <= V_BUS; }
+// The springs: each part of the body swings toward where the road and the driving push it, heavy ones slower and further.
+static void veh_springs(Veh *v, float tp, float tr, float dt) {
+    bool hv = veh_heavy(v);
+    float w = hv ? 4.2f : 6.5f, z = hv ? 0.32f : 0.42f;
+    v->vbp += (w * w * (tp - v->bp) - 2 * z * w * v->vbp) * dt; v->bp += v->vbp * dt;
+    v->vbr += (w * w * 0.8f * (tr - v->br) - 2 * z * w * v->vbr) * dt; v->br += v->vbr * dt;
+    v->vbz += (w * w * (0 - v->bz) - 2 * z * w * v->vbz) * dt; v->bz += v->vbz * dt;
+    v->bp = clampf(v->bp, -0.16f, 0.16f); v->br = clampf(v->br, hv ? -0.3f : -0.2f, hv ? 0.3f : 0.2f); v->bz = clampf(v->bz, -0.25f, 0.35f);
+}
 static v3 veh_hitch(const Veh *v) { v3 f = V3(sinf(v->yaw), 0, cosf(v->yaw)); return vadd(v->p, vmul(f, -v->d.hl)); }
 static void trailer_follow(Veh *v) {
     v3 h = veh_hitch(v);
@@ -356,6 +368,9 @@ static void veh_explode(Veh *v, v3 src) {
 }
 static void veh_loose(Veh *v, v3 push) {
     v->state = 1;
+    if (veh_heavy(v)) push = vmul(push, 0.55f);   // heavy ones take a hit with more weight
+    v3 f = V3(sinf(v->yaw), 0, cosf(v->yaw)), r = V3(f.z, 0, -f.x);
+    v->vbr += vdot(push, r) * 0.12f; v->vbp -= vdot(push, f) * 0.06f; v->vbz += fminf(2, vlen(push) * 0.08f);   // it rocks, dips and bounces
     v->vel = vadd(v->vel, push);
     v->yawrate += frange(-1.5f, 1.5f) * (vlen(push) * 0.12f + 0.3f);
 }
@@ -768,21 +783,41 @@ static void veh_update(float dt) {
             static float vs_cur[MAXVEH];
             if (vs_cur[i] <= 0 && v->speed > 0) vs_cur[i] = v->speed;
             vs_cur[i] += (cur - vs_cur[i]) * (1 - expf(-2.5f * dt));
-            float sp = vs_cur[i];
+            if (v->pers <= 0) { v->pers = 0.01f + frand(); v->pv = vs_cur[i]; v->pyaw = v->yaw; }
+            float sp = vs_cur[i] * (1 + 0.08f * v->pers * sinf(game_t * 0.3f + i * 1.7f));   // some drivers ease on and off the gas
             v3 p;
             float tx, tz;
             road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
             float along = v->axis == 0 ? tz : tx;
             v->s += v->dir * sp * dt * fabsf(along);
             road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
-            float lane = 1.8f * v->dir;
-            v3 np = V3(p.x + tz * lane, p.y, p.z - tx * lane);
-            if (WOV(WO_RAMPS) > 0 && dpl < 150) { float rh = ramp_h(np.x, np.z, np.y + 1.5f); if (rh > np.y) np.y = rh; }
+            float wob = (v->pers > 0.75f ? 0.45f : 0.18f) * sinf(game_t * (0.25f + v->pers * 0.35f) + i * 2.3f);   // drifting a little in the lane, the wobbly ones more
+            v->lat += (wob - v->lat) * (1 - expf(-1.5f * dt));
+            float lane = (1.8f + v->lat) * v->dir;
+            v3 np = V3(p.x + tz * lane, p.y + ROAD_LIFT, p.z - tx * lane);   // on the road surface, raised road and bridge decks too
+            v3 pa, pb;
+            float t2, z2;
+            road_point(v->axis, v->idx, v->s + v->dir * 2.2f, &pa, &t2, &z2);
+            road_point(v->axis, v->idx, v->s - v->dir * 2.2f, &pb, &t2, &z2);
+            float pit = atan2f(pa.y - pb.y, 4.4f);   // nose along the road, up and over bridges
+            if (WOV(WO_RAMPS) > 0 && dpl < 150) {
+                float rh = ramp_h(np.x, np.z, np.y + 1.5f);
+                if (rh > np.y) {
+                    float fx = tx * v->dir * 2, fz = tz * v->dir * 2, ra = fmaxf(ramp_h(np.x + fx, np.z + fz, rh + 1.5f), np.y), rb = fmaxf(ramp_h(np.x - fx, np.z - fz, rh + 1.5f), np.y);
+                    np.y = rh; pit = atan2f(ra - rb, 4);
+                }
+            }
+            float vy = (np.y - v->p.y) / fmaxf(dt, 1e-3f);
+            if (vy - v->vel.y > 3) v->vbz -= (vy - v->vel.y) * 0.05f;   // a sudden step up squashes the springs
             v->vel = vmul(vsub(np, v->p), 1 / fmaxf(dt, 1e-3f));
             v->p = np;
-            v->yaw = atan2f(tx * v->dir, tz * v->dir);
-            v3 ah = V3(np.x + tx * v->dir * 2, 0, np.z + tz * v->dir * 2);
-            v->pitch = atan2f(road_h(ah.x, ah.z) - np.y, 2);
+            v->yaw = atan2f(tx * v->dir, tz * v->dir) + (wob - v->lat) * 0.08f * v->dir;
+            v->pitch = pit;
+            float acc = (sp - v->pv) / fmaxf(dt, 1e-3f), yr = wrap_pi(v->yaw - v->pyaw) / fmaxf(dt, 1e-3f);
+            v->pv = sp; v->pyaw = v->yaw;
+            float hv = veh_heavy(v) ? 1.8f : 1;
+            if (frand() < dt * sp * 0.05f) { v->vbz += frange(0.15f, 0.5f) / hv; v->vbp += frange(-0.25f, 0.25f) / hv; v->vbr += frange(-0.15f, 0.15f); }   // bumps in the road
+            veh_springs(v, clampf(acc * 0.012f * hv, -0.1f, 0.1f), clampf(-sp * yr * 0.01f * hv, -0.15f, 0.15f), dt);
         } else {
             v->p = vadd(v->p, vmul(v->vel, dt));
             float k = expf(-1.3f * dt);
@@ -791,6 +826,7 @@ static void veh_update(float dt) {
             v->yawrate *= expf(-1.6f * dt);
             v->p.y = floor_at(v->p.x, v->p.z, v->p.y + 0.5f);
             v->pitch *= 0.9f;
+            veh_springs(v, 0, -v->yawrate * 0.04f, dt);   // it rocks and settles, spinning leans it over
             if (v->burn != 0 && v->hp > 0) {
                 if (frand() < dt * 12) prt_add(PK_SMOKE, vadd(v->p, V3(frange(-1, 1), v->d.hh, frange(-1, 1))), V3(frange(-0.5f, 0.5f), frange(2, 4), frange(-0.5f, 0.5f)), frange(1, 2), frange(1.5f, 2.5f));
                 if (v->hp < 60) {

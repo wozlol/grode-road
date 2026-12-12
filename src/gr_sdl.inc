@@ -1119,6 +1119,7 @@ static void save_shot(const char *path) {
         SDL_Log("parts %d of %d, count: cow %d sheep %d horse %d goat %d pig %d deer %d rabbit %d ffence %d prize %d barn %d silo %d garage %d bldg %d", lib_used, LIB_CAP, n[P_COW], n[P_SHEEP], n[P_HORSE], n[P_GOAT], n[P_PIG], n[P_DEER], n[P_RABBIT], n[P_FFENCE], n[P_PRIZE], n[P_BARN], n[P_SILO], n[P_GARAGE], n[P_BLDG]);
         int gn = 0; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) gn += chunks[i].o[k].alive && chunks[i].o[k].sc > 3 && is_animal(chunks[i].o[k].type);
         SDL_Log("giants %d", gn);
+        for (int i = 0; i < MAXVEH; i++) if (veh[i].on) { Veh *v = &veh[i]; float t = road_top(v->p.x, v->p.z, v->p.y + 1); SDL_Log("veh %d kind %d state %d above road %.2f pitch %.3f bridge %.1f bp %.3f br %.3f", i, v->kind, v->state, v->p.y - t, v->pitch, deck_h(v->p.x, v->p.z) > -1e8f ? deck_h(v->p.x, v->p.z) - road_h(v->p.x, v->p.z) : 0.0f, v->bp, v->br); }
         SDL_Log("dog %d cat %d lizard %d ostrich %d camel %d llama %d bear %d zebra %d giraffe %d elephant %d acacia %d", n[P_DOG], n[P_CAT], n[P_LIZARD], n[P_OSTRICH], n[P_CAMEL], n[P_LLAMA], n[P_BEAR], n[P_ZEBRA], n[P_GIRAFFE], n[P_ELEPHANT], n[P_ACACIA]);
     }
     uint8_t *px = malloc((size_t)scr_w * scr_h * 4);

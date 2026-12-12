@@ -764,7 +764,7 @@ static void draw_vehicles(void) {
             float W[9];
             veh_W(v, W);
             tx_id = 0x5000u + (uint32_t)i * 7919u; tx_cls = TC_VEH;
-            draw_model(v->parts, v->np, W, v->p, 1, z, 0, false, 3);
+            draw_model(v->parts, v->np, W, vadd(v->p, V3(0, v->bz, 0)), 1, z, 0, false, 3);
             if (v->trailer) {   // tipped so its wheels meet the ground under the axle, on hills and dips too
                 v3 hp = veh_hitch(v);
                 float gy = floor_at(v->tax.x, v->tax.z, hp.y + 2), k = (hp.y - gy) / fmaxf(v->taxle, 0.5f);
