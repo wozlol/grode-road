@@ -730,11 +730,41 @@ static void draw_particles(void) {
         case PK_SPLASH: col = C3(220, 236, 250); break;
         default: col = (i + (int)(game_t * 12)) & 1 ? C3(255, 230, 90) : C3(255, 255, 220); break;
         }
+#ifdef SDLGL
+        if (q->type == PK_MIST || q->type == PK_EMBER) {   // soft glowing discs, light added to what is behind
+            float f = (1 - fog_of(c.z)) * (1 - t) * (t < 0.15f ? t / 0.15f : 1);
+            int r, g, b;
+            if (q->type == PK_EMBER) { r = 255; g = (int)(150 + 90 * (1 - t)); b = (int)(60 + 120 * (1 - t) * (1 - t)); f *= 0.22f * fminf(1, c.z / 12); }
+            else {   // white haze by day, at night a cool glow that turns cyan and violet with Neon
+                rgb_t m = cmix(C3(200, 205, 215), cmix(C3(130, 170, 255), (i & 1) ? C3(60, 230, 255) : C3(200, 90, 255), neon_f), lamp_f);
+                r = CR(m); g = CG(m); b = CB(m); f *= (0.03f + 0.06f * lamp_f) * fminf(1, c.z / 8);
+            }
+            float iz = 1.0f / c.z;
+            if (c.z > NEAR_Z + 0.3f) gl_glow(midx + c.x * iz * foc, midy - c.y * iz * foc, fminf(90, q->size * iz * foc), iz, (int)(r * f), (int)(g * f), (int)(b * f), 0.35f);
+            continue;
+        }
+#endif
         bool thin = q->type == PK_SMOKE || q->type == PK_DUST || q->type == PK_TRAIL;
         bool own = q->type == PK_FIRE || q->type == PK_SPARK || q->type == PK_GLINT;   // fire gives its own light
         put_square(c, q->size, own ? shade_glow(col, fog_of(c.z) * 0.8f) : shade_col(col, 1.25f, fog_of(c.z) * 0.8f), thin);
     }
-    for (int i = 0; i < MAXRKT; i++) if (rkt[i].on) { v3 c = to_cam(rkt[i].p); put_square(c, 0.6f, rgb565(255, 255, 200), false); }
+    for (int i = 0; i < MAXRKT; i++) if (rkt[i].on) {
+        v3 c = to_cam(rkt[i].p);
+        put_square(c, 0.6f, rgb565(255, 255, 230), false);
+#ifdef SDLGL
+        if (c.z > NEAR_Z + 0.3f) {   // a blinding core, a wide halo and a long flickering flare across it
+            float iz = 1.0f / c.z, sx = midx + c.x * iz * foc, sy = midy - c.y * iz * foc;
+            float fl = 0.8f + 0.2f * sinf(game_t * 53 + i * 7) + 0.15f * sinf(game_t * 31 + i);
+            float big = fmaxf(14, 7 * iz * foc), core = fmaxf(5, 1.6f * iz * foc), nf = fminf(1, c.z / 10);   // right after launch it is near the eye, so it grows in
+            fl *= 0.35f + 0.65f * nf;
+            gl_glow(sx, sy, fminf(70, big), iz, (int)(230 * fl), (int)(120 * fl), (int)(40 * fl), 0.2f);
+            gl_glow(sx, sy, fminf(50, core * 2.2f), iz, (int)(255 * fl), (int)(220 * fl), (int)(150 * fl), 0.5f);
+            gl_glow(sx, sy, fminf(20, core), iz, 255, 255, 255, 0.8f);
+            gl_flare(sx, sy, fminf(RW * 0.6f, fmaxf(60, 26 * iz * foc)) * fl, 1.4f, iz, (int)(255 * fl), (int)(170 * fl), (int)(90 * fl));
+            gl_flare(sx, sy, fminf(RW * 0.25f, fmaxf(24, 9 * iz * foc)) * fl, 3.0f, iz, 255, 235, 200);
+        }
+#endif
+    }
 }
 static Model chest_model;
 static void draw_chest(void) {

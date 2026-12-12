@@ -82,7 +82,7 @@ static bool gl_load(void) {
 // ---------- batches of 3D faces
 typedef struct { float x, y, z; uint8_t r, g, b, a; } GV;
 typedef struct { GV *v; int n, cap; } Batch;
-enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_N };   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
+enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_GLOW, BT_N };   // BT_GLOW: soft glows and flares, added to what is behind   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
 static Batch bat[BT_N];
 static int scr_w = 640, scr_h = 480;   // the screen in pixels
 static GLuint prog_c, prog_t, vbo, tex_bg, tex_ov;
@@ -137,6 +137,35 @@ static void gl_poly_tex(const float *sx, const float *sy, const float *sw, const
             q->r = r; q->g = g; q->b = b; q->a = (uint8_t)(fminf(1, fmaxf(0, ta[i])) * 255);
             q->ar = ar; q->ag = ag; q->ab = ab; q->sp = (uint8_t)(fminf(1, fmaxf(0, ts[i])) * 255);
         }
+    }
+}
+static void gvc(GV *v, float x, float y, int r, int g, int b, int a);
+// A soft disc of light: full color in the middle fading to nothing at the rim. sq is how far out the middle stays full, 0 to 1.
+static void gl_glow(float sx, float sy, float r, float w, int cr, int cg, int cb, float sq) {
+    if (r < 0.5f || sx + r < 0 || sx - r > RW || sy + r < 0 || sy - r > RH) return;
+    cr = cr > 255 ? 255 : cr; cg = cg > 255 ? 255 : cg; cb = cb > 255 ? 255 : cb;
+    const int N = 12;
+    GV *v = bat_room(&bat[BT_GLOW], N * 9);
+    float z = zdepth(w, 8), ri = r * sq;
+    for (int i = 0; i < N; i++) {
+        float a0 = i * 6.2832f / N, a1 = (i + 1) * 6.2832f / N, c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+        float ax = sx + c0 * ri, ay = sy + s0 * ri, bx = sx + c1 * ri, by = sy + s1 * ri, ox = sx + c0 * r, oy = sy + s0 * r, px = sx + c1 * r, py = sy + s1 * r;
+        gvc(v++, sx, sy, cr, cg, cb, 255); gvc(v++, ax, ay, cr, cg, cb, 255); gvc(v++, bx, by, cr, cg, cb, 255);
+        gvc(v++, ax, ay, cr, cg, cb, 255); gvc(v++, ox, oy, 0, 0, 0, 255); gvc(v++, px, py, 0, 0, 0, 255);
+        gvc(v++, ax, ay, cr, cg, cb, 255); gvc(v++, px, py, 0, 0, 0, 255); gvc(v++, bx, by, cr, cg, cb, 255);
+        v[-9].z = v[-8].z = v[-7].z = v[-6].z = v[-5].z = v[-4].z = v[-3].z = v[-2].z = v[-1].z = z;
+    }
+}
+// A flare: a thin streak of light across a bright point, brightest in the middle, gone at the ends.
+static void gl_flare(float sx, float sy, float len, float th, float w, int cr, int cg, int cb) {
+    if (sy + th < 0 || sy - th > RH) return;
+    GV *v = bat_room(&bat[BT_GLOW], 12);
+    float z = zdepth(w, 8);
+    for (int s = -1; s <= 1; s += 2) {
+        float ex = sx + s * len;
+        gvc(v++, sx, sy - th, cr, cg, cb, 255); gvc(v++, ex, sy, 0, 0, 0, 255); gvc(v++, sx, sy, cr, cg, cb, 255);
+        gvc(v++, sx, sy, cr, cg, cb, 255); gvc(v++, ex, sy, 0, 0, 0, 255); gvc(v++, sx, sy + th, cr, cg, cb, 255);
+        for (int k = 1; k <= 6; k++) v[-k].z = z;
     }
 }
 static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n) {
@@ -492,6 +521,8 @@ static void gl_present(void) {
     glStencilFunc(GL_EQUAL, 1, 0xFF);
     draw_batch(&bat[BT_ADD], GL_TRIANGLES);
     glDisable(GL_STENCIL_TEST);
+    glDepthFunc(GL_LEQUAL);
+    draw_batch(&bat[BT_GLOW], GL_TRIANGLES);   // glows, still behind anything nearer
     glDisable(GL_DEPTH_TEST);
     if (flash_a > 0) {   // a blast lights the whole view
         int r = flash_a * 8, g = flash_a * 4, b = flash_a * 8 / 3;
