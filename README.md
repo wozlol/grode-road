@@ -50,9 +50,12 @@ The Graphics page sets Draw Distance, Detail, Auto Quality (eases off when frame
 
 ## Install on a Handheld
 
-1. Copy `port/Grode Road.sh` and the `port/groderoad` folder into the `roms/ports` folder on your handheld's games card.
-2. Refresh the game list, or restart the handheld.
-3. Start Grode Road from Ports.
+1. Download https://woz.lol/groderoad/groderoad.zip (always the newest build) and unzip it, or take `port/Grode Road.sh` and the `port/groderoad` folder from this repo.
+2. Copy `Grode Road.sh` and the `groderoad` folder into the ports folder on your handheld's games card: `roms/ports` on Knulli, Batocera, ROCKNIX and AmberELEC, `ports` on the EASYROMS card on ArkOS.
+3. Refresh the game list, or restart the handheld.
+4. Start Grode Road from Ports.
+
+To update, copy the new files over the old ones. Settings stay.
 
 The included build runs on aarch64 Linux handhelds with PortMaster style ports. It is tested on an Anbernic RG35XX SP running Knulli, at 640x480 and 60 frames a second.
 
