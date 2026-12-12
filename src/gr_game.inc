@@ -126,7 +126,7 @@ static float floor_at(float x, float z, float yref) {
 }
 
 // ---------- game state
-typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL } state_t;
+typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL, ST_RENAME } state_t;
 static state_t state = ST_TITLE;
 static bool driving;   // a drive has started since the program came up
 static CarSpec spec = {0, 2, 0, 0, 0};

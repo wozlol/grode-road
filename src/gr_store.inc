@@ -320,9 +320,62 @@ static void draw_coll(void) {
     if (!ncoll) text(F0, "Buy things at any store.", 10, 34, DIM);
     else { if (cl_sel >= ncoll) cl_sel = ncoll - 1; list_rows(ncoll, cl_sel, 10, pw - 8, 34, (RH - 34 - 30) / 12, row_coll); prev_it = &coll[cl_sel]; }
     if (prev_it) text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE);
-    text(F0, "Esc Back", 10, RH - 12, DIM);
+    text(F0, ncoll ? "Enter Renames   Esc Back" : "Esc Back", 10, RH - 12, DIM);
+}
+static char rn_buf[28];
+static int rn_cur;
+static void rename_open(void) {
+    if (!ncoll) return;
+    snprintf(rn_buf, sizeof rn_buf, "%s", coll[cl_sel].name);
+    rn_cur = (int)strlen(rn_buf);
+    SDL_StartTextInput();
+    state = ST_RENAME;
+}
+static void rename_done(bool keep) {
+    SDL_StopTextInput();
+    while (rn_cur > 0 && strlen(rn_buf) && rn_buf[strlen(rn_buf) - 1] == ' ') rn_buf[strlen(rn_buf) - 1] = 0;   // no trailing spaces
+    if (keep && rn_buf[0]) { snprintf(coll[cl_sel].name, sizeof coll[cl_sel].name, "%s", rn_buf); coll_save(); }
+    state = ST_COLL;
+}
+static void rename_text(const char *t) {   // typed on a keyboard
+    for (; *t; t++) {
+        char ch = *t;
+        if (ch < 32 || ch > 126 || (int)strlen(rn_buf) >= (int)sizeof rn_buf - 1) continue;
+        memmove(rn_buf + rn_cur + 1, rn_buf + rn_cur, strlen(rn_buf + rn_cur) + 1);
+        rn_buf[rn_cur++] = ch;
+    }
+}
+static const char RN_CH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'-";
+static void rename_key(uint16_t c) {   // Up and Down change the letter at the cursor, Left and Right move it, for a handheld
+    int len = (int)strlen(rn_buf);
+    if (c == K_ENTER) rename_done(true);
+    else if (c == K_ESC) rename_done(false);
+    else if (c == K_BKSP && rn_cur > 0) { memmove(rn_buf + rn_cur - 1, rn_buf + rn_cur, (size_t)(len - rn_cur + 1)); rn_cur--; }
+    else if (c == K_LEFT && rn_cur > 0) rn_cur--;
+    else if (c == K_RIGHT) { if (rn_cur < len) rn_cur++; else if (len < (int)sizeof rn_buf - 1) { rn_buf[len] = ' '; rn_buf[len + 1] = 0; rn_cur++; } }
+    else if (c == K_UP || c == K_DOWN) {
+        if (rn_cur >= len) { if (len >= (int)sizeof rn_buf - 1) return; rn_buf[len] = ' '; rn_buf[len + 1] = 0; }
+        const char *p = strchr(RN_CH, rn_buf[rn_cur]);
+        int i = p ? (int)(p - RN_CH) : 0, n = (int)sizeof RN_CH - 1;
+        rn_buf[rn_cur] = RN_CH[(i + (c == K_UP ? 1 : -1) + n) % n];
+    }
+}
+static void draw_rename(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "Rename", RW / 2, 4, GOLD);
+    int w = text_w(F0, rn_buf), x = RW / 2 - w / 2, y = RH / 2 - 10;
+    gloss_rect(x - 8, y - 4, x + w + 12, y + 13, sel_bar());
+    text(F0, rn_buf, x, y, WHITE);
+    char pre[28];
+    snprintf(pre, sizeof pre, "%.*s", rn_cur, rn_buf);
+    int cx = x + text_w(F0, pre);
+    if (((int)(game_t * 3)) & 1 || true) fill_rect(cx, y + 10, cx + 6, y + 11, GOLD);
+    text_c(F0, "Type, or Up and Down change the letter.", RW / 2, y + 26, DIM);
+    text_c(F0, "Left and Right move.", RW / 2, y + 38, DIM);
+    text(F0, "Enter Keeps   Esc Cancels", 10, RH - 12, DIM);
 }
 static void coll_key(uint16_t c) {
+    if (c == K_ENTER) { rename_open(); return; }
     if (c == K_UP && ncoll) cl_sel = (cl_sel + ncoll - 1) % ncoll;
     else if (c == K_DOWN && ncoll) cl_sel = (cl_sel + 1) % ncoll;
     else if (c == K_ESC || c == K_M || c == K_LEFT) state = (state_t)page_back;
