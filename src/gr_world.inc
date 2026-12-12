@@ -243,7 +243,7 @@ enum { P_PINE, P_TREE, P_PALM, P_CACTUS, P_ROCK, P_BOULDER, P_MESA, P_BLDG, P_HO
        P_BOARD, P_PUMP, P_FUEL, P_WTOWER, P_UMBR, P_LIFEG, P_SHACK, P_CABIN, P_LOGS, P_DERRICK, P_MAILBOX, P_HYDRANT, P_CONE, P_BARREL,
        P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_GARAGE,
        P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_DOG, P_CAT, P_LIZARD, P_OSTRICH, P_CAMEL, P_LLAMA, P_BEAR, P_ZEBRA, P_GIRAFFE, P_ELEPHANT,
-       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_COUNT };
+       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_STORE, P_COUNT };
 static inline bool is_animal(int t) { return t >= P_COW && t <= P_ELEPHANT; }
 static inline bool is_plant(int t) { return t == P_ACACIA || t == P_PINE || t == P_TREE || t == P_PALM || t == P_CACTUS || t == P_BIRCH || t == P_AUTUMN || t == P_YUCCA || t == P_JOSHUA; }
 // crad: the collision radius when the model's own is too big, like a tree crown. cls: 0 breaks at a touch, 1 breaks when hit fast, 2 stops the car,
@@ -270,7 +270,7 @@ static const PType PT[P_COUNT] = {
     [P_DOG] = {0.4f, 0.8f, 1, 0, 0, 0, 120}, [P_CAT] = {0.4f, 0.7f, 1, 0, 0, 0, 120}, [P_LIZARD] = {0.5f, 0.5f, 1, 0, 0, 0, 120}, [P_OSTRICH] = {0.5f, 2.4f, 1, 0, 0, 0, 180},
     [P_CAMEL] = {0.8f, 2.3f, 1, 0, 0, 0, 200}, [P_LLAMA] = {0.5f, 1.9f, 1, 0, 0, 0, 170}, [P_BEAR] = {0.7f, 1.4f, 1, 0, 0, 0, 170}, [P_ZEBRA] = {0.7f, 2.0f, 1, 0, 0, 0, 180},
     [P_GIRAFFE] = {0.8f, 5.2f, 1, 0, 0, 0, 260}, [P_ELEPHANT] = {1.4f, 3.2f, 1, 0, 0, 0, 260}, [P_ACACIA] = {0.5f, 7, 40, 1, 0, 60, 260}, [P_FFENCE] = {0, 1.3f, 4, 0, 0, 20, 130},
-    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0},
+    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0}, [P_STORE] = {0, 9, 30000, 2, 0, 0, 900},
 };
 #define GA_L 32.0f   // a parking garage: length, width, level height and the ramp lane on one long side
 #define GA_W 20.0f
@@ -478,6 +478,7 @@ static void build_farm(void);
 static void build_animals(void);
 static void build_prizes(void);
 static void build_birds(void);
+static void build_stores(void);
 static void build_animals2(void);
 static void build_props(void) {
     rgb_t trunk = C3(100, 70, 45), glass = C3(40, 56, 76);
@@ -852,7 +853,7 @@ static void build_props(void) {
         lib_end(P_PARKBOAT);
     }
     for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_photo(0, 1.45f, -0.72f, 1.2f, 0.75f, 0); lib_photo(0, 1.45f, -0.78f, 1.2f, 0.75f, PI_F); lib_end(P_BUSSTOP); }
-    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds();
+    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores();
     for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
         static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
         int n = GN[v];
@@ -939,6 +940,67 @@ static uint32_t grng;
 static inline uint32_t g32(void) { grng ^= grng << 13; grng ^= grng >> 17; grng ^= grng << 5; return grng; }
 static inline float gf(void) { return (g32() & 0xFFFFFF) / 16777216.0f; }
 
+// ---------- zones and stores: every zone has its own color, and stores stand beside the roads now and then
+enum { ZN_CITY, ZN_MOUNT, ZN_BEACH, ZN_FARM, ZN_DESERT, ZN_PINE, ZN_AUTUMN, ZN_SAVANNA, ZN_N };
+static const char *const ZONE_NAME[ZN_N] = {"City", "Mountain", "Beach", "Farm", "Desert", "Pine Forest", "Autumn Woods", "Savanna"};
+static const rgb_t ZONE_COL[ZN_N] = {C3(255, 80, 200), C3(110, 190, 255), C3(40, 235, 215), C3(250, 225, 50), C3(255, 140, 40), C3(80, 230, 90), C3(255, 70, 60), C3(185, 120, 255)};
+static int zone_at(float x, float z) {
+    BMix m;
+    biome_mix(x, z, &m);
+    switch (m.dom) {
+    case B_CITY: return ZN_CITY;
+    case B_MOUNT: return ZN_MOUNT;
+    case B_BEACH: return ZN_BEACH;
+    case B_PLAINS: return ZN_FARM;
+    case B_DESERT: return savanna_at(x, z) ? ZN_SAVANNA : ZN_DESERT;
+    default: return woods_at(x, z) ? ZN_AUTUMN : ZN_PINE;
+    }
+}
+#define ST_SP 1300.0f   // along each road, one stretch this long has room for one store
+typedef struct { float x, z, yaw; int8_t zone, var; bool ok; uint32_t key; } Site;
+static Site site_cache[512];
+static bool store_site(int axis, int idx, int m, Site *out) {   // the store on one stretch of road, if that stretch has one
+    uint32_t key = hash3((uint32_t)axis * 7919u + (uint32_t)idx, (uint32_t)m, wseed * 13u + 7u) | 1u;
+    Site *c = &site_cache[(key ^ (key >> 13)) & 511];
+    if (c->key == key) { *out = *c; return c->ok; }
+    uint32_t h = hash3((uint32_t)axis * 131u + (uint32_t)idx, (uint32_t)m, wseed * 17u + 99u);
+    float u = (h & 0xFFFF) / 65536.0f, side = (h >> 16) & 1 ? 1.0f : -1.0f, off = ROAD_HW + 17;
+    float s = m * ST_SP + 250 + u * (ST_SP - 500), tx, tz;
+    v3 p;
+    road_point(axis, idx, s, &p, &tx, &tz);
+    Site st;
+    memset(&st, 0, sizeof st);
+    st.key = key;
+    st.x = p.x + tz * off * side; st.z = p.z - tx * off * side;
+    st.yaw = atan2f(-tz * side, tx * side);   // its front faces the road
+    float g = ground_h(st.x, st.z);
+    bool ok = ((h >> 24) & 7) != 0 && g > 0.8f && fabsf(st.x) + fabsf(st.z) > 220 && road_dist(st.x, st.z, NULL) > off - 3 && deck_h(p.x, p.z) < -1e8f && bank_lift(p.x, p.z) <= 0;
+    for (int k = 0; k < 4 && ok; k++) if (fabsf(ground_h(st.x + (k & 1 ? 9 : -9), st.z + (k & 2 ? 9 : -9)) - g) > 2.5f) ok = false;   // flat enough to stand on
+    if (ok) { st.zone = (int8_t)zone_at(st.x, st.z); st.var = (int8_t)((h >> 20) & 3); }
+    st.ok = ok;
+    *c = st; *out = st;
+    return ok;
+}
+static int store_near(float x, float z, float R, Site *out, int max) {   // the stores within R of a point
+    int n = 0;
+    int kr = (int)(R / NS_SP) + 1, k0 = (int)floorf(x / NS_SP + 0.5f), jr = (int)(R / EW_SP) + 1, j0 = (int)floorf(z / EW_SP + 0.5f);
+    for (int axis = 0; axis < 2; axis++) {
+        int c0 = axis == 0 ? k0 : j0, cr = axis == 0 ? kr : jr;
+        float along = axis == 0 ? z : x;
+        int m0 = (int)floorf((along - R) / ST_SP), m1 = (int)floorf((along + R) / ST_SP);
+        for (int i = c0 - cr; i <= c0 + cr; i++) for (int m = m0; m <= m1; m++) {
+            Site st;
+            if (!store_site(axis, i, m, &st)) continue;
+            float dx = st.x - x, dz = st.z - z;
+            if (dx * dx + dz * dz > R * R) continue;
+            if (n < max) out[n++] = st;
+        }
+    }
+    return n;
+}
+static Site ch_st[6];   // stores near the piece of land being made: nothing else is put on their lot
+static int ch_ns;
+
 static int force_var = -1;   // a chosen variant for the next chunk_add, ramps need theirs
 static bool add_free;   // the next chunk_add skips the keep-apart check, for a prize on a garage or roof
 static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc, float dy) {
@@ -949,6 +1011,7 @@ static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc,
     int var = fv >= 0 && fv < lib_nv[type] ? fv : (int)(g32() % lib_nv[type]);
     const Model *md = &lib[type][var];
     float rad = md->rad * sc;
+    if (type != P_STORE) for (int i = 0; i < ch_ns; i++) { float dx = ch_st[i].x - x, dz = ch_st[i].z - z; if (dx * dx + dz * dz < (rad + 15) * (rad + 15)) return NULL; }
     for (int i = 0; i < c->n && !add_free; i++) {   // keep away from the others in this chunk
         float dx = c->o[i].x - x, dz = c->o[i].z - z, r2 = lib[c->o[i].type][c->o[i].var].rad * c->o[i].sc;
         if (dx * dx + dz * dz < (rad + r2) * (rad + r2) * 0.6f) return NULL;
@@ -988,6 +1051,15 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
             force_var = (int)(g32() % 2);
             Obj *o = chunk_add(c, P_BRIDGE, xc, zc, atan2f(1, d), 1, 0);
             if (o) o->y = road_h(xc, zc);
+        }
+    }
+    {   // a store whose lot lies in this piece
+        ch_ns = store_near(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f, CHUNK * 0.71f + 30, ch_st, 6);
+        for (int i = 0; i < ch_ns; i++) {
+            Site *st = &ch_st[i];
+            if (st->x < x0 || st->x >= x0 + CHUNK || st->z < z0 || st->z >= z0 + CHUNK) continue;
+            force_var = st->zone * 4 + st->var;
+            chunk_add(c, P_STORE, st->x, st->z, st->yaw, 1, 0);
         }
     }
     // now and then something lies on the road: cones and barrels, hay, or rocks that fell
@@ -1075,6 +1147,7 @@ no_obst:;
         float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK;
         if (road_dist(x, z, NULL) > 25 && ground_h(x, z) > 0.5f) chunk_add(c, P_LOOT, x, z, gf() * 6.28f, 1, 0);
     }
+    ch_ns = 0;
 }
 
 // Makes sure the chunks around a point are ready. At most budget new ones are made in one call.

@@ -858,9 +858,36 @@ static void draw_particles(void) {
     }
 }
 static Model chest_model;
+static MPart star_parts[6];
+static int star_n;
 static void draw_chest(void) {
     if (!chest.on) return;
     float z;
+#ifdef SDLGL
+    {   // a soft gold glow around the treasure, a faint pillar of light above it and a twinkling star high in the sky, seen from far off
+        float f = 0.75f + 0.25f * sinf(game_t * 2.3f);
+        for (int k = 0; k <= 20; k++) {
+            v3 c = to_cam(vadd(chest.p, V3(0, 1.0f + k * 1.7f, 0)));
+            if (c.z < NEAR_Z + 0.5f || c.z > 1400) continue;
+            float iz = 1.0f / c.z, sx = midx + c.x * iz * foc, sy = midy - c.y * iz * foc;
+            if (k == 0) { gl_glow(sx, sy, fminf(80, fmaxf(10, 4.5f * iz * foc)), iz, (int)(255 * f), (int)(200 * f), 60, 0.35f); continue; }
+            if (k < 20) { float pf = f * (0.25f + 0.75f * lamp_f) * (1 - k * 0.035f) * 0.7f; gl_glow(sx, sy, fminf(16, fmaxf(2, 0.7f * iz * foc)), iz, (int)(150 * pf), (int)(110 * pf), (int)(30 * pf), 0.3f); continue; }   // the pillar, faint by day, brighter at night
+            float tw = 0.7f + 0.3f * sinf(game_t * 7.1f) * sinf(game_t * 3.3f);
+            gl_glow(sx, sy, fminf(60, fmaxf(10, 6 * iz * foc)), iz, (int)(255 * tw), (int)(220 * tw), (int)(90 * tw), 0.3f);
+            gl_glow(sx, sy, fminf(20, fmaxf(3, 1.8f * iz * foc)), iz, 255, 255, 230, 0.8f);
+            gl_flare(sx, sy, fminf(RW * 0.3f, fmaxf(16, 9 * iz * foc)) * tw, 1.6f, iz, (int)(255 * tw), (int)(230 * tw), (int)(140 * tw));
+        }
+    }
+#endif
+    {   // the gold star in the sky, solid so it shows by day, kept big enough to see from far
+        v3 sp = vadd(chest.p, V3(0, 35 + 1.2f * sinf(game_t * 1.3f), 0));
+        float d = vlen(vsub(sp, cam_p)), sz;
+        if (d < 1400 && sphere_visible(sp, 4, &sz)) {
+            float S[9];
+            rot_ypr(game_t * 1.1f, 0.3f * sinf(game_t * 0.7f), 0, S);
+            draw_model(star_parts, star_n, S, sp, fmaxf(1.0f, d * 0.006f), sz, 0, false, star_n);
+        }
+    }
     if (!sphere_visible(chest.p, 2, &z)) return;
     float W[9];
     rot_ypr(game_t * 0.8f, 0, 0, W);

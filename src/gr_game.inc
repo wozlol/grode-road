@@ -205,6 +205,8 @@ static int view, zoom = 1;   // view 0 first person, 1 third person. zoom is how
 static bool hood = true;      // first person: the hood and dashboard are seen. Without them every indicator is off too
 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
+static Site near_st[4];   // the four nearest stores, nearest first, for the guide at the top
+static int near_n;
 static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; }
 static void add_mayhem(int pts) {
     mayhem += pts;
@@ -1548,6 +1550,27 @@ static void world_update(float dt) {
     if (flash > 0) flash = fmaxf(0, flash - dt * 2.5f);
     if (msg_t > 0) msg_t -= dt;
     if (msg2_t > 0) msg2_t -= dt;
+    {   // every half second: the four nearest stores. Coming up to one shows its name
+        static float t;
+        static uint32_t at_key;
+        if ((t -= dt) <= 0) {
+            t = 0.5f;
+            static Site ss[160];
+            int n = store_near(pc.p.x, pc.p.z, 4200, ss, 160);
+            near_n = 0;
+            for (int k = 0; k < 4 && n > 0; k++) {
+                int bi = 0; float bd = 1e18f;
+                for (int i = 0; i < n; i++) { float d = (ss[i].x - pc.p.x) * (ss[i].x - pc.p.x) + (ss[i].z - pc.p.z) * (ss[i].z - pc.p.z); if (d < bd) { bd = d; bi = i; } }
+                near_st[near_n++] = ss[bi];
+                ss[bi] = ss[--n];
+            }
+        }
+        if (near_n) {
+            float dx = near_st[0].x - pc.p.x, dz = near_st[0].z - pc.p.z;
+            if (dx * dx + dz * dz < 26 * 26) { if (at_key != near_st[0].key) { char b[48]; snprintf(b, sizeof b, "%s Store", ZONE_NAME[near_st[0].zone]); pop(b); msg2_t = 2.5f; at_key = near_st[0].key; } }
+            else if (dx * dx + dz * dz > 60 * 60 && at_key == near_st[0].key) at_key = 0;
+        }
+    }
     if (chest.on && frand() < dt * 6) prt_add(PK_GLINT, vadd(chest.p, V3(frange(-0.6f, 0.6f), 1.2f, frange(-0.6f, 0.6f))), V3(0, frange(1, 3), 0), 0.25f, 0.7f);
     // a banner when the land changes
     BMix bm;

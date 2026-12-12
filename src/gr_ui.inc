@@ -58,7 +58,8 @@ static void gloss_rect(int x0, int y0, int x1, int y1, uint16_t col) {
     }
 }
 static void text_c(const a11_font_t *f, const char *s, int cx, int y, uint16_t col) { text(f, s, cx - text_w(f, s) / 2, y, col); }
-static int msg2_y(void) { return RW - 7 - text_w(F0, msg2) < RW / 2 + 32 ? 35 : 28; }   // under the score, or lower when a long message would run under the guide arrow box
+#define GUIDE_HW 52   // half the width of the store guide at the top
+static int msg2_y(void) { return RW - 7 - text_w(F0, msg2) < RW / 2 + GUIDE_HW + 2 ? 35 : 28; }   // under the score, or lower when a long message would run under the guide arrow box
 static bool dark_top;   // a page darkened the top of the view this frame, so the sharp guide arrow dims with it
 static void darken(int x0, int y0, int x1, int y1) {
     if (y0 <= 20 && x0 <= RW / 2 && x1 >= RW / 2) dark_top = true;
@@ -113,39 +114,56 @@ static void draw_hud(void) {
 #else
     bool glass = false;
 #endif
+    // the labels after MPH: cruise, handbrake, saucer. When they would run under the store guide they go on a second line
+    const char *lab[3]; uint16_t lc[3]; int nl = 0;
+    char cb[24];
+    if (pc.cruise) { snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); lab[nl] = cb; lc[nl++] = GOLD; }
+    if (hand_on) { lab[nl] = "Handbrake"; lc[nl++] = rgb565(255, 86, 70); }
+    if (ufo_holds()) { lab[nl] = "Saucer Has You"; lc[nl++] = rgb565(120, 255, 140); }
+    int lx[3], ly[3], w1 = 8 + text_w(F1, b) + text_w(F0, "MPH"), w2 = 0;
+    {
+        int hx = w1 + 4, gl = RW / 2 - GUIDE_HW - 4;
+        bool line2 = false;
+        for (int k = 0; k < nl; k++) {
+            int w = text_w(F0, lab[k]);
+            if (!line2 && hx + w > gl) { line2 = true; hx = 5; }
+            lx[k] = hx; ly[k] = line2 ? 22 : 6;
+            hx += w + 6;
+            if (line2) w2 = hx - 3; else w1 = hx - 3;
+        }
+    }
+    bool guide = !pc.dead && near_n > 0;
     if (glass) {   // glass panels behind each part: black for the numbers, gray for the guide, beige for the health bar
-        int sw = 8 + text_w(F1, b) + text_w(F0, "MPH");
-        if (pc.cruise) sw += text_w(F0, "Cruise 000") + 6;
-        if (hand_on) sw += text_w(F0, "Handbrake") + 6;
-        if (ufo_holds()) sw += text_w(F0, "Saucer Has You") + 6;
-        gl_glass(1, 1, sw, 19, 0);
+        gl_glass(1, 1, w1, 19, 0);
+        if (w2) gl_glass(1, 20, w2, 33, 0);
         char m[24], c2[24];
         snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "$%d", coins);
         int rw = (text_w(F0, m) > text_w(F0, c2) ? text_w(F0, m) : text_w(F0, c2)) + 8;
         gl_glass(RW - rw - 1, 1, RW - 1, 26, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y() - 1, RW - 1, msg2_y() + 10, 0);
+        if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
     }
     text(F1, b, 4, 3, WHITE);
     text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
-    int hx = 6 + text_w(F1, b) + text_w(F0, "MPH ") + 2;
-    if (pc.cruise) { char cb[24]; snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); text(F0, cb, hx, 6, GOLD); hx += text_w(F0, cb) + 6; }
-    if (hand_on) text(F0, "Handbrake", hx, 6, rgb565(255, 86, 70));   // shown while the handbrake is held
-    if (ufo_holds()) text(F0, "Saucer Has You", hx, 6, rgb565(120, 255, 140));   // shown while a saucer carries the car
+    for (int k = 0; k < nl; k++) text(F0, lab[k], lx[k], ly[k], lc[k]);
     snprintf(b, sizeof b, "%d", mayhem);
     text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD);
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 15, rgb565(150, 230, 150));
     if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // points just won, under the score
-    // the arrow to the treasure, with its distance
-    if (chest.on && !pc.dead) {
-        float dx = chest.p.x - pc.p.x, dz = chest.p.z - pc.p.z;
+    // the guide to the four nearest stores: an arrow and the distance for each, in its zone's color, nearest first
+    if (guide) for (int k = 0; k < near_n; k++) {
+        Site *st = &near_st[k];
+        float dx = st->x - pc.p.x, dz = st->z - pc.p.z;
         float ang = wrap_pi(atan2f(dx, dz) - pc.yaw);
-        draw_arrow(RW / 2, 11, ang, 7, GOLD);
         int dist = (int)sqrtf(dx * dx + dz * dz);
         if (dist >= 1000) snprintf(b, sizeof b, "%d.%d km", dist / 1000, dist % 1000 / 100);
         else snprintf(b, sizeof b, "%d m", dist);
-        if (glass) { int hw = (text_w(F0, b) > 26 ? text_w(F0, b) : 26) / 2 + 6; gl_glass(RW / 2 - hw, 1, RW / 2 + hw, 31, 1); }
-        text_c(F0, b, RW / 2, 20, GOLD);
+        rgb_t zc = ZONE_COL[st->zone];
+        uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
+        int cx = RW / 2 - GUIDE_HW + 3 + (k & 1) * GUIDE_HW, cy = 2 + (k >> 1) * 14;
+        draw_arrow(cx + 6, cy + 7, ang, 5, col);
+        text(F0, b, cx + 14, cy + 3, col);
     }
     // a hit: the screen's edges flash red for a moment, stronger the more damage the car has
     if (pc.hurt_t < 0.35f && !pc.dead && pc.hp < 100) {
@@ -411,7 +429,13 @@ static rgb_t map_color(float x, float z) {
     if (m.p.ridge > 20) { float e = clampf(m.p.ridge * 0.5f * (0.5f + 0.5f * fbm2(x * (1 / 300.0f), z * (1 / 300.0f), 2, wseed + 31)) / 60, 0, 1); c = cmix(c, C3(150, 140, 130), e); }
     return c;
 }
-static void map_open(void) { map_cx = pc.p.x; map_cz = pc.p.z; map_row = 0; }
+static Site map_st[300];
+static int map_ns;
+static void map_open(void) {
+    map_cx = pc.p.x; map_cz = pc.p.z; map_row = 0;
+    float R = fminf(RW * 0.5f * map_mpp * 1.3f, 9000);
+    map_ns = store_near(map_cx, map_cz, R, map_st, 300);
+}
 static void map_work(int rows) {
     for (int k = 0; k < rows && map_row < RH; k++, map_row += 2) {
         for (int x = 0; x < RW; x += 2) {
@@ -449,18 +473,34 @@ static void draw_map(void) {
         }
     }
     char b[40];
-    if (chest.on) {
+    for (int i = 0; i < map_ns; i++) {   // stores, a small house in their zone's color
+        float sx, sy;
+        map_xy(map_st[i].x, map_st[i].z, &sx, &sy);
+        if (sx < 3 || sx > RW - 4 || sy < 3 || sy > RH - 4) continue;
+        rgb_t zc = ZONE_COL[map_st[i].zone];
+        uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
+        fill_rect((int)sx - 3, (int)sy - 1, (int)sx + 4, (int)sy + 4, 0);
+        fill_rect((int)sx - 2, (int)sy, (int)sx + 3, (int)sy + 3, col);
+        fill_tri_flat(sx - 4, sy, sx + 4, sy, sx, sy - 4, col);
+    }
+    if (chest.on) {   // the treasure: a big gold star that pulses, only where it is on the map, no pointer from the edge
         float sx, sy;
         map_xy(chest.p.x, chest.p.z, &sx, &sy);
-        sx = clampf(sx, 4, RW - 5); sy = clampf(sy, 4, RH - 5);
-        uint16_t xc = rgb565(220, 30, 30);
-        for (int d = -1; d <= 1; d++) { draw_line(sx - 4, sy - 4 + d, sx + 4, sy + 4 + d, xc); draw_line(sx - 4, sy + 4 + d, sx + 4, sy - 4 + d, xc); }
+        if (sx > 6 && sx < RW - 7 && sy > 6 && sy < RH - 7) {
+            float r = 7 + 2 * sinf(game_t * 5);
+            uint16_t gc = rgb565(255, 220, 60), ring = rgb565(255, 255, 200);
+            for (int k = 0; k < 5; k++) {
+                float a = k * 1.2566f - 1.5708f, a2 = a + 0.6283f, a3 = a - 0.6283f;
+                fill_tri_flat(sx + cosf(a) * r, sy + sinf(a) * r, sx + cosf(a2) * r * 0.42f, sy + sinf(a2) * r * 0.42f, sx + cosf(a3) * r * 0.42f, sy + sinf(a3) * r * 0.42f, gc);
+            }
+            fill_rect((int)sx - 2, (int)sy - 2, (int)sx + 3, (int)sy + 3, gc);
+            for (int k = 0; k < 16; k++) { float a = k * 0.3927f + game_t; int px = (int)(sx + cosf(a) * (r + 4)), py = (int)(sy + sinf(a) * (r + 4)); fill_rect(px, py, px + 1, py + 1, ring); }
+        }
     }
     float px, py;
     map_xy(pc.p.x, pc.p.z, &px, &py);
     draw_arrow((int)px, (int)py, pc.yaw, 5, WHITE);
     text(F0, "Map", 4, 3, WHITE);
-    if (chest.on) { snprintf(b, sizeof b, "X is %d m away", (int)vlen(vsub(chest.p, pc.p))); text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD); }
     snprintf(b, sizeof b, "Up Down Zoom   Esc Back");
     text(F0, b, 4, RH - 14, WHITE);
 }
