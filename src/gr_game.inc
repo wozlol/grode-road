@@ -912,7 +912,6 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
         if (pc.dead_t > 4.0f) respawn();
         return;
     }
-    if (pc.cd > 0) pc.cd -= dt;
     pc.hurt_t += dt;
     if (!pc.dead && pc.hp < 50 && frand() < dt * (50 - pc.hp) * 0.12f)   // a beaten car smokes a little, more as it gets worse
         prt_add(PK_SMOKE, vadd(pc.p, mat_v(pc.W, V3(frange(-0.4f, 0.4f), 0.7f, 1.4f))), V3(frange(-0.3f, 0.3f), frange(1, 2), frange(-0.3f, 0.3f)), frange(0.5f, 1.0f), frange(0.8f, 1.4f));
@@ -1197,7 +1196,8 @@ static void ufo_update(float dt, float gas, float brake, float steer, bool hand)
 // which drifts it sideways and banks it into a gentle turn. There is no direct turning. Gas climbs, Brake sinks.
 // Let go and it levels itself and slows to a hover. It never goes below 2 m over the ground. Fly again to land, softly.
 static void fly_toggle(void) {
-    if (pc.dead || ufo_holds() || ufo.st == UF_BEAM) return;
+    if (pc.dead) return;
+    if (ufo_holds() || ufo.st == UF_BEAM) { ufo.st = UF_LEAVE; ufo.t = 0; fly.on = false; }   // Fly breaks free of a saucer and flies off
     fly.on = !fly.on;
     if (fly.on) {
         v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw));

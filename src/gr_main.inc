@@ -116,14 +116,16 @@ static void handle_key(uint16_t c) {
         else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else hood = true; view_save(); }
         break;
     case ST_MENU:
-        if (c == K_UP) m_sel = (m_sel + MI_SHOWN - 1) % MI_SHOWN;
-        else if (c == K_DOWN) m_sel = (m_sel + 1) % MI_SHOWN;
+        int mi[MI_N], mn = menu_items(mi), it = mi[m_sel < mn ? m_sel : 0];
+        if (c == K_UP) m_sel = (m_sel + mn - 1) % mn;
+        else if (c == K_DOWN) m_sel = (m_sel + 1) % mn;
         else if (c == K_ESC || c == K_M) state = ST_PLAY;
-        else if (m_sel == MI_OUTLINES && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { outlines = !outlines; settings_set("gr_edges", outlines); }
-        else if (m_sel == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
+        else if (it == MI_OUTLINES && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { outlines = !outlines; settings_set("gr_edges", outlines); }
+        else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
         else if (c == K_ENTER) {
-            switch (m_sel) {
+            switch (it) {
             case MI_RESUME: state = ST_PLAY; break;
+            case MI_LAND: if (ufo_holds() || ufo.st == UF_BEAM) ufo_release(); else if (fly.on) fly_toggle(); state = ST_PLAY; break;
             case MI_MAP: map_open(); state = ST_MAP; break;
             case MI_GARAGE: state = ST_TITLE; g_row = 0; break;
             case MI_SHOP: page_back = ST_MENU; s_row = 0; state = ST_SHOP; break;
@@ -189,6 +191,7 @@ static void game_frame(float dt) {
             fly_update(dt, pin, st, kdown(K_W) ? 1.0f : 0, kdown(K_S) ? 1.0f : 0);
         } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
         if (pc.dead) fly.on = false;
+        if (pc.cd > 0) pc.cd -= dt;   // rockets reload driving, flying and carried alike
         ufo_update(dt, gas, brake, st, kdown(K_LSHIFT));
         if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER)) fire_rocket();
         spot_timer += dt;
@@ -236,7 +239,7 @@ static void game_frame(float dt) {
         own = 2;
     } else {
         v3 eye = vadd(pc.p, mat_v(pc.W, V3(cdim.eye_x, cdim.eye_y, cdim.eye_z)));
-        cam_set(eye, pc.yaw + sx, pc.pitch - 0.035f + sy, pc.roll * 0.7f);
+        cam_set(eye, pc.yaw + sx, pc.pitch - 0.035f + sy, (fly.on || ufo_holds()) ? 0 : pc.roll * 0.7f);   // flying or carried the view stays level, so the sky and clouds never tilt
         own = hood ? 1 : 0;
     }
     render_world(own);

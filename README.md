@@ -38,11 +38,11 @@ Every button and key can be changed on the Controls page, in the garage or the m
 
 ## Flying
 
-Press L1 and R1 together, or F, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. Press the same buttons again to land.
+Press L1 and R1 together, or F, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. Press the same buttons again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer.
 
 ## Saucers
 
-Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. While carried, steer to turn and Gas and Brake to look up and down. Rockets fire where you point. Press Handbrake to break free. A rocket hit brings a saucer down for a big score.
+Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. While carried, steer to turn and Gas and Brake to look up and down. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.
 
 ## Settings
 
