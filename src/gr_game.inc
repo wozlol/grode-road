@@ -200,6 +200,7 @@ static char msg[48], msg2[48];
 static float msg_t, msg2_t;
 static int cur_biome = -1, biome_wait;
 static bool outlines = true;
+static bool hand_on;   // the handbrake is held, for the HUD
 static int view, zoom = 1;   // view 0 first person, 1 third person. zoom is how far back the third person camera sits
 static bool hood = true;      // first person: the hood and dashboard are seen. Without them every indicator is off too
 
@@ -313,13 +314,18 @@ typedef struct {
     float tyaw, taxle;
     float bp, br, bz, vbp, vbr, vbz;   // the body on its springs: extra pitch, roll and bounce, and how fast each moves
     float pers, lat, pv, pyaw;   // its driver: 0 calm to 1 wobbly, where in the lane now, last speed and heading
+    uint8_t who, act, brk, sig_i, sig;   // sig_i: the first of its four amber corner lamps, sig: which are lit, 1 left, 2 right, 3 both   // who drives: DR_ below. act: what it is doing now. brk: brake lights on
+    float act_t, cur, vy, still_t, lat_want;   // time in this act, speed now, up and down speed when knocked loose, time sitting still, where in the lane it steers to
 } Veh;
+enum { DR_CALM, DR_HURRY, DR_TIMID, DR_DREAMY, DR_SHOW, DR_TRUCK };   // who drives: calm, in a hurry, timid, distracted, a show off, a trucker
+enum { AC_CRUISE, AC_PASS, AC_PULL, AC_DODGE, AC_STARTLE, AC_BACK };  // cruising, passing a slow one, pulled over, dodging you, startled, getting back on the road
+static const float DR_SPD[6] = {1.0f, 1.2f, 0.82f, 0.95f, 1.25f, 1.0f}, DR_GAP[6] = {22, 12, 32, 20, 10, 26}, DR_ACC[6] = {2.2f, 3.4f, 1.5f, 2.0f, 4.0f, 1.0f};
 #define MAXVEH 14
 static Veh *veh;
 static float spawn_t;
 
 static void veh_W(const Veh *v, float *W) { rot_ypr(v->yaw, v->pitch + v->bp, v->br, W); }
-static inline bool veh_heavy(const Veh *v) { return v->kind >= V_VAN && v->kind <= V_BUS; }
+static inline bool veh_heavy(const Veh *v) { return (v->kind >= V_VAN && v->kind <= V_BUS) || v->kind == V_ICE || v->kind == V_TOW; }
 // The springs: each part of the body swings toward where the road and the driving push it, heavy ones slower and further.
 static void veh_springs(Veh *v, float tp, float tr, float dt) {
     bool hv = veh_heavy(v);
@@ -366,8 +372,32 @@ static void veh_explode(Veh *v, v3 src) {
     flash = 0.5f;
     v->on = 0;
 }
+static void veh_brakes(Veh *v, bool on) {   // the tail lamps brighten when it slows
+    if (v->brk == on) return;
+    v->brk = on;
+    for (int i = 0; i < v->np; i++) {
+        MPart *q = &v->parts[i];
+        if (!(q->f & PF_GLOW)) continue;
+        if (on && q->col == C3(210, 30, 30)) q->col = C3(255, 70, 60);
+        else if (!on && q->col == C3(255, 70, 60)) q->col = C3(210, 30, 30);
+    }
+}
+static void veh_signal(Veh *v, int side, int i) {   // side: 0 off, -1 left, 1 right, 2 hazards. Blinks about once a second
+    bool on = fmodf(game_t + i * 0.37f, 0.72f) < 0.36f;
+    int lit = !on || side == 0 ? 0 : side == -1 ? 1 : side == 1 ? 2 : 3;
+    if (lit == v->sig || !v->sig_i) return;
+    v->sig = (uint8_t)lit;
+    for (int k = 0; k < 4; k++) {   // front left, front right, back left, back right
+        MPart *q = &v->parts[v->sig_i + k];
+        bool l = (k & 1) ? (lit & 2) : (lit & 1);
+        q->col = l ? C3(255, 170, 30) : C3(130, 80, 24);
+        if (l) q->f |= PF_GLOW; else q->f &= (uint8_t)~PF_GLOW;
+    }
+}
 static void veh_loose(Veh *v, v3 push) {
-    v->state = 1;
+    v->state = 1; v->still_t = 0;
+    veh_brakes(v, true);
+    v->vy = fmaxf(v->vy, fminf(6, push.y + vlen(push) * (veh_heavy(v) ? 0.06f : 0.14f)));   // a hard hit hops it off its wheels
     if (veh_heavy(v)) push = vmul(push, 0.55f);   // heavy ones take a hit with more weight
     v3 f = V3(sinf(v->yaw), 0, cosf(v->yaw)), r = V3(f.z, 0, -f.x);
     v->vbr += vdot(push, r) * 0.12f; v->vbp -= vdot(push, f) * 0.06f; v->vbz += fminf(2, vlen(push) * 0.08f);   // it rocks, dips and bounces
@@ -734,7 +764,10 @@ static void veh_spawn(void) {
     for (int i = 0; i < MAXVEH; i++) if (veh[i].on && vlen(vsub(veh[i].p, p)) < 30) return;
     memset(v, 0, sizeof *v);
     float r = frand();
-    int kind = r < 0.2f ? V_SEDAN : r < 0.3f ? V_HATCH : r < 0.37f ? V_WAGON : r < 0.58f ? V_PICKUP : r < 0.67f ? V_VAN : r < 0.77f ? V_BOXTRUCK : r < 0.84f ? V_RV : r < (bm.dom == B_CITY ? 0.91f : 0.87f) ? V_BUS : V_SPORT;
+    bool city = bm.dom == B_CITY;
+    const float KW[V_KINDS] = {14, 8, 5, 14, 7, 7, 5, city ? 7.0f : 3.0f, 7, 10, 6, city ? 2.0f : 5.0f, city ? 5.0f : 2.0f, city ? 2.0f : 0.5f, city ? 2.0f : 0.6f, 2, 3};   // how common each kind is, by the land
+    float tw = 0; for (int k = 0; k < V_KINDS; k++) tw += KW[k];
+    int kind = 0; r *= tw; while (kind < V_KINDS - 1 && r >= KW[kind]) r -= KW[kind++];
     mset(v->parts, 34);
     build_vehicle(kind, &v->d);
     v->np = (uint8_t)cmn;
@@ -744,11 +777,18 @@ static void veh_spawn(void) {
         v->trailer = q < 0.5f ? T_BOAT : q < 0.85f ? T_CAMPER : T_UTIL;
     } else if ((kind == V_SEDAN || kind == V_WAGON || kind == V_VAN) && frand() < 0.12f) v->trailer = T_UTIL;
     else if (kind == V_RV && frand() < 0.3f) v->trailer = T_BOAT;
+    if (cmn <= 30) {   // amber corner lamps for turn signals
+        cmn = v->np;
+        v->sig_i = (uint8_t)cmn;
+        float ly = fminf(0.75f, v->d.hh * 0.5f), lx = v->d.hw - 0.08f, lz = v->d.hl + 0.01f;
+        for (int k = 0; k < 4; k++) P(M_BOX, 0.18f, 0.1f, 0.05f, (k & 1) ? lx : -lx, ly, (k & 2) ? -lz : lz, C3(130, 80, 24));
+        v->np = (uint8_t)cmn;
+    }
     if (v->trailer) { mset(v->tparts, 22); v->taxle = build_trailer(v->trailer, &v->td); v->ntp = (uint8_t)cmn; }
     v->axis = (int8_t)axis; v->idx = idx; v->s = s;
     v->dir = (int8_t)(frand() < 0.5f ? 1 : -1);
     bool big = kind == V_BOXTRUCK || kind == V_RV || kind == V_BUS || v->trailer;
-    v->want = v->speed = big ? frange(16, 22) : kind == V_SPORT ? frange(26, 34) : frange(20, 27);
+    v->want = v->speed = big || kind == V_ICE || kind == V_TOW ? frange(16, 22) : kind == V_SPORT ? frange(26, 34) : kind == V_MINI || kind == V_CLASSIC ? frange(17, 23) : frange(20, 27);
     v->hp = big ? 160 : 100;
     v->on = 1;
     float lane = 1.8f * v->dir;
@@ -767,34 +807,87 @@ static void veh_update(float dt) {
         if (dpl > 430) { v->on = 0; continue; }
         if (v->fuse > 0) { v->fuse -= dt; if (v->fuse <= 0) { veh_explode(v, vsub(v->p, V3(frange(-1, 1), 1, frange(-1, 1)))); continue; } }
         if (v->state == 0) {
-            v->want = v->speed;
+            if (v->pers <= 0) {   // a new driver: who they are, from the kind of vehicle and chance
+                v->pers = 0.01f + frand();
+                float q = frand();
+                v->who = veh_heavy(v) ? DR_TRUCK : v->kind == V_SPORT || v->kind == V_COUPE ? (q < 0.6f ? DR_SHOW : DR_HURRY) : v->kind == V_LIMO || v->kind == V_CLASSIC ? (q < 0.7f ? DR_CALM : DR_TIMID) : q < 0.4f ? DR_CALM : q < 0.62f ? DR_HURRY : q < 0.8f ? DR_TIMID : DR_DREAMY;
+                v->speed *= DR_SPD[v->who] * (0.94f + v->pers * 0.12f);
+                v->cur = v->speed; v->pv = v->cur; v->pyaw = v->yaw;
+            }
             v3 f = V3(sinf(v->yaw), 0, cosf(v->yaw)), r = V3(f.z, 0, -f.x);
             v3 dp = vsub(pc.p, v->p);
-            float fw = vdot(dp, f), lt = vdot(dp, r);
-            if (!pc.dead && fw > 0 && fw < 28 && fabsf(lt) < 2.6f) { float ps = vdot(pc.vel, f); v->want = fminf(v->want, fmaxf(0, ps + (fw - 10) * 0.6f)); }
+            float fw = vdot(dp, f), lt = vdot(dp, r), want = v->speed, gap = DR_GAP[v->who];
+            v->act_t += dt;
+            // the car ahead in its lane, on the same road by distance along it, and on crossing roads by where it is
+            Veh *ahead = NULL;
+            float ad = 1e9f;
             for (int k = 0; k < MAXVEH; k++) {
                 Veh *o = &veh[k];
-                if (k == i || !o->on || (o->state == 0 && (o->axis != v->axis || o->idx != v->idx || o->dir != v->dir))) continue;
+                if (k == i || !o->on) continue;
                 v3 d = vsub(o->p, v->p);
                 float ofw = vdot(d, f), olt = vdot(d, r);
-                if (ofw > 0 && ofw < 22 + o->d.hl && fabsf(olt) < 2.6f) v->want = fminf(v->want, o->state ? 0 : fmaxf(0, o->want - 1));
+                if (ofw > 0 && ofw < gap + 10 + o->d.hl + v->cur * 0.8f && fabsf(olt) < 2.4f && ofw < ad) { ad = ofw; ahead = o; }
             }
-            float cur = v->want < v->speed ? v->want : v->speed;
-            static float vs_cur[MAXVEH];
-            if (vs_cur[i] <= 0 && v->speed > 0) vs_cur[i] = v->speed;
-            vs_cur[i] += (cur - vs_cur[i]) * (1 - expf(-2.5f * dt));
-            if (v->pers <= 0) { v->pers = 0.01f + frand(); v->pv = vs_cur[i]; v->pyaw = v->yaw; }
-            float sp = vs_cur[i] * (1 + 0.08f * v->pers * sinf(game_t * 0.3f + i * 1.7f));   // some drivers ease on and off the gas
+            if (ahead) want = fminf(want, ahead->state ? 0 : fmaxf(0, ahead->cur - 1 + (ad - gap - ahead->d.hl - v->d.hl) * 0.5f));
+            // the player: slow behind them, dodge when they come at us in our lane
+            if (!pc.dead && fw > 0 && fw < gap + 8 && fabsf(lt) < 2.4f) { float ps = vdot(pc.vel, f); want = fminf(want, fmaxf(0, ps + (fw - gap * 0.5f) * 0.6f)); }
+            float close = vdot(vsub(pc.vel, v->vel), vmul(dp, -1.0f / (vlen(dp) + 0.1f)));   // how fast the player closes on us
+            if (!pc.dead && !fly.on && fw > 4 && fw < 45 && fabsf(lt) < 3.2f && close > 8 && v->act != AC_DODGE) { v->act = AC_DODGE; v->act_t = 0; }
+            switch (v->act) {
+            case AC_CRUISE:
+                v->lat_want = (v->who == DR_DREAMY || v->pers > 0.8f ? 0.45f : 0.15f) * sinf(game_t * (0.25f + v->pers * 0.35f) + i * 2.3f);   // drifting a little, the dreamy ones more
+                if (v->who == DR_DREAMY && frand() < dt * 0.05f) { v->act = AC_STARTLE; v->act_t = 0; }   // looks up, brakes for nothing
+                if ((v->who == DR_CALM || v->who == DR_TIMID) && !ahead && frand() < dt * 0.006f) { v->act = AC_PULL; v->act_t = 0; }   // stops by the road a while
+                if ((v->who == DR_HURRY || v->who == DR_SHOW) && ahead && !ahead->state && ahead->cur < v->speed - 3 && ad < gap + 20) {   // stuck behind a slow one: pass when the other lane is clear
+                    bool clear = !(fw > 0 && fw < 120 && lt < -1 && lt > -6);
+                    for (int k = 0; k < MAXVEH && clear; k++) { Veh *o = &veh[k]; if (k == i || !o->on || o == ahead) continue; v3 d = vsub(o->p, v->p); float ofw = vdot(d, f), olt = vdot(d, r); if (ofw > -10 && ofw < 130 && olt < -1 && olt > -6) clear = false; }
+                    if (clear) { v->act = AC_PASS; v->act_t = 0; }
+                }
+                break;
+            case AC_PASS: {
+                v->lat_want = -3.6f; want = v->speed + 6;
+                bool done = true;
+                for (int k = 0; k < MAXVEH; k++) { Veh *o = &veh[k]; if (k == i || !o->on) continue; v3 d = vsub(o->p, v->p); float ofw = vdot(d, f), olt = vdot(d, r); if (ofw > -14 && ofw < 6 && olt > 1.5f && olt < 6) done = false; if (ofw > 0 && ofw < 40 && olt > -6 && olt < -1 && v->act_t > 0.5f) { v->act = AC_CRUISE; v->act_t = 0; } }
+                if ((done && v->act_t > 2) || v->act_t > 12) { v->act = AC_CRUISE; v->act_t = 0; }
+                if (ahead && ad < 8) want = fminf(want, ahead->cur);
+                break;
+            }
+            case AC_PULL:
+                v->lat_want = 2.7f; want = v->act_t < 2 ? v->speed * 0.4f : 0;
+                if (v->act_t > 6 + v->pers * 8) { v->act = AC_CRUISE; v->act_t = 0; }
+                break;
+            case AC_DODGE:
+                v->lat_want = 2.4f; want = fminf(want, v->who == DR_TIMID ? 0 : v->speed * 0.5f);
+                if (v->act_t > 2.5f && !(fw > 0 && fw < 30 && fabsf(lt) < 3)) { v->act = v->who == DR_TIMID ? AC_PULL : AC_CRUISE; v->act_t = 0; }
+                break;
+            case AC_STARTLE:
+                want = v->speed * 0.35f;
+                if (v->act_t > 1.2f) { v->act = AC_CRUISE; v->act_t = 0; }
+                break;
+            case AC_BACK:
+                v->lat_want = 0; want = fminf(want, 9);
+                if (fabsf(v->lat) < 0.3f || v->act_t > 6) { v->act = AC_CRUISE; v->act_t = 0; }
+                break;
+            }
+            float rate = want < v->cur ? DR_ACC[v->who] * 1.6f : DR_ACC[v->who] * (veh_heavy(v) ? 0.6f : 1);   // brakes harder than it speeds up, heavy ones slow to get going
+            float before = v->cur;
+            v->cur += (want - v->cur) * (1 - expf(-rate * 0.5f * dt));
+            veh_brakes(v, v->cur < before - dt * 1.5f || (v->cur < 1 && want < 1));
+            float dl = v->lat_want - v->lat;
+            veh_signal(v, (v->act == AC_PASS || v->act == AC_PULL || v->act == AC_BACK || v->act == AC_DODGE) && fabsf(dl) > 0.35f ? (dl > 0 ? 1 : -1) : 0, i);   // signals before and while it moves over
+            float sp = v->cur * (1 + (v->act == AC_CRUISE ? 0.06f * v->pers * sinf(game_t * 0.3f + i * 1.7f) : 0));   // some ease on and off the gas
             v3 p;
             float tx, tz;
             road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
             float along = v->axis == 0 ? tz : tx;
             v->s += v->dir * sp * dt * fabsf(along);
             road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
-            float wob = (v->pers > 0.75f ? 0.45f : 0.18f) * sinf(game_t * (0.25f + v->pers * 0.35f) + i * 2.3f);   // drifting a little in the lane, the wobbly ones more
-            v->lat += (wob - v->lat) * (1 - expf(-1.5f * dt));
+            float before_lat = v->lat;
+            v->lat += clampf((v->lat_want - v->lat) * (1 - expf(-1.3f * dt)), -2.2f * dt, 2.2f * dt);   // steers over smoothly
+            float latv = (v->lat - before_lat) / fmaxf(dt, 1e-3f);
             float lane = (1.8f + v->lat) * v->dir;
-            v3 np = V3(p.x + tz * lane, p.y + ROAD_LIFT, p.z - tx * lane);   // on the road surface, raised road and bridge decks too
+            float sh = clampf(v->lat - 1.0f, 0, 2) * 0.12f;   // on the gravel shoulder it sits a little lower
+            v3 np = V3(p.x + tz * lane, p.y + ROAD_LIFT - sh, p.z - tx * lane);   // on the road surface, raised road and bridge decks too
             v3 pa, pb;
             float t2, z2;
             road_point(v->axis, v->idx, v->s + v->dir * 2.2f, &pa, &t2, &z2);
@@ -811,28 +904,54 @@ static void veh_update(float dt) {
             if (vy - v->vel.y > 3) v->vbz -= (vy - v->vel.y) * 0.05f;   // a sudden step up squashes the springs
             v->vel = vmul(vsub(np, v->p), 1 / fmaxf(dt, 1e-3f));
             v->p = np;
-            v->yaw = atan2f(tx * v->dir, tz * v->dir) + (wob - v->lat) * 0.08f * v->dir;
+            v->yaw = atan2f(tx * v->dir, tz * v->dir) + atan2f(latv, fmaxf(sp, 3));   // pointed where it steers
             v->pitch = pit;
             float acc = (sp - v->pv) / fmaxf(dt, 1e-3f), yr = wrap_pi(v->yaw - v->pyaw) / fmaxf(dt, 1e-3f);
             v->pv = sp; v->pyaw = v->yaw;
             float hv = veh_heavy(v) ? 1.8f : 1;
-            if (frand() < dt * sp * 0.05f) { v->vbz += frange(0.15f, 0.5f) / hv; v->vbp += frange(-0.25f, 0.25f) / hv; v->vbr += frange(-0.15f, 0.15f); }   // bumps in the road
-            veh_springs(v, clampf(acc * 0.012f * hv, -0.1f, 0.1f), clampf(-sp * yr * 0.01f * hv, -0.15f, 0.15f), dt);
+            if (frand() < dt * sp * (v->lat > 1.2f ? 0.2f : 0.05f)) { v->vbz += frange(0.15f, 0.5f) / hv; v->vbp += frange(-0.25f, 0.25f) / hv; v->vbr += frange(-0.15f, 0.15f); }   // bumps, more on the gravel
+            veh_springs(v, clampf(acc * 0.012f * hv, -0.1f, 0.1f), clampf(-sp * yr * 0.012f * hv, -0.16f, 0.16f), dt);
         } else {
             v->p = vadd(v->p, vmul(v->vel, dt));
-            float k = expf(-1.3f * dt);
+            float k = expf(-(veh_heavy(v) ? 0.9f : 1.3f) * dt);   // heavy ones slide on longer, slowed by their weight
             v->vel.x *= k; v->vel.z *= k;
             v->yaw += v->yawrate * dt;
             v->yawrate *= expf(-1.6f * dt);
-            v->p.y = floor_at(v->p.x, v->p.z, v->p.y + 0.5f);
+            float g = floor_at(v->p.x, v->p.z, v->p.y + 0.5f);
+            v->vy -= 16 * dt; v->p.y += v->vy * dt;
+            if (v->p.y <= g) {   // lands with weight: a bounce, the springs squash, then it settles
+                if (v->vy < -3) { v->vbz += v->vy * 0.06f; v->vbp += frange(-0.4f, 0.4f); v->vbr += frange(-0.4f, 0.4f); for (int q = 0; q < 6; q++) prt_add(PK_DUST, vadd(v->p, V3(frange(-1.5f, 1.5f), 0.2f, frange(-1.5f, 1.5f))), V3(frange(-2, 2), frange(0.5f, 2), frange(-2, 2)), frange(1, 1.8f), frange(0.8f, 1.4f)); }
+                v->p.y = g; v->vy = v->vy < -3 ? -v->vy * 0.25f : 0;
+            }
             v->pitch *= 0.9f;
             veh_springs(v, 0, -v->yawrate * 0.04f, dt);   // it rocks and settles, spinning leans it over
+            veh_signal(v, v->hp > 30 ? 2 : 0, i);   // hazard lights after a crash
             if (v->burn != 0 && v->hp > 0) {
                 if (frand() < dt * 12) prt_add(PK_SMOKE, vadd(v->p, V3(frange(-1, 1), v->d.hh, frange(-1, 1))), V3(frange(-0.5f, 0.5f), frange(2, 4), frange(-0.5f, 0.5f)), frange(1, 2), frange(1.5f, 2.5f));
                 if (v->hp < 60) {
                     if (frand() < dt * 8) prt_add(PK_FIRE, vadd(v->p, V3(frange(-1, 1), v->d.hh * 0.8f, frange(-1, 1))), V3(0, frange(1, 3), 0), frange(0.8f, 1.4f), 0.5f);
                     v->hp -= 9 * dt;
                     if (v->hp <= 0) veh_explode(v, vsub(v->p, V3(0, 1, 0)));
+                }
+            }
+            // a driver who is fine gets going again: after sitting still a few seconds near its road, it steers back on
+            float hs = sqrtf(v->vel.x * v->vel.x + v->vel.z * v->vel.z);
+            v->still_t = hs < 1 && v->p.y <= g + 0.05f ? v->still_t + dt : 0;
+            if (v->on && v->still_t > 3 && v->burn == 0 && v->hp > 30 && !v->trailer) {
+                RoadHit rh;
+                float d = road_dist(v->p.x, v->p.z, &rh);
+                if (d < ROAD_HW + 6) {
+                    v3 rp; float tx, tz;
+                    float s2 = rh.axis == 0 ? v->p.z : v->p.x;
+                    road_point(rh.axis, rh.idx, s2, &rp, &tx, &tz);
+                    v3 fy = V3(sinf(v->yaw), 0, cosf(v->yaw));
+                    int dir = fy.x * tx + fy.z * tz >= 0 ? 1 : -1;
+                    float side = ((v->p.x - rp.x) * tz - (v->p.z - rp.z) * tx) * dir;   // how far right of the middle, for its new direction
+                    v->axis = (int8_t)rh.axis; v->idx = rh.idx; v->s = s2; v->dir = (int8_t)dir;
+                    v->lat = clampf(side - 1.8f, -4, 3); v->lat_want = 0;
+                    v->state = 0; v->act = AC_BACK; v->act_t = 0; v->cur = 0; v->pv = 0; v->vel = V3(0, 0, 0); v->vy = 0;
+                    v->yawrate = 0; v->pyaw = atan2f(tx * dir, tz * dir); v->yaw = v->pyaw;
+                    veh_brakes(v, false);
                 }
             }
         }
