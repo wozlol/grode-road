@@ -8,6 +8,8 @@ Play it in your browser at https://woz.lol/groderoad/ or https://wozlol.github.i
 
 ![Grode Road at night in the rain](docs/grode-road.jpg)
 
+Billboards along the roads, on rooftops and walls and at bus stops show photos of cats and dogs. They are CC0 photos from iNaturalist observers, listed in [PHOTO_CREDITS.md](PHOTO_CREDITS.md).
+
 ## How to Play
 
 Follow the arrow at the top of the screen to the treasure. The number under it is the distance. Driving into the treasure opens it and gives you coins, and a new one appears somewhere else. Smash things on the way for mayhem points, shown at the top right.
