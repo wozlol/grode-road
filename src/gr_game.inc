@@ -1200,8 +1200,8 @@ static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt
         prt_add(PK_GLINT, vadd(vadd(pc.p, vmul(vsub(ufo.p, pc.p), k)), V3(frange(-1.2f, 1.2f), 0, frange(-1.2f, 1.2f))), V3(0, 4, 0), 0.3f, 0.5f);
     }
 }
-// Flying: the car lifts off and hovers. Arrows or D-pad Up and Down tip the nose to move forward and back, Left and Right roll it,
-// which drifts it sideways and banks it into a gentle turn. There is no direct turning. Gas climbs, Brake sinks.
+// Flying: the car lifts off and hovers. Arrows or D-pad Up and Down tip the nose to move forward and back. Left and Right turn it
+// on the spot while hovering still, and roll and bank it into a turn when moving. There is no direct turning. Gas climbs, Brake sinks.
 // Let go and it levels itself and slows to a hover. It never goes below 2 m over the ground. Fly again to land, softly.
 static void fly_toggle(void) {
     if (pc.dead) return;
@@ -1219,12 +1219,17 @@ static void fly_toggle(void) {
 static void fly_update(float dt, float pitch_in, float roll_in, float climb, float sink) {
     float k = fminf(1, dt * 3);
     pc.pitch += (-pitch_in * 0.45f - pc.pitch) * k;
+    // Hovering still, Left and Right turn on the spot like the car on the ground, with the same roll as a moving turn.
+    // Moving at all, they roll, slide and bank into a turn exactly as before.
+    float hov = clampf(1 - fabsf(fly.vf) / 2.5f, 0, 1);
+    static float yr;
     pc.roll += (roll_in * 0.6f - pc.roll) * k;
     v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)), r = V3(f.z, 0, -f.x);
     fly.vf += (-pc.pitch * 70 - fly.vf) * fminf(1, dt * 1.2f);
-    fly.vs += (pc.roll * 18 - fly.vs) * fminf(1, dt * 1.5f);
+    fly.vs += (pc.roll * 18 * (1 - hov) - fly.vs) * fminf(1, dt * 1.5f);
     fly.vy += ((climb - sink) * 9 - fly.vy) * fminf(1, dt * 2.5f);
-    pc.yaw += pc.roll * (fly.vf / (fabsf(fly.vf) + 8)) * 1.2f * dt;   // a banked turn, only when moving
+    yr += (roll_in * 0.9f * hov - yr) * (1 - expf(-9 * dt));   // the same turn rate as turning on the spot on the ground
+    pc.yaw += (yr + pc.roll * (fly.vf / (fabsf(fly.vf) + 8)) * 1.2f) * dt;
     pc.vel = vadd(vmul(f, fly.vf), vmul(r, fly.vs));
     pc.p = vadd(pc.p, vmul(pc.vel, dt));
     pc.p.y += fly.vy * dt;
