@@ -57,8 +57,11 @@ static inline float tx_spec(v3 p, v3 n) {   // the sun's shine at one corner, n 
 }
 // Fabric: most things get a soft weave in tones of their own color, one in nine goes wild with an accent from a set of
 // chosen colors. Each thing picks two patterns and its parts take one or the other, so it reads as one piece.
-static const uint8_t FAB_SOFT[17] = {1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19};
-static const uint8_t FAB_WILD[11] = {8, 13, 16, 1, 4, 3, 10, 19, 6, 14, 17};
+// 36 herringbone, 37 honeycomb, 38 scales, 39 tartan, 40 harlequin, 41 waves, 42 spots, 43 rings, 44 waffle, 45 stars, 46 hearts, 47 rainbow, 48 tie-dye
+#define NFAB_SOFT 25
+#define NFAB_WILD 20
+static const uint8_t FAB_SOFT[NFAB_SOFT] = {1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 36, 37, 38, 39, 41, 43, 44, 42};
+static const uint8_t FAB_WILD[NFAB_WILD] = {8, 13, 16, 1, 4, 3, 10, 19, 6, 14, 17, 40, 42, 45, 46, 47, 48, 38, 39, 37};
 static const rgb_t TX_PAL[16] = {C3(232, 178, 40), C3(20, 140, 140), C3(250, 110, 90), C3(30, 44, 96), C3(150, 230, 190), C3(110, 40, 100),
     C3(255, 140, 30), C3(40, 80, 220), C3(250, 190, 200), C3(110, 120, 40), C3(250, 240, 214), C3(190, 20, 50), C3(190, 160, 240), C3(0, 160, 110), C3(255, 200, 60), C3(24, 20, 36)};
 static inline uint32_t tx_hash(uint32_t x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
@@ -66,15 +69,18 @@ static void tx_pick_fabric(rgb_t cc, int slot, int part) {
     uint32_t ho = tx_hash(tx_id * 2654435761u + 77), hp = tx_hash(ho ^ ((uint32_t)(part + 1) * 0x9E3779B9u));
     bool wild = ho % 9 == 0;
     uint32_t pick = (hp >> 3) & 1 ? (ho >> 4) : (ho >> 10);
-    tx_kind = wild ? FAB_WILD[pick % 11] : FAB_SOFT[pick % 17];
+    tx_kind = wild ? FAB_WILD[pick % NFAB_WILD] : FAB_SOFT[pick % NFAB_SOFT];
     rgb_t sch = TX_PAL[(ho >> 20) & 15];
     tx_acc_c = wild ? sch : cmix(cc, ((ho >> 24) & 1) ? sch : cscale(cc, 0.6f), 0.4f);
     tx_str = wild ? 255 : (uint8_t)(160 + (hp >> 8) % 70);
     static const float SC[4] = {0.5f, 1, 1, 2};
     tx_scale = SC[(hp >> 12) & 3] * (tx_cls == TC_BLDG ? 0.5f : tx_cls == TC_VEH ? 1.5f : 1);
-    bool sh = tx_kind == 9 || tx_kind == 10 || tx_kind == 17 || tx_kind == 18;
+    bool sh = tx_kind == 9 || tx_kind == 10 || tx_kind == 17 || tx_kind == 18 || tx_kind == 38;
     tx_gl = sh ? 0.85f : tx_cls == TC_VEH ? 0.55f : 0.22f;
     tx_ex = sh ? 22 : tx_cls == TC_VEH ? 28 : 8;
+    static int force = -2;
+    if (force == -2) force = getenv("GR_TXK") ? atoi(getenv("GR_TXK")) : -1;   // test: one pattern on everything
+    if (force > 0) { tx_kind = (uint8_t)force; tx_str = 255; tx_acc_c = TX_PAL[(ho >> 20) & 15]; return; }
     if (tx_cls == TC_VEH) {
         if (slot == 1) { tx_kind = 18; tx_gl = 1; tx_ex = 40; }        // windows: patent
         else if (slot == 2) { tx_kind = 5; tx_gl = 0.1f; }              // tires: corduroy
