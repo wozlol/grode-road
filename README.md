@@ -1,5 +1,7 @@
 # Grode Road
 
+![Grode Road at night in the rain](docs/grode-road.jpg)
+
 A procedural driving and destruction game for Linux handhelds and the web. The world is made as you drive: cities, farms, autumn woods, pine forests, deserts, beaches and mountains, each place different from the last. Find treasure, smash things, fly, and watch out for saucers that want your car.
 
 Play it in your browser at https://woz.lol/groderoad/ or https://wozlol.github.io/grode-road/
@@ -44,7 +46,7 @@ Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up 
 
 ## Settings
 
-The Graphics page sets Draw Distance, Detail, Auto Quality (eases off when frames run late), Smooth Edges, HUD, the Frame Meter and Neon Text. Sky and Weather sets time of day, weather and the night look. World sets how hilly, curvy and busy the land is. Settings are saved on the handheld, or in your browser on the web.
+The Graphics page sets Draw Distance, Detail, Auto Quality (eases off when frames run late), Smooth Edges, HUD, the Frame Meter, Neon Text, Glass HUD and Art Texture. Art Texture puts patterns on everything: Fabric (the default) is woven, quilted, dotted, striped and sometimes wild cloth with satin, sequin and patent shine, Realistic is asphalt, grass, brick, bark, glass and paint, and None is plain flat color. Sky and Weather sets time of day, weather and the night look. World sets how hilly, curvy and busy the land is. Settings are saved on the handheld, or in your browser on the web.
 
 ## Install on a Handheld
 

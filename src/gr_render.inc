@@ -5,14 +5,14 @@
 #define NEAR_Z 0.12f
 static float fog0 = 140, fog1 = 470;   // the haze starts and is complete, nearer in rain and fog
 // ---------- the Graphics page: how far and how detailed the view is
-enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_N };
-static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD"};
-static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}};
-static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2};
+enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_N };
+static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture"};
+static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}};
+static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3};
 #ifdef SDLGL
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1};
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0};
 #else
-static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0};   // the cyberdeck: Medium, as it always was
+static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2};   // the cyberdeck: Medium, as it always was
 #endif
 static bool neon_text(void) { return gx[GX_NEON] != 0; }
 static int gx_smooth_start;   // Smooth Edges as it was at start, it changes on the next start
@@ -30,6 +30,83 @@ static float foc, midx, midy;
 static v3 cam_p;
 static float camR[9];   // rows: right, up, forward
 static v3 sunW, sunC;
+
+// ---------- Art Texture: Fabric, Realistic or None. A textured face carries a pattern kind, a scale, an accent color,
+// a strength and a shine at each corner. The graphics chip draws the pattern, so None costs nothing.
+enum { TX_FABRIC, TX_REAL, TX_NONE };
+enum { TC_THING, TC_VEH, TC_BLDG, TC_PLANT, TC_ROCK, TC_HOUSE };
+static bool tx_on;   // the next put_tri carries a texture
+static float tx_u[3], tx_v[3], tx_s[3];   // the pattern position in meters and the shine at each corner
+static uint8_t tx_kind, tx_str = 200;
+static float tx_scale = 1, tx_gl, tx_ex = 8, tx_day;
+static uint16_t tx_acc;
+static rgb_t tx_acc_c;
+static uint32_t tx_id;
+static uint8_t tx_cls, tx_role;
+#ifdef SDLGL
+static inline bool tx_live(void) { return gx[GX_ART] != TX_NONE; }
+#else
+static inline bool tx_live(void) { return false; }
+#endif
+static inline float tx_spec(v3 p, v3 n) {   // the sun's shine at one corner, n is the face's unit normal in camera space
+    if (tx_gl <= 0 || tx_day <= 0) return 0;
+    float il = 1.0f / fmaxf(vlen(p), 1e-3f);
+    v3 h = vnorm(V3(sunC.x - p.x * il, sunC.y - p.y * il, sunC.z - p.z * il));
+    float d = vdot(n, h);
+    return d <= 0 ? 0 : powf(d, tx_ex) * tx_gl * tx_day;
+}
+// Fabric: most things get a soft weave in tones of their own color, one in nine goes wild with an accent from a set of
+// chosen colors. Each thing picks two patterns and its parts take one or the other, so it reads as one piece.
+static const uint8_t FAB_SOFT[17] = {1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19};
+static const uint8_t FAB_WILD[11] = {8, 13, 16, 1, 4, 3, 10, 19, 6, 14, 17};
+static const rgb_t TX_PAL[16] = {C3(232, 178, 40), C3(20, 140, 140), C3(250, 110, 90), C3(30, 44, 96), C3(150, 230, 190), C3(110, 40, 100),
+    C3(255, 140, 30), C3(40, 80, 220), C3(250, 190, 200), C3(110, 120, 40), C3(250, 240, 214), C3(190, 20, 50), C3(190, 160, 240), C3(0, 160, 110), C3(255, 200, 60), C3(24, 20, 36)};
+static inline uint32_t tx_hash(uint32_t x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+static void tx_pick_fabric(rgb_t cc, int slot, int part) {
+    uint32_t ho = tx_hash(tx_id * 2654435761u + 77), hp = tx_hash(ho ^ ((uint32_t)(part + 1) * 0x9E3779B9u));
+    bool wild = ho % 9 == 0;
+    uint32_t pick = (hp >> 3) & 1 ? (ho >> 4) : (ho >> 10);
+    tx_kind = wild ? FAB_WILD[pick % 11] : FAB_SOFT[pick % 17];
+    rgb_t sch = TX_PAL[(ho >> 20) & 15];
+    tx_acc_c = wild ? sch : cmix(cc, ((ho >> 24) & 1) ? sch : cscale(cc, 0.6f), 0.4f);
+    tx_str = wild ? 255 : (uint8_t)(160 + (hp >> 8) % 70);
+    static const float SC[4] = {0.5f, 1, 1, 2};
+    tx_scale = SC[(hp >> 12) & 3] * (tx_cls == TC_BLDG ? 0.5f : tx_cls == TC_VEH ? 1.5f : 1);
+    bool sh = tx_kind == 9 || tx_kind == 10 || tx_kind == 17 || tx_kind == 18;
+    tx_gl = sh ? 0.85f : tx_cls == TC_VEH ? 0.55f : 0.22f;
+    tx_ex = sh ? 22 : tx_cls == TC_VEH ? 28 : 8;
+    if (tx_cls == TC_VEH) {
+        if (slot == 1) { tx_kind = 18; tx_gl = 1; tx_ex = 40; }        // windows: patent
+        else if (slot == 2) { tx_kind = 5; tx_gl = 0.1f; }              // tires: corduroy
+        else if (slot == 6) { tx_kind = 17; tx_gl = 1; tx_ex = 20; }    // chrome: lame
+    }
+}
+static void tx_pick_real(rgb_t cc, int slot, uint8_t f) {
+    int r = CR(cc), g = CG(cc), b = CB(cc), mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    bool green = g > r + 8 && g >= b, brown = r > g && g > b && mx < 190 && mx - mn > 25, gray = mx - mn < 22;
+    tx_str = 220; tx_scale = 1; tx_gl = 0.08f; tx_ex = 8; tx_acc_c = cscale(cc, 0.8f);
+    if (f & PF_WIN) { tx_kind = 29; tx_gl = 0.9f; tx_ex = 40; return; }
+    if (tx_cls == TC_VEH) {
+        if (slot == 1) { tx_kind = 29; tx_gl = 1; tx_ex = 40; }
+        else if (slot == 2) tx_kind = 35;
+        else if (slot == 6) { tx_kind = 30; tx_gl = 1; tx_ex = 24; }
+        else { tx_kind = 26; tx_gl = 0.9f; tx_ex = 32; }
+        return;
+    }
+    if (tx_cls == TC_PLANT) { if (green) { tx_kind = 27; tx_acc_c = cmix(cc, C3(200, 190, 60), 0.5f); } else tx_kind = 25; return; }
+    if (tx_cls == TC_ROCK) { tx_kind = 32; tx_scale = 0.5f; return; }
+    if (tx_cls == TC_BLDG || tx_cls == TC_HOUSE) {
+        if (tx_role & RL_DARK) { tx_kind = 28; tx_scale = 0.75f; }
+        else if (tx_cls == TC_HOUSE) tx_kind = 34;
+        else if (tx_id % 3 == 0) { tx_kind = 23; tx_scale = 0.75f; tx_acc_c = C3(200, 196, 186); }
+        else { tx_kind = 24; tx_scale = 0.5f; }
+        return;
+    }
+    if (green) { tx_kind = 27; tx_acc_c = cmix(cc, C3(200, 190, 60), 0.5f); }
+    else if (brown) tx_kind = 34;
+    else if (gray) { tx_kind = 30; tx_gl = 0.5f; tx_ex = 20; }
+    else { tx_kind = 26; tx_gl = 0.5f; tx_ex = 20; }
+}
 static rgb_t fog_c, sky_top;
 static int add_r, add_g, add_b;   // light added by a pool, in the picture's own color steps
 static bool add_mode;
@@ -202,15 +279,22 @@ static inline uint16_t shade_glow(rgb_t c, float fg) {   // lamps and fire: thei
 // A face in camera space, cut at the near plane, then filled. bias moves it nearer in depth steps, for road paint and stripes.
 static void put_tri(v3 a, v3 b, v3 c, uint16_t col, uint16_t ecol, uint8_t ef, int bias) {
     v3 P[4];
+    float U[4], Vt[4], S[4];
     int n = 0;
-    if (a.z >= NEAR_Z && b.z >= NEAR_Z && c.z >= NEAR_Z) { P[0] = a; P[1] = b; P[2] = c; n = 3; }
+    if (a.z >= NEAR_Z && b.z >= NEAR_Z && c.z >= NEAR_Z) { P[0] = a; P[1] = b; P[2] = c; n = 3; for (int i = 0; i < 3; i++) { U[i] = tx_u[i]; Vt[i] = tx_v[i]; S[i] = tx_s[i]; } }
     else {
         v3 in[3] = {a, b, c};
         for (int i = 0; i < 3; i++) {
-            v3 p = in[i], q = in[(i + 1) % 3];
+            int j = (i + 1) % 3;
+            v3 p = in[i], q = in[j];
             bool pi = p.z >= NEAR_Z, qi = q.z >= NEAR_Z;
-            if (pi) P[n++] = p;
-            if (pi != qi) { float t = (NEAR_Z - p.z) / (q.z - p.z); P[n++] = V3(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, NEAR_Z); }
+            if (pi) { P[n] = p; U[n] = tx_u[i]; Vt[n] = tx_v[i]; S[n] = tx_s[i]; n++; }
+            if (pi != qi) {
+                float t = (NEAR_Z - p.z) / (q.z - p.z);
+                P[n] = V3(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, NEAR_Z);
+                U[n] = tx_u[i] + (tx_u[j] - tx_u[i]) * t; Vt[n] = tx_v[i] + (tx_v[j] - tx_v[i]) * t; S[n] = tx_s[i] + (tx_s[j] - tx_s[i]) * t;
+                n++;
+            }
         }
         ef = 0;
         if (n < 3) return;
@@ -222,15 +306,19 @@ static void put_tri(v3 a, v3 b, v3 c, uint16_t col, uint16_t ecol, uint8_t ef, i
     if (mxx < 0 || mnx > RW || mxy < 0 || mny > RH) return;
 #ifdef SDLGL
     if (add_mode) { gl_poly_add(sx, sy, sw, n); return; }
-    gl_poly(sx, sy, sw, n, col, bias);
+    if (tx_on) {
+        float A[4];
+        for (int i = 0; i < n; i++) { float k = 1 - fog_of(P[i].z); A[i] = tx_str * (1.0f / 255) * k; S[i] *= k; }
+        gl_poly_tex(sx, sy, sw, U, Vt, S, A, n, col, bias);
+    } else gl_poly(sx, sy, sw, n, col, bias);
     nitem++;
     if (ef) for (int e = 0; e < 3; e++) if (ef & (1 << e)) { int j = (e + 1) % 3; gl_line(sx[e], sy[e], sw[e], sx[j], sy[j], sw[j], ecol, bias + 6); }
     return;
 #endif
+    (void)U; (void)Vt; (void)S;
     if (add_mode) { for (int t = 0; t < n - 2; t++) fill_tri_add(sx[0], sy[0], sw[0], sx[t + 1], sy[t + 1], sw[t + 1], sx[t + 2], sy[t + 2], sw[t + 2]); return; }
     for (int t = 0; t < n - 2; t++) fill_tri(sx[0], sy[0], sw[0], sx[t + 1], sy[t + 1], sw[t + 1], sx[t + 2], sy[t + 2], sw[t + 2], col, bias);
     nitem++;
-    if (ef) for (int e = 0; e < 3; e++) if (ef & (1 << e)) { int j = (e + 1) % 3; draw_line_z(sx[e], sy[e], sw[e], sx[j], sy[j], sw[j], ecol, bias + 6); }
 }
 static void put_square(v3 c, float size, uint16_t col, bool see_through) {   // see_through draws every other pixel, for smoke and dust
     if (c.z < NEAR_Z + 0.2f) return;
@@ -295,7 +383,24 @@ static void ground_tri(v3 a, v3 b, v3 c, rgb_t base, int lod) {
     float k = 0.58f + 0.42f * fmaxf(0, vdot(n, sunW));
     float zmax = fmaxf(ca.z, fmaxf(cb.z, cc.z));
     float zm = (ca.z + cb.z + cc.z) * (1.0f / 3);
+    if (tx_live()) {   // water, sand, rock, snow and grass each get their own cloth or their own real surface
+        bool fab = gx[GX_ART] == TX_FABRIC;
+        bool water = a.y <= 0.02f && b.y <= 0.02f && c.y <= 0.02f, sand = !water && hy < 1.2f && cur_biome != B_CITY, rock = n.y < 0.72f, snow = hy > 78 && n.y > 0.6f;
+        tx_str = 190; tx_gl = 0.05f; tx_ex = 8; tx_scale = 0.5f; tx_acc_c = cscale(col, 0.72f);
+        if (water) { tx_kind = fab ? 9 : 31; tx_gl = 0.9f; tx_ex = 40; }
+        else if (snow) { tx_kind = fab ? 11 : 33; tx_gl = 0.3f; tx_ex = 10; }
+        else if (sand) tx_kind = fab ? 5 : 22;
+        else if (rock) tx_kind = fab ? 2 : 32;
+        else if (fab) { tx_kind = cur_biome == B_CITY ? 12 : cur_biome == B_FOREST ? 15 : 7; tx_scale = tx_kind == 7 ? 0.25f : 0.5f; tx_gl = 0.25f; tx_ex = 6; if (tx_kind == 12) tx_str = 130; }
+        else { tx_kind = 21; tx_acc_c = cmix(col, C3(190, 180, 90), 0.6f); }
+        tx_acc = shade_col(tx_acc_c, k, fog_of(zm));
+        v3 nc = mat_v(camR, n);
+        tx_u[0] = a.x; tx_v[0] = a.z; tx_u[1] = b.x; tx_v[1] = b.z; tx_u[2] = c.x; tx_v[2] = c.z;
+        tx_s[0] = tx_spec(ca, nc); tx_s[1] = tx_spec(cb, nc); tx_s[2] = tx_spec(cc, nc);
+        tx_on = true;
+    }
     put_tri(ca, cb, cc, shade_col(col, k, fog_of(zm)), 0, 0, lod ? -40 : 0);
+    tx_on = false;
     (void)zmax;
     tri_count++;
 }
@@ -388,8 +493,23 @@ static void road_strip(int axis, int idx) {
                 uint16_t col = shade_col(asphalt, k, fg);
                 int key = 8;
                 (void)zmin;
-                put_tri(a, b, c, col, 0, 0, key);
-                put_tri(a, c, e, col, 0, 0, key);
+                if (tx_live()) {   // denim in Fabric, asphalt that shines when wet in Realistic
+                    bool fab = gx[GX_ART] == TX_FABRIC;
+                    tx_kind = fab ? 2 : 20; tx_scale = fab ? 0.5f : 1; tx_str = fab ? 200 : 200;
+                    tx_acc = shade_col(fab ? cmix(asphalt, C3(70, 96, 150), 0.6f) : cscale(asphalt, 0.8f), k, fg);
+                    tx_gl = fab ? 0.2f : 0.08f + fminf(1, wx.rain) * 0.8f; tx_ex = fab ? 10 : 30;
+                    v3 nc = mat_v(camR, n);
+                    tx_s[0] = tx_spec(a, nc); tx_s[1] = tx_spec(b, nc); tx_s[2] = tx_spec(c, nc);
+                    tx_u[0] = pl.x; tx_v[0] = pl.z; tx_u[1] = l.x; tx_v[1] = l.z; tx_u[2] = r.x; tx_v[2] = r.z;
+                    tx_on = true; put_tri(a, b, c, col, 0, 0, key);
+                    float s3 = tx_spec(e, nc);
+                    tx_s[1] = tx_s[2]; tx_u[1] = r.x; tx_v[1] = r.z; tx_s[2] = s3; tx_u[2] = pr.x; tx_v[2] = pr.z;
+                    put_tri(a, c, e, col, 0, 0, key);
+                    tx_on = false;
+                } else {
+                    put_tri(a, b, c, col, 0, 0, key);
+                    put_tri(a, c, e, col, 0, 0, key);
+                }
                 if (mc.z < 130 * dm) {   // the yellow middle dashes and the white edge lines, glowing cyan and pink with Neon at night
                     uint16_t yc = shade_col(C3(236, 200, 60), k, fg), wc = shade_col(C3(230, 230, 226), k, fg);
                     if (neon_f > 0.4f) { yc = shade_glow(cmix(C3(236, 200, 60), C3(255, 70, 200), neon_f), fg); wc = shade_glow(cmix(C3(230, 230, 226), C3(60, 230, 255), neon_f), fg); }
@@ -430,7 +550,11 @@ static float TV[64 * 3];
 static rgb_t win_col = C3(255, 214, 130);   // set per model at night
 static inline rgb_t edge_neon(rgb_t c) { return ((c >> 3) ^ (c >> 13)) & 1 ? C3(60, 230, 255) : C3(255, 70, 200); }
 // Draws one shape. M is the full turn and size into camera space, t is where its middle is in camera space.
+static int tx_part;   // which part of the thing, so its parts can wear different patterns
 static void draw_mesh(const Mesh *m, const float *M, v3 t, rgb_t col, rgb_t col2, uint8_t f, int bias, bool hot) {
+    bool tex = tx_live();
+    float ls0 = 1, ls1 = 1, ls2 = 1;
+    if (tex) { ls0 = sqrtf(M[0] * M[0] + M[3] * M[3] + M[6] * M[6]); ls1 = sqrtf(M[1] * M[1] + M[4] * M[4] + M[7] * M[7]); ls2 = sqrtf(M[2] * M[2] + M[5] * M[5] + M[8] * M[8]); }
     for (int i = 0; i < m->nv; i++) {
         const float *v = &m->v[i * 3];
         TV[i * 3] = M[0] * v[0] + M[1] * v[1] + M[2] * v[2] + t.x;
@@ -455,7 +579,23 @@ static void draw_mesh(const Mesh *m, const float *M, v3 t, rgb_t col, rgb_t col2
         float fg = fog_of(zm);
         uint16_t c16 = glow ? shade_glow(cc, fg) : shade_col(cc, k, fg);
         uint16_t e16 = neon_f > 0.4f ? shade_glow(edge_neon(cc), fg) : shade_col(cc, k * 0.45f, fg);
+        if (tex && !(glow && !(f & PF_WIN && lamp_f <= 0.5f))) {   // its pattern laid flat on the side the face looks most toward, in the thing's own meters
+            if (gx[GX_ART] == TX_FABRIC) tx_pick_fabric(cc, slot, tx_part); else tx_pick_real(cc, slot, f);
+            const float *va = &m->v[tr[0] * 3], *vb = &m->v[tr[1] * 3], *vc = &m->v[tr[2] * 3];
+            v3 la = V3(va[0] * ls0, va[1] * ls1, va[2] * ls2), lb = V3(vb[0] * ls0, vb[1] * ls1, vb[2] * ls2), lc = V3(vc[0] * ls0, vc[1] * ls1, vc[2] * ls2);
+            v3 ln = vcross(vsub(lb, la), vsub(lc, la));
+            float ax = fabsf(ln.x), ay = fabsf(ln.y), az = fabsf(ln.z);
+            if (ax >= ay && ax >= az) { tx_u[0] = la.z; tx_v[0] = la.y; tx_u[1] = lb.z; tx_v[1] = lb.y; tx_u[2] = lc.z; tx_v[2] = lc.y; }
+            else if (ay >= az) { tx_u[0] = la.x; tx_v[0] = la.z; tx_u[1] = lb.x; tx_v[1] = lb.z; tx_u[2] = lc.x; tx_v[2] = lc.z; }
+            else { tx_u[0] = la.x; tx_v[0] = la.y; tx_u[1] = lb.x; tx_v[1] = lb.y; tx_u[2] = lc.x; tx_v[2] = lc.y; }
+            float l = vlen(n);
+            v3 nu = l > 1e-9f ? vmul(n, 1 / l) : V3(0, 1, 0);
+            tx_s[0] = tx_spec(a, nu); tx_s[1] = tx_spec(b, nu); tx_s[2] = tx_spec(c, nu);
+            tx_acc = glow ? c16 : shade_col(tx_acc_c, k, fg);
+            tx_on = true;
+        }
         put_tri(a, b, c, c16, e16, outlines ? (m->tf[i] & 7) : 0, bias);
+        tx_on = false;
         tri_count++;
     }
 }
@@ -486,6 +626,7 @@ static void draw_model(const MPart *p, int n, const float *W, v3 pos, float sc, 
         v3 t = vadd(tc, V3(CW[0] * o.x + CW[1] * o.y + CW[2] * o.z, CW[3] * o.x + CW[4] * o.y + CW[5] * o.z, CW[6] * o.x + CW[7] * o.y + CW[8] * o.z));
         if (q->f & PF_SPIN) { float a = game_t * 2.5f; float ca = cosf(a), sa = sinf(a); v3 lo = V3(q->o[0] * ca - q->o[2] * sa, q->o[1], q->o[0] * sa + q->o[2] * ca); lo = vmul(lo, sc); t = vadd(tc, V3(CW[0] * lo.x + CW[1] * lo.y + CW[2] * lo.z, CW[3] * lo.x + CW[4] * lo.y + CW[5] * lo.z, CW[6] * lo.x + CW[7] * lo.y + CW[8] * lo.z)); }
         bool own = q->f & (PF_WIN | PF_GLOW);
+        tx_part = i; tx_role = q->role;
         draw_mesh(q->m, M, t, own ? part_col(q) : vary(part_col(q)), own ? part_col2(q) : vary(part_col2(q)), q->f, (q->f & PF_DECAL) ? 3 : 0, hot);
     }
 }
@@ -533,8 +674,10 @@ static void draw_objects(void) {
                 vary_k = 0.88f + ((hh >> 16) & 255) / 255.0f * 0.24f;
                 vary_w = pl ? (((hh >> 24) & 255) / 255.0f - 0.5f) * 0.22f : 0;
             }
+            tx_id = o->id;
+            tx_cls = pl ? TC_PLANT : o->type == P_BLDG ? TC_BLDG : (o->type == P_HOUSE || o->type == P_BARN) ? TC_HOUSE : (o->type == P_ROCK || o->type == P_BOULDER) ? TC_ROCK : TC_THING;
             draw_model(md->p, md->n, W, p, o->sc, z, 0, o->flash > 0, md->rad * o->sc > 6 ? 3 : 1);
-            paint_id = 0; vary_k = 1; vary_w = 0;
+            paint_id = 0; vary_k = 1; vary_w = 0; tx_cls = TC_THING;
         }
     }
 }
@@ -546,12 +689,14 @@ static void draw_vehicles(void) {
         if (sphere_visible(vadd(v->p, V3(0, v->d.hh * 0.5f, 0)), v->d.hl + 1 + (v->trailer ? v->td.hl * 2 : 0), &z)) {
             float W[9];
             veh_W(v, W);
+            tx_id = 0x5000u + (uint32_t)i * 7919u; tx_cls = TC_VEH;
             draw_model(v->parts, v->np, W, v->p, 1, z, 0, false, 3);
             if (v->trailer) {   // tipped so its wheels meet the ground under the axle, on hills and dips too
                 v3 hp = veh_hitch(v);
                 float gy = floor_at(v->tax.x, v->tax.z, hp.y + 2), k = (hp.y - gy) / fmaxf(v->taxle, 0.5f);
                 float TW[9]; rot_ypr(v->tyaw, asinf(fmaxf(-0.6f, fminf(0.6f, k))), 0, TW); draw_model(v->tparts, v->ntp, TW, hp, 1, z, 0, false, 3);
             }
+            tx_cls = TC_THING;
         }
     }
 }
@@ -564,6 +709,7 @@ static void draw_debris(void) {
         float RS[9], M[9];
         for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) RS[a * 3 + b] = d->R[a * 3 + b] * d->s[b];
         mat_mul(camR, RS, M);
+        tx_id = 0x9000u + (uint32_t)i; tx_part = 0;
         draw_mesh(d->m, M, to_cam(d->p), d->col, d->col2, d->f, 0, false);
     }
 }
@@ -621,7 +767,10 @@ static void render_world(int own_car) {   // own_car: 0 not drawn, 1 the parts s
     gl_bg_take();   // the sky goes behind the 3D view, the canvas is cleared for the text drawn over it
 #endif
     // the nearest things go in the list first, so when it is full the far ones are what is left out
+    tx_day = clampf(sunW.y * 4, 0, 1) * (1 - neon_f) * (1 - lamp_f * 0.8f);
+    tx_id = 1; tx_cls = TC_VEH;
     if (own_car && !pc.dead) draw_model(pcar, pcn, pc.W, pc.p, 1, own_car == 1 ? 0 : vlen(vsub(pc.p, cam_p)), own_car == 1 ? PF_FP : 0, false, 99);
+    tx_cls = TC_THING; tx_id = 3;
     draw_particles();
     draw_chest();
     int n0 = nitem;
