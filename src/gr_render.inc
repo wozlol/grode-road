@@ -47,6 +47,7 @@ static uint16_t tx_acc;
 static rgb_t tx_acc_c;
 static uint32_t tx_id;
 static uint8_t tx_cls, tx_role;
+static uint8_t tx_anim;   // 0 still, 1 breathe, 2 ripple, 3 pulse, set by the Fabric pick for each face
 static bool tx_skip;   // animals and prizes keep their own plain colors, no pattern
 #ifdef SDLGL
 static inline bool tx_live(void) { return gx[GX_ART] != TX_NONE; }
@@ -63,10 +64,11 @@ static inline float tx_spec(v3 p, v3 n) {   // the sun's shine at one corner, n 
 // Fabric: most things get a soft weave in tones of their own color, one in nine goes wild with an accent from a set of
 // chosen colors. Each thing picks two patterns and its parts take one or the other, so it reads as one piece.
 // 36 herringbone, 37 honeycomb, 38 scales, 39 tartan, 40 harlequin, 41 waves, 42 spots, 43 rings, 44 waffle, 45 stars, 46 hearts, 47 rainbow, 48 tie-dye
-#define NFAB_SOFT 25
-#define NFAB_WILD 20
-static const uint8_t FAB_SOFT[NFAB_SOFT] = {1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 36, 37, 38, 39, 41, 43, 44, 42};
-static const uint8_t FAB_WILD[NFAB_WILD] = {8, 13, 16, 1, 4, 3, 10, 19, 6, 14, 17, 40, 42, 45, 46, 47, 48, 38, 39, 37};
+// 49 leopard rosettes, 50 giraffe patches, 51 cow patches, 52 tiger stripes, 53 fins, 54 leaves, 55 snake scales, 56 winding maze like coral, 57 feathers
+#define NFAB_SOFT 32
+#define NFAB_WILD 25
+static const uint8_t FAB_SOFT[NFAB_SOFT] = {1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 36, 37, 38, 39, 41, 43, 44, 42, 49, 51, 52, 53, 54, 56, 57};
+static const uint8_t FAB_WILD[NFAB_WILD] = {8, 13, 16, 1, 4, 3, 10, 19, 6, 14, 17, 40, 42, 45, 46, 47, 48, 38, 39, 37, 49, 50, 55, 56, 51};
 static const rgb_t TX_PAL[16] = {C3(232, 178, 40), C3(20, 140, 140), C3(250, 110, 90), C3(30, 44, 96), C3(150, 230, 190), C3(110, 40, 100),
     C3(255, 140, 30), C3(40, 80, 220), C3(250, 190, 200), C3(110, 120, 40), C3(250, 240, 214), C3(190, 20, 50), C3(190, 160, 240), C3(0, 160, 110), C3(255, 200, 60), C3(24, 20, 36)};
 static inline uint32_t tx_hash(uint32_t x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
@@ -80,7 +82,12 @@ static void tx_pick_fabric(rgb_t cc, int slot, int part) {
     tx_str = wild ? 255 : (uint8_t)(160 + (hp >> 8) % 70);
     static const float SC[4] = {0.5f, 1, 1, 2};
     tx_scale = SC[(hp >> 12) & 3] * (tx_cls == TC_BLDG ? 0.5f : tx_cls == TC_VEH ? 1.5f : 1);
-    bool sh = tx_kind == 9 || tx_kind == 10 || tx_kind == 17 || tx_kind == 18 || tx_kind == 38;
+    bool sh = tx_kind == 9 || tx_kind == 10 || tx_kind == 17 || tx_kind == 18 || tx_kind == 38 || tx_kind == 53 || tx_kind == 55;
+    {   // a rare few move: rings and spots more often, 1 breathe, 2 ripple, 3 pulse
+        bool round = tx_kind == 43 || tx_kind == 42 || tx_kind == 38 || tx_kind == 49 || tx_kind == 8 || tx_kind == 13;
+        uint32_t ha = tx_hash(ho ^ 0x5bd1e995u);
+        tx_anim = (uint8_t)((ha % (round ? 4 : 13)) == 0 ? 1 + (ha >> 8) % 3 : 0);
+    }
     tx_gl = sh ? 0.85f : tx_cls == TC_VEH ? 0.55f : 0.22f;
     tx_ex = sh ? 22 : tx_cls == TC_VEH ? 28 : 8;
     static int force = -2;
@@ -622,7 +629,7 @@ static void draw_mesh(const Mesh *m, const float *M, v3 t, rgb_t col, rgb_t col2
             tx_on = true;
         }
         put_tri(a, b, c, c16, e16, outlines ? (m->tf[i] & 7) : 0, bias);
-        tx_on = false;
+        tx_on = false; tx_anim = 0;
         tri_count++;
     }
 }
