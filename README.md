@@ -42,6 +42,10 @@ Change View steps through hood, bumper and five chase distances. Camera Nearer a
 
 Every button and key can be changed on the Controls page, in the garage or the menu. Choose a row and press the new button or key. Learn Buttons asks for each action in turn: press the button you want, or the current one to keep it. Esc or Menu cancels and puts every button back, Backspace goes back a step. Reset to Defaults restores everything.
 
+## Cars
+
+Pick a car in the garage: Steel Wedge, Low Wedge, Wide Strakes, or The Fin, a long late fifties cruiser with tailfins, chrome bumpers, twin headlamps and bullet tail lamps. Each has its own paint, wheels, wing and stripe. On The Fin the stripe colors the side cove.
+
 ## Flying
 
 Press L1 and R1 together, or F, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Press the same buttons again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer.

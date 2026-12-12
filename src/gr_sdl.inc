@@ -1214,6 +1214,17 @@ int main(int argc, char **argv) {
         if (getenv("GR_PAGE")) { page_back = ST_TITLE; state = (state_t)atoi(getenv("GR_PAGE")); }
         if (getenv("GR_WIZ")) { wz_start(); wz_i = 2; }   // test: Learn Buttons at its third step
         if (getenv("GR_CARRY")) { ufo.st = UF_CARRY; ufo.var = 0; ufo.p = vadd(pc.p, V3(0, 25, 0)); pc.p = vadd(ufo.p, V3(0, -5, 0)); ufo.goal = pc.p; ufo.t = 0; }   // test: a saucer already carrying the car
+        if (getenv("GR_BRIDGE")) {   // test: on the lower road, facing the nearest bridge from GR_BRIDGE meters away
+            int bk = 99, bj = 0, k0 = (int)floorf(pc.p.x / NS_SP + 0.5f), j0 = (int)floorf(pc.p.z / EW_SP + 0.5f);
+            for (int r = 0; r < 12 && bk == 99; r++) for (int j = -r; j <= r && bk == 99; j++) for (int k = -r; k <= r; k++) if (bridge_on(k0 + k, j0 + j)) { bk = k0 + k; bj = j0 + j; break; }
+            if (bk != 99) {
+                float zc = ew_z(bj, bk * NS_SP), xc = ns_x(bk, zc), back = (float)atof(getenv("GR_BRIDGE"));
+                zc = ew_z(bj, xc); xc = ns_x(bk, zc);
+                chunks_update(xc, zc - back, 1000);
+                place_on_road(ns_x(bk, zc - back), zc - back, 0);
+                pc.yaw = atan2f(ns_x(bk, zc) - pc.p.x, zc - pc.p.z);
+            }
+        }
         if (getenv("GR_GARAGE") || getenv("GR_ROOF")) {   // test: start at the foot of a parking garage ramp, or over a building roof
             bool roof = getenv("GR_ROOF") != NULL, done = false;
             for (int r = 1; r < 40 && !done; r++) {

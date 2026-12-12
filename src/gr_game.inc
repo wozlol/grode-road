@@ -162,7 +162,7 @@ static const int PRESET[NPRESET][TU_N] = {
 };
 static int nearest(const float *v, int n, float x) { int b = 0; for (int i = 1; i < n; i++) if (fabsf(v[i] - x) < fabsf(v[b] - x)) b = i; return b; }
 static void stock_tune(int *t) {
-    const CarDims *d = &CDIM[spec.model % 3];
+    const CarDims *d = &CDIM[spec.model % 4];
     t[TU_TOP] = nearest(TOP_MPH, 9, d->top * 2.237f); t[TU_ACC] = nearest(ACC_V, 10, d->accel); t[TU_CURVE] = CV_EVEN; t[TU_GRIP] = nearest(GRIP_V, 10, d->grip);
     t[TU_BRAKE] = 3; t[TU_STEER] = 2; t[TU_SLIDE] = 1; t[TU_TOUGH] = 1; t[TU_AIR] = 1; t[TU_ROCKET] = 1;
 }
@@ -365,7 +365,7 @@ static void build_player(void) {
     mset(pcar, 48);
     build_sports(&spec);
     pcn = cmn;
-    cdim = CDIM[spec.model % 3];
+    cdim = CDIM[spec.model % 4];
     tune_apply();
 }
 

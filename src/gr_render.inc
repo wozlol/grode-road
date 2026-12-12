@@ -489,7 +489,7 @@ static void road_strip(int axis, int idx) {
     float s0 = axis == 0 ? cam_p.z : cam_p.x;
     v3 pp = V3(0, 0, 0), pl = pp, pr = pp, pol = pp, por = pp;
     float ptx = 0, ptz = 0, ps = 0;
-    bool have = false;
+    bool have = false, pland = false;
     float reach = fmaxf(440, fog1 + 60), dm = det_mul();
     float s = floorf((s0 - reach) / 64) * 64;   // points sit on a fixed grid along the road, so nothing slides as the camera moves
     while (s < s0 + reach) {
@@ -503,6 +503,7 @@ static void road_strip(int axis, int idx) {
         float so = ROAD_HW + 2.4f;
         v3 ol = V3(p.x - tz * so, 0, p.z + tx * so), orr = V3(p.x + tz * so, 0, p.z - tx * so);
         ol.y = fminf(p.y - 0.5f, ground_h(ol.x, ol.z) - 0.05f); orr.y = fminf(p.y - 0.5f, ground_h(orr.x, orr.z) - 0.05f);
+        bool land = p.y - ground_h(p.x, p.z) < 1.2f;   // on a bridge deck there are no shoulders, so the road below passes under
         if (have) {
             v3 mid = vmul(vadd(p, pp), 0.5f);
             v3 mc = to_cam(mid);
@@ -531,7 +532,7 @@ static void road_strip(int axis, int idx) {
                     put_tri(a, b, c, col, 0, 0, key);
                     put_tri(a, c, e, col, 0, 0, key);
                 }
-                if (mc.z < 260) {   // gravel shoulders sloping down to the land on both sides
+                if (mc.z < 260 && land && pland) {   // gravel shoulders sloping down to the land on both sides
                     uint16_t gc = shade_col(gravel, k * 0.92f, fg);
                     v3 A = to_cam(pol), B = to_cam(ol);
                     put_tri(A, B, b, gc, 0, 0, 2); put_tri(A, b, a, gc, 0, 0, 2);
@@ -563,7 +564,7 @@ static void road_strip(int axis, int idx) {
                 }
             }
         }
-        pp = p; pl = l; pr = r; pol = ol; por = orr; ptx = tx; ptz = tz; ps = s; have = true;
+        pp = p; pl = l; pr = r; pol = ol; por = orr; pland = land; ptx = tx; ptz = tz; ps = s; have = true;
         float ns = s + step;
         float d2 = fabsf(ns - s0), st2 = d2 < 100 * dm ? 8 : d2 < 220 * dm ? 16 : d2 < 500 ? 32 : 64;
         s = ceilf(ns / st2 - 0.001f) * st2;   // stay on the grid of the next step size
