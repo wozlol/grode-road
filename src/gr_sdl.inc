@@ -23,7 +23,8 @@
     X(void, glClear, (GLbitfield)) X(void, glEnable, (GLenum)) X(void, glDisable, (GLenum)) X(void, glDepthFunc, (GLenum)) X(void, glDepthMask, (GLboolean)) \
     X(void, glBlendFunc, (GLenum, GLenum)) X(void, glStencilFunc, (GLenum, GLint, GLuint)) X(void, glStencilOp, (GLenum, GLenum, GLenum)) \
     X(void, glLineWidth, (GLfloat)) X(void, glPixelStorei, (GLenum, GLint)) X(const GLubyte *, glGetString, (GLenum)) \
-    X(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *)) X(void, glGetIntegerv, (GLenum, GLint *)) X(void, glGetFloatv, (GLenum, GLfloat *))
+    X(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *)) X(void, glGetIntegerv, (GLenum, GLint *)) X(void, glGetFloatv, (GLenum, GLfloat *)) \
+    X(void, glCopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) X(void, glUniform1f, (GLint, GLfloat))
 #define X(ret, name, args) static ret(GL_APIENTRY *p_##name) args;
 GLFUNCS
 #undef X
@@ -70,6 +71,8 @@ GLFUNCS
 #define glReadPixels p_glReadPixels
 #define glGetIntegerv p_glGetIntegerv
 #define glGetFloatv p_glGetFloatv
+#define glCopyTexSubImage2D p_glCopyTexSubImage2D
+#define glUniform1f p_glUniform1f
 static bool gl_load(void) {
     bool ok = true;
 #define X(ret, name, args) p_##name = (ret(GL_APIENTRY *) args)SDL_GL_GetProcAddress(#name); if (!p_##name) { SDL_Log("missing %s", #name); ok = false; }
@@ -82,7 +85,7 @@ static bool gl_load(void) {
 // ---------- batches of 3D faces
 typedef struct { float x, y, z; uint8_t r, g, b, a; } GV;
 typedef struct { GV *v; int n, cap; } Batch;
-enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_GLOW, BT_N };   // BT_GLOW: soft glows and flares, added to what is behind   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
+enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_GLOW, BT_SOFT, BT_N };   // BT_SOFT: soft round puffs of smoke, dust and spray, blended over what is behind   // BT_GLOW: soft glows and flares, added to what is behind   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
 static Batch bat[BT_N];
 static int scr_w = 640, scr_h = 480;   // the screen in pixels
 static GLuint prog_c, prog_t, vbo, tex_bg, tex_ov;
@@ -168,13 +171,34 @@ static void gl_flare(float sx, float sy, float len, float th, float w, int cr, i
         for (int k = 1; k <= 6; k++) v[-k].z = z;
     }
 }
-static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n) {
+static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n, const float *wt) {   // wt: how much light at each corner, or all of it
     int r = add_r * 8, g = add_g * 4, b = add_b * 8;
     uint16_t c = rgb565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
     GV *v = bat_room(&bat[BT_ADD], (n - 2) * 3);
     for (int t = 0; t < n - 2; t++) {
         int idx[3] = {0, t + 1, t + 2};
-        for (int k = 0; k < 3; k++) gv_set(v++, sx[idx[k]], sy[idx[k]], zdepth(sw[idx[k]], 0), c, 255);
+        for (int k = 0; k < 3; k++) {
+            int i = idx[k];
+            if (wt) { float w = fmaxf(0, wt[i]); int rr = (int)(r * w), gg = (int)(g * w), bb = (int)(b * w); gvc(v, sx[i], sy[i], rr > 255 ? 255 : rr, gg > 255 ? 255 : gg, bb > 255 ? 255 : bb, 255); v->z = zdepth(sw[i], 0); v++; }
+            else gv_set(v++, sx[i], sy[i], zdepth(sw[i], 0), c, 255);
+        }
+    }
+}
+// A soft round puff: a color fading to nothing at the rim, blended over what is behind. a is how solid its middle is, 0 to 1.
+static void gl_soft(float sx, float sy, float r, float w, int cr, int cg, int cb, float a) {
+    if (r < 0.5f || a < 0.01f || sx + r < 0 || sx - r > RW || sy + r < 0 || sy - r > RH) return;
+    cr = cr > 255 ? 255 : cr < 0 ? 0 : cr; cg = cg > 255 ? 255 : cg < 0 ? 0 : cg; cb = cb > 255 ? 255 : cb < 0 ? 0 : cb;
+    const int N = 10;
+    GV *v = bat_room(&bat[BT_SOFT], N * 9);
+    float z = zdepth(w, 0), ri = r * 0.4f;
+    int A = (int)(fminf(1, a) * 255), Am = (int)(fminf(1, a) * 150);
+    for (int i = 0; i < N; i++) {
+        float a0 = i * 6.2832f / N, a1 = (i + 1) * 6.2832f / N, c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+        float ax = sx + c0 * ri, ay = sy + s0 * ri, bx = sx + c1 * ri, by = sy + s1 * ri, ox = sx + c0 * r, oy = sy + s0 * r, px = sx + c1 * r, py = sy + s1 * r;
+        gvc(v++, sx, sy, cr, cg, cb, A); gvc(v++, ax, ay, cr, cg, cb, Am); gvc(v++, bx, by, cr, cg, cb, Am);
+        gvc(v++, ax, ay, cr, cg, cb, Am); gvc(v++, ox, oy, cr, cg, cb, 0); gvc(v++, px, py, cr, cg, cb, 0);
+        gvc(v++, ax, ay, cr, cg, cb, Am); gvc(v++, px, py, cr, cg, cb, 0); gvc(v++, bx, by, cr, cg, cb, Am);
+        for (int k = 1; k <= 9; k++) v[-k].z = z;
     }
 }
 static void gl_hud_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t col) {
@@ -396,6 +420,30 @@ static const char *FS_A =
     "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec2 v_t; uniform sampler2D u_tex; uniform vec4 u_col;\n"
     "void main() { gl_FragColor = vec4(u_col.rgb, u_col.a * texture2D(u_tex, v_t).a); }\n";
 static GLuint prog_a, tex_title, tex_paused;
+// Realism: the finished 3D view is copied and laid back over itself with soft glow from bright things (bloom), a filmic color curve,
+// a little softness, and darker corners. Level 1 Soft, 2 Rich, 3 Max. Off skips all of it.
+static const char *FS_P =
+    "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec2 v_t; uniform sampler2D u_tex; uniform vec4 u_p;\n"
+    "vec3 tp(vec2 o) { return texture2D(u_tex, vec2(v_t.x, 1.0 - v_t.y) + o).rgb; }\n"
+    "vec3 br(vec3 c) { float l = max(c.r, max(c.g, c.b)); return c * smoothstep(0.72, 1.0, l); }\n"
+    "void main() { vec2 px = u_p.xy; float lv = u_p.z;\n"
+    "  vec3 c = tp(vec2(0.0)); vec3 b = vec3(0.0); vec3 s = vec3(0.0);\n"
+    "  float r1 = 2.5 + lv * 1.5;\n"
+    "  for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854 + 0.39; vec3 t = tp(vec2(cos(a), sin(a)) * px * r1); b += br(t); s += t; }\n"
+    "  b *= 0.125; s *= 0.125;\n"
+    "  if (lv > 1.5) { vec3 b2 = vec3(0.0); float r2 = r1 * 3.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; b2 += br(tp(vec2(cos(a), sin(a)) * px * r2)); } b = b * 0.6 + b2 * 0.1; }\n"
+    "  if (lv > 2.5) { vec3 b3 = vec3(0.0); float r3 = r1 * 7.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854 + 0.2; b3 += br(tp(vec2(cos(a), sin(a)) * px * r3)); } b += b3 * 0.07; }\n"
+    "  c = mix(c, max(c, s), 0.06 + 0.04 * lv);\n"   // soft light: a blurred copy lightens the picture a little, softening hard edges
+    "  c += b * (0.35 + 0.2 * lv);\n"
+    "  vec3 x = c * 1.2; vec3 f = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);\n"   // a filmic curve: rich middle, highlights roll off softly
+    "  c = mix(c, f, 0.3 + 0.12 * lv);\n"
+    "  float g = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(g), c, 1.06 + 0.03 * lv);\n"
+    "  c += (vec3(0.02, 0.01, -0.01) * g - vec3(0.0, 0.004, -0.012) * (1.0 - g)) * lv;\n"   // warm light, cool shade
+    "  vec2 d = v_t - 0.5; c *= 1.0 - (0.14 + 0.05 * lv) * dot(d, d) * 2.2;\n"
+    "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }\n";
+static GLuint prog_p, tex_scene;
+static GLint u_tex_p, u_p_p;
+static int scene_w, scene_h;
 static GLint u_sc_a, u_tex_a, u_col_a;
 static float title_x, title_y, title_w;
 static bool title_want;
@@ -452,6 +500,9 @@ static void gl_setup(void) {
     tex_ov = gl_tex();
     prog_a = gl_program(VS_A, FS_A);
     u_sc_a = glGetUniformLocation(prog_a, "u_sc"); u_tex_a = glGetUniformLocation(prog_a, "u_tex"); u_col_a = glGetUniformLocation(prog_a, "u_col");
+    prog_p = gl_program(VS_T, FS_P);
+    u_tex_p = glGetUniformLocation(prog_p, "u_tex"); u_p_p = glGetUniformLocation(prog_p, "u_p");
+    tex_scene = gl_tex();
     tex_title = gl_tex();
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -541,6 +592,8 @@ static void gl_present(void) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthFunc(GL_LESS);
     draw_batch(&bat[BT_SEE], GL_TRIANGLES);
+    glDepthFunc(GL_LEQUAL);
+    draw_batch(&bat[BT_SOFT], GL_TRIANGLES);   // puffs, blended, behind anything nearer
     glBlendFunc(GL_ONE, GL_ONE);   // pools of light add to what is there, never to the open sky
     glDepthFunc(GL_LEQUAL);
     glStencilFunc(GL_EQUAL, 1, 0xFF);
@@ -559,6 +612,27 @@ static void gl_present(void) {
         gv_set(v++, 0, 0, 0, c, 255); gv_set(v++, W, 0, 0, c, 255); gv_set(v++, W, H, 0, c, 255);
         gv_set(v++, 0, 0, 0, c, 255); gv_set(v++, W, H, 0, c, 255); gv_set(v++, 0, H, 0, c, 255);
         draw_batch(q, GL_TRIANGLES);
+    }
+    if (gx[GX_REAL] && !(dbg & 4)) {   // Realism: the view copied and laid back with glow, color and soft light
+        glBindTexture(GL_TEXTURE_2D, tex_scene);
+        if (scene_w != scr_w || scene_h != scr_h) {
+            scene_w = scr_w; scene_h = scr_h;
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, scr_w, scr_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+        }
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, scr_w, scr_h);
+        glDisable(GL_BLEND);
+        glUseProgram(prog_p);
+        glUniform1i(u_tex_p, 0); glUniform4f(u_p_p, 1.0f / scr_w * scr_h / 480.0f, 1.0f / scr_h * scr_h / 480.0f, (float)gx[GX_REAL], 0);
+        static const float Q[] = {-1, -1, 0, 0, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 0};
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof Q, Q, GL_STREAM_DRAW);
+        glDisableVertexAttribArray(1);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, (void *)0);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glEnable(GL_BLEND);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (bat[BT_GLASS].n) {   // the glass panels go under the canvas, so the text sits on them
