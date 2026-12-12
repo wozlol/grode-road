@@ -116,6 +116,7 @@ static void draw_hud(void) {
         int sw = 8 + text_w(F1, b) + text_w(F0, "MPH");
         if (pc.cruise) sw += text_w(F0, "Cruise 000") + 6;
         if (hand_on) sw += text_w(F0, "Handbrake") + 6;
+        if (ufo_holds()) sw += text_w(F0, "Saucer Has You") + 6;
         gl_glass(1, 1, sw, 19, 0);
         char m[24], c2[24];
         snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "$%d", coins);
@@ -128,6 +129,7 @@ static void draw_hud(void) {
     int hx = 6 + text_w(F1, b) + text_w(F0, "MPH ") + 2;
     if (pc.cruise) { char cb[24]; snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); text(F0, cb, hx, 6, GOLD); hx += text_w(F0, cb) + 6; }
     if (hand_on) text(F0, "Handbrake", hx, 6, rgb565(255, 86, 70));   // shown while the handbrake is held
+    if (ufo_holds()) text(F0, "Saucer Has You", hx, 6, rgb565(120, 255, 140));   // shown while a saucer carries the car
     snprintf(b, sizeof b, "%d", mayhem);
     text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD);
     snprintf(b, sizeof b, "$%d", coins);
