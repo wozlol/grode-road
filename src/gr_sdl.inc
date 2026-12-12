@@ -115,6 +115,30 @@ static void gl_poly(const float *sx, const float *sy, const float *sw, int n, ui
         for (int k = 0; k < 3; k++) gv_set(v++, sx[idx[k]], sy[idx[k]], zdepth(sw[idx[k]], bias), col, 255);
     }
 }
+// Textured faces: the depth w goes to the graphics chip too so patterns stay true in perspective. The pattern position
+// is cut back by whole 64 m steps, every pattern repeats on 64 m, so far from the start there is no loss of detail.
+typedef struct { float x, y, z, w, u, v, k, s; uint8_t r, g, b, a, ar, ag, ab, sp; } TXV;
+static TXV *txv;
+static int txn, txcap;
+static void gl_poly_tex(const float *sx, const float *sy, const float *sw, const float *tu, const float *tv, const float *ts, const float *ta, int n, uint16_t col, int bias) {
+    int need = (n - 2) * 3;
+    if (txn + need > txcap) { txcap = (txn + need) * 2; txv = realloc(txv, sizeof(TXV) * (size_t)txcap); }
+    float u0 = floorf(tu[0] / 64) * 64, v0 = floorf(tv[0] / 64) * 64;
+    uint8_t r = (uint8_t)(((col >> 11) & 31) * 255 / 31), g = (uint8_t)(((col >> 5) & 63) * 255 / 63), b = (uint8_t)((col & 31) * 255 / 31);
+    uint16_t a = tx_acc;
+    uint8_t ar = (uint8_t)(((a >> 11) & 31) * 255 / 31), ag = (uint8_t)(((a >> 5) & 63) * 255 / 63), ab = (uint8_t)((a & 31) * 255 / 31);
+    for (int t = 0; t < n - 2; t++) {
+        int idx[3] = {0, t + 1, t + 2};
+        for (int k = 0; k < 3; k++) {
+            int i = idx[k];
+            TXV *q = &txv[txn++];
+            q->x = sx[i]; q->y = sy[i]; q->z = zdepth(sw[i], bias); q->w = 1.0f / sw[i];
+            q->u = tu[i] - u0; q->v = tv[i] - v0; q->k = tx_kind; q->s = tx_scale;
+            q->r = r; q->g = g; q->b = b; q->a = (uint8_t)(fminf(1, fmaxf(0, ta[i])) * 255);
+            q->ar = ar; q->ag = ag; q->ab = ab; q->sp = (uint8_t)(fminf(1, fmaxf(0, ts[i])) * 255);
+        }
+    }
+}
 static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n) {
     int r = add_r * 8, g = add_g * 4, b = add_b * 8;
     uint16_t c = rgb565(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
@@ -202,6 +226,89 @@ static const char *FS_G =
     "  + tap(vec2(3.2, 0.0), 0.6) + tap(vec2(-3.2, 0.0), 0.6) + tap(vec2(0.0, 3.2), 0.6) + tap(vec2(0.0, -3.2), 0.6)\n"
     "  + tap(vec2(4.0, 3.0), 0.35) + tap(vec2(-4.0, 3.0), 0.35) + tap(vec2(4.0, -3.0), 0.35) + tap(vec2(-4.0, -3.0), 0.35);\n"
     "  s = mix(vec3(dot(s, vec3(0.333))), s, 1.7); gl_FragColor = vec4(max(s, 0.0) * 0.24, 1.0); }\n";
+// The patterns. 1 to 19 are cloth for Fabric, 20 to 35 are surfaces for Realistic. Each fades out before it is fine enough to shimmer.
+static const char *VS_X =
+    "attribute vec4 a_p; attribute vec4 a_c; attribute vec4 a_a; attribute vec4 a_t; uniform vec2 u_sc; uniform vec4 u_k;\n"
+    "varying vec4 v_c; varying vec4 v_a; varying vec4 v_t; varying float v_px;\n"
+    "void main() { float w = a_p.w; gl_Position = vec4((a_p.x * u_sc.x - 1.0) * w, (1.0 - a_p.y * u_sc.y) * w, a_p.z * w, w);\n"
+    "  v_c = a_c; v_a = a_a; v_t = a_t; v_px = w * u_k.x; }\n";
+static const char *FS_X =
+    "#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n#endif\n"
+    "varying vec4 v_c; varying vec4 v_a; varying vec4 v_t; varying float v_px; uniform vec4 u_k;\n"
+    "float P0; float px;\n"
+    "float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n"
+    "float vn(vec2 p, float f) { vec2 q = p * f; vec2 i = floor(q); vec2 u = fract(q); u = u * u * (3.0 - 2.0 * u); float P = P0 * f;\n"
+    "  vec2 a = mod(i, P); vec2 b = mod(i + 1.0, P);\n"
+    "  return mix(mix(h(a), h(vec2(b.x, a.y)), u.x), mix(h(vec2(a.x, b.y)), h(b), u.x), u.y); }\n"
+    "float hc(vec2 p, float f) { return h(mod(floor(p * f), P0 * f)); }\n"
+    "float fd(float f) { return clamp(2.0 - f * px * 7.0, 0.0, 1.0); }\n"
+    "float sq(float x, float d, float f) { float e = min(f * px * 2.0, 0.5); float t = abs(fract(x) - 0.5) * 2.0; return smoothstep(d - e, d + e, t); }\n"
+    "void main() {\n"
+    "  vec2 p = v_t.xy * v_t.w; px = v_px * v_t.w; P0 = 64.0 * v_t.w;\n"
+    "  float k = floor(v_t.z + 0.5); float pat = 0.0; float acc = 0.0; float shn = 1.0; float spk = 0.0;\n"
+    "  if (k < 10.5) {\n"
+    "   if (k < 1.5) { float a = sq(p.x * 2.0, 0.45, 2.0); float b = sq(p.y * 2.0, 0.45, 2.0); float l = max(1.0 - sq(p.x * 4.0, 0.1, 4.0), 1.0 - sq(p.y * 4.0, 0.1, 4.0));\n"
+    "     pat = (a + b) * 0.22 - 0.22; acc = a * b * 0.75 + l * 0.5 * fd(4.0); }\n"
+    "   else if (k < 2.5) { float t = sq((p.x + p.y) * 6.0, 0.5, 6.0); pat = ((t - 0.5) * 0.35 + (vn(p, 8.0) - 0.5) * 0.2) * fd(6.0); acc = (1.0 - t) * 0.25 * fd(6.0); }\n"
+    "   else if (k < 3.5) { vec2 g = p * 3.0; g.x += 0.5 * mod(floor(g.y), 2.0); vec2 q = fract(g) - 0.5; float e = min(px * 6.0, 0.3);\n"
+    "     float m = 1.0 - smoothstep(0.2 - e, 0.2 + e, length(q)); acc = m * fd(3.0); pat = -0.06 * m; }\n"
+    "   else if (k < 4.5) { float y = p.y * 2.0 + abs(fract(p.x * 2.0) - 0.5); float s = sq(y, 0.5, 2.0); acc = s * 0.85; pat = (s - 0.5) * 0.1; }\n"
+    "   else if (k < 5.5) { float r = abs(sin(6.2832 * p.x * 4.0)); pat = (sqrt(r) - 0.65) * 0.5 * fd(4.0); shn = 1.5; }\n"
+    "   else if (k < 6.5) { vec2 g = p * 2.0; float c = mod(floor(g.x) + floor(g.y), 2.0); vec2 f = fract(g);\n"
+    "     float m = abs(c - step(1.0, f.x + f.y) * step(abs(f.x - f.y), 0.35)); acc = m * 0.9 * fd(3.0); }\n"
+    "   else if (k < 7.5) { float a = fract(p.x + p.y); float b = fract(p.x - p.y); float pf = sin(a * 3.1416) * sin(b * 3.1416); pat = (pf - 0.6) * 0.5;\n"
+    "     float st = (1.0 - smoothstep(0.0, 0.04 + px * 2.0, min(min(a, 1.0 - a), min(b, 1.0 - b)))) * step(0.5, fract(p.x * 8.0)) * fd(8.0); acc = st; shn = 0.5 + pf; }\n"
+    "   else if (k < 8.5) { float y = p.y * 3.0 + abs(fract(p.x * 1.5) - 0.5) * 2.0 + (vn(p, 4.0) - 0.5) * 0.5; float bd = mod(floor(y), 3.0);\n"
+    "     acc = step(0.5, bd) * step(bd, 1.5); pat = step(1.5, bd) * -0.3 + 0.08; }\n"
+    "   else if (k < 9.5) { pat = sin(6.2832 * p.x * 0.5 + gl_FragCoord.y * 0.03) * 0.1; shn = 2.6; }\n"
+    "   else { vec2 q = fract(p * 8.0) - 0.5; float r = hc(p, 8.0); float d = 1.0 - smoothstep(0.36, 0.46, length(q)); float f8 = fd(8.0);\n"
+    "     pat = d * (r - 0.5) * 0.5 * f8; acc = d * 0.35 * f8; spk = d * step(0.94, fract(r * 13.0 + u_k.y * 0.8)) * 1.2 * f8; shn = 2.0; }\n"
+    "  } else if (k < 19.5) {\n"
+    "   if (k < 11.5) { pat = (vn(p, 6.0) - 0.5) * 0.35 * fd(6.0) - 0.05; shn = 0.4; }\n"
+    "   else if (k < 12.5) { vec2 g = p * 2.0; float c = mod(floor(g.x) + floor(g.y), 2.0); vec2 f = fract(g); float x = mix(f.x, f.y, c);\n"
+    "     pat = (sq(x * 4.0, 0.5, 8.0) - 0.5) * 0.35 * fd(8.0) + (c - 0.5) * 0.08; }\n"
+    "   else if (k < 13.5) { vec2 g = p * 5.0; vec2 ci = mod(floor(g), P0 * 5.0); float r = h(ci); vec2 o = vec2(h(ci + 3.1), h(ci + 7.7));\n"
+    "     vec2 q = fract(g) - 0.5 - (o - 0.5) * 0.45; float d = length(q); float ch = (1.0 - smoothstep(0.13 + r * 0.1, 0.16 + r * 0.1 + px * 5.0, d)) * fd(5.0);\n"
+    "     acc = ch * step(0.5, r); pat = ch * step(r, 0.5) * -0.45 + ch * step(r, 0.2) * 0.9; }\n"
+    "   else if (k < 14.5) { float s = sq(p.x * 2.0, 0.5, 2.0); acc = s * 0.9; pat = -(1.0 - sq(p.x * 2.0 + 0.5, 0.06, 2.0)) * 0.3 * fd(4.0); }\n"
+    "   else if (k < 15.5) { pat = (vn(p, 3.0) * 0.6 + vn(p, 12.0) * 0.4 * fd(12.0) - 0.5) * 0.6; }\n"
+    "   else if (k < 16.5) { float a = p.x + p.y * 0.5; float b = p.x - p.y * 0.5; acc = mod(floor(a) + floor(b), 2.0) * 0.85 * fd(2.0);\n"
+    "     pat = max(1.0 - sq(a * 2.0, 0.06, 2.0), 1.0 - sq(b * 2.0, 0.06, 2.0)) * 0.35 * fd(4.0); }\n"
+    "   else if (k < 17.5) { pat = (sq((p.x + p.y) * 16.0, 0.5, 16.0) - 0.5) * 0.25 * fd(16.0) + (vn(p, 6.0) - 0.5) * 0.2; shn = 3.0;\n"
+    "     spk = step(0.97, h(mod(floor(p * 24.0), P0 * 24.0) + floor(u_k.y * 3.0))) * fd(24.0) * 0.8; }\n"
+    "   else if (k < 18.5) { pat = (vn(p, 2.0) - 0.5) * 0.08; shn = 3.5; }\n"
+    "   else { float a = sin(6.2832 * (p.x * 2.0 + 0.25 * sin(6.2832 * p.y * 2.0))); float b = sin(6.2832 * (p.y * 2.0 + 0.25 * sin(6.2832 * p.x * 2.0)));\n"
+    "     float m = smoothstep(0.3, 0.6, a * b); acc = m * 0.8 * fd(2.0); pat = a * b * 0.08; shn = 1.0 + m; }\n"
+    "  } else if (k < 27.5) {\n"
+    "   if (k < 20.5) { float n = vn(p, 2.0) * 0.5 + vn(p, 8.0) * 0.3 * fd(8.0) + (hc(p, 32.0) - 0.5) * 0.6 * fd(32.0); pat = (n - 0.4) * 0.4; }\n"
+    "   else if (k < 21.5) { float n = vn(p, 0.5) * 0.5 + vn(p, 2.0) * 0.3 + vn(p, 8.0) * 0.2 * fd(8.0); pat = (n - 0.5) * 0.55; acc = smoothstep(0.55, 0.85, vn(p, 0.25)) * 0.55; }\n"
+    "   else if (k < 22.5) { float n = vn(p, 1.0) * 0.5 + (hc(p, 32.0) - 0.5) * 0.5 * fd(32.0); pat = (n - 0.25) * 0.25 + sin(6.2832 * (p.x + vn(p, 0.5) * 0.8)) * 0.06; }\n"
+    "   else if (k < 23.5) { vec2 g = vec2(p.x * 2.0, p.y * 6.0); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = fract(g);\n"
+    "     float mo = 1.0 - smoothstep(0.0, 0.07 + px * 6.0, min(min(f.x, 1.0 - f.x) * 0.33, min(f.y, 1.0 - f.y))); acc = mo * fd(6.0);\n"
+    "     pat = ((h(mod(floor(g), P0 * 6.0)) - 0.5) * 0.3 + (vn(p, 8.0) - 0.5) * 0.2) * fd(6.0); }\n"
+    "   else if (k < 24.5) { vec2 f = fract(p * 0.5); float sm = 1.0 - smoothstep(0.0, 0.015 + px, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));\n"
+    "     pat = (vn(p, 1.0) - 0.5) * 0.2 + (vn(p, 8.0) - 0.5) * 0.15 * fd(8.0) - sm * 0.35; }\n"
+    "   else if (k < 25.5) { pat = (vn(p * vec2(1.0, 0.12), 8.0) - 0.5) * 0.6 * fd(8.0); }\n"
+    "   else if (k < 26.5) { pat = 0.0; shn = 2.2; }\n"
+    "   else { float n = vn(p, 3.0); pat = (smoothstep(0.3, 0.7, n) - 0.5) * 0.5 + (vn(p, 10.0) - 0.5) * 0.3 * fd(10.0); acc = smoothstep(0.6, 0.9, vn(p, 1.0)) * 0.5; }\n"
+    "  } else {\n"
+    "   if (k < 28.5) { vec2 g = p * 4.0; g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = fract(g);\n"
+    "     pat = (-(1.0 - smoothstep(0.0, 0.18, f.y)) * 0.45 - (1.0 - smoothstep(0.0, 0.05 + px * 8.0, min(f.x, 1.0 - f.x))) * 0.3 + (h(mod(floor(g), P0 * 4.0)) - 0.5) * 0.25) * fd(4.0); }\n"
+    "   else if (k < 29.5) { float s = fract((gl_FragCoord.x * 0.6 + gl_FragCoord.y) * 0.004 + (p.x + p.y) * 0.05);\n"
+    "     float st = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.06, 0.12, s)) + smoothstep(0.2, 0.22, s) * (1.0 - smoothstep(0.24, 0.27, s)) * 0.6; pat = st * 0.6 - 0.05; shn = 2.5; }\n"
+    "   else if (k < 30.5) { pat = (vn(p * vec2(1.0, 0.03), 32.0) - 0.5) * 0.18 * fd(32.0); shn = 2.2; }\n"
+    "   else if (k < 31.5) { float w = sin(6.2832 * (p.x * 0.5 + u_k.y * 0.15) + vn(p, 0.5) * 5.0) * sin(6.2832 * (p.y * 0.5 - u_k.y * 0.1) + vn(p, 0.5) * 4.0); pat = w * 0.12; shn = 3.0; }\n"
+    "   else if (k < 32.5) { float n = vn(p, 1.0) * 0.55 + vn(p, 4.0) * 0.3 + vn(p, 16.0) * 0.15 * fd(16.0); pat = (n - 0.5) * 0.7; }\n"
+    "   else if (k < 33.5) { pat = (vn(p, 1.0) - 0.5) * 0.12; spk = step(0.985, hc(p, 16.0)) * fd(16.0) * 0.9; }\n"
+    "   else if (k < 34.5) { float g = p.y * 4.0; float sm = 1.0 - smoothstep(0.0, 0.06 + px * 8.0, min(fract(g), 1.0 - fract(g)));\n"
+    "     pat = ((vn(p * vec2(0.06, 1.0), 32.0) - 0.5) * 0.3 * fd(16.0) + (h(vec2(mod(floor(g), P0 * 4.0), 0.0)) - 0.5) * 0.25 - sm * 0.4) * fd(4.0); }\n"
+    "   else { pat = (vn(p, 16.0) - 0.5) * 0.2 * fd(16.0); }\n"
+    "  }\n"
+    "  float s = v_c.a; vec3 c = mix(v_c.rgb, v_a.rgb, clamp(acc, 0.0, 1.0) * s);\n"
+    "  c *= 1.0 + pat * s; c += vec3(v_a.a * shn) + spk * s;\n"
+    "  gl_FragColor = vec4(c, 1.0); }\n";
+static GLuint prog_x;
+static GLint u_sc_x, u_k_x;
 static GLuint prog_g;
 static GLint u_tex_g, u_px_g;
 static GLuint gl_shader(GLenum type, const char *src) {
@@ -219,6 +326,8 @@ static GLuint gl_program(const char *vs, const char *fs) {
     glAttachShader(p, gl_shader(GL_FRAGMENT_SHADER, fs));
     glBindAttribLocation(p, 0, "a_p");
     glBindAttribLocation(p, 1, "a_c");
+    glBindAttribLocation(p, 2, "a_a");
+    glBindAttribLocation(p, 3, "a_t");
     glLinkProgram(p);
     GLint ok = 0;
     glGetProgramiv(p, GL_LINK_STATUS, &ok);
@@ -280,6 +389,8 @@ static void gl_setup(void) {
     u_sc_c = glGetUniformLocation(prog_c, "u_sc");
     u_tex = glGetUniformLocation(prog_t, "u_tex");
     prog_g = gl_program(VS_T, FS_G);
+    prog_x = gl_program(VS_X, FS_X);
+    u_sc_x = glGetUniformLocation(prog_x, "u_sc"); u_k_x = glGetUniformLocation(prog_x, "u_k");
     u_tex_g = glGetUniformLocation(prog_g, "u_tex"); u_px_g = glGetUniformLocation(prog_g, "u_px");
     glGenBuffers(1, &vbo);
     tex_bg = gl_tex();
@@ -347,6 +458,21 @@ static void gl_present(void) {
     glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
     if (dbg & 8) glDisable(GL_STENCIL_TEST);
     if (!(dbg & 4)) draw_batch(&bat[BT_SOLID], GL_TRIANGLES);
+    if (txn && !(dbg & 4)) {   // the textured faces, same depth and marks as the plain ones
+        glUseProgram(prog_x);
+        glUniform2f(u_sc_x, 2.0f / RW, 2.0f / RH);
+        glUniform4f(u_k_x, (float)RW / (foc * (float)scr_w), fmodf(game_t, 600.0f), 0, 0);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(TXV) * (size_t)txn), txv, GL_STREAM_DRAW);
+        for (int i = 0; i < 4; i++) glEnableVertexAttribArray(i);
+        glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(TXV), (void *)0);
+        glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(TXV), (void *)16);
+        glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(TXV), (void *)32);
+        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(TXV), (void *)36);
+        glDrawArrays(GL_TRIANGLES, 0, txn);
+        glDisableVertexAttribArray(2); glDisableVertexAttribArray(3);
+        glUseProgram(prog_c);
+    }
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
     glDepthMask(GL_FALSE);
     glDepthFunc(GL_LEQUAL);
@@ -406,6 +532,7 @@ static void gl_present(void) {
 }
 static void gl_begin_frame(void) {
     for (int i = 0; i < BT_N; i++) bat[i].n = 0;
+    txn = 0;
     bg_have = false;
     flash_a = 0;
     canvas_clear();
@@ -805,7 +932,7 @@ int main(int argc, char **argv) {
     SDL_DisplayMode dm;
     int ww = 640, wh = 480;
     if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0) { ww = dm.w; wh = dm.h; }
-    if (getenv("GR_WINDOW")) { ww = 640; wh = 480; }
+    if (getenv("GR_WINDOW")) { ww = 640; wh = 480; if (getenv("GR_SIZE")) sscanf(getenv("GR_SIZE"), "%dx%d", &ww, &wh); }
     win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN));
 #endif
     if (!win && settings_get("gr_g3", 1)) {   // no smooth edges on this screen: try again without
@@ -839,6 +966,12 @@ int main(int argc, char **argv) {
         auto_frames = getenv("GR_FRAMES") ? atoi(getenv("GR_FRAMES")) : 60;
         if (getenv("GR_DRIVE")) start_drive();
         if (getenv("GR_FLY")) fly_toggle();   // test: start flying
+        if (getenv("GR_SCENE")) {   // test: time of day, night look and weather held still, as tod,night,weather
+            float t = 0.92f; int nl = 0, w = 0;
+            sscanf(getenv("GR_SCENE"), "%f,%d,%d", &t, &nl, &w);
+            tod = t; sk[SK_NIGHT] = nl; sk[SK_DAYLEN] = 0; wx_from = wx_to = w; wx_k = 1; sk[SK_WCHANGE] = 0;
+        }
+        if (getenv("GR_NOHUD")) { gx[GX_HUD] = 0; gx[GX_METER] = 0; }   // test: a clean picture
         if (getenv("GR_UFO")) { ufo.st = UF_CHASE; ufo.var = 0; ufo.p = vadd(pc.p, V3(30, 15, 0)); ufo.t = 0; }   // test: a saucer starts chasing at once
         if (getenv("GR_BIOME")) {   // test: drive in the land given, 0 city to 5 forest
             int want = atoi(getenv("GR_BIOME")), woods = want == 6;   // 6: the autumn woods
