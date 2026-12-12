@@ -105,6 +105,21 @@ static void draw_arrow(int cx, int cy, float ang, float len, uint16_t col) {
 static void draw_hud(void) {
     char b[48];
     snprintf(b, sizeof b, "%d", (int)(fabsf(pc.spd) * 2.237f + 0.5f));
+#ifdef SDLGL
+    bool glass = gx[GX_GLASS] != 0;
+#else
+    bool glass = false;
+#endif
+    if (glass) {   // glass panels behind each part: black for the numbers, gray for the guide, beige for the health bar
+        int sw = 8 + text_w(F1, b) + text_w(F0, "MPH");
+        if (pc.cruise) sw += text_w(F0, "Cruise 000") + 6;
+        gl_glass(1, 1, sw, 19, 0);
+        char m[24], c2[24];
+        snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "$%d", coins);
+        int rw = (text_w(F0, m) > text_w(F0, c2) ? text_w(F0, m) : text_w(F0, c2)) + 8;
+        gl_glass(RW - rw - 1, 1, RW - 1, 26, 0);
+        if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, 27, RW - 1, 38, 0);
+    }
     text(F1, b, 4, 3, WHITE);
     text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
     if (pc.cruise) { char cb[24]; snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); text(F0, cb, 6 + text_w(F1, b) + text_w(F0, "MPH ") + 2, 6, GOLD); }
@@ -121,6 +136,7 @@ static void draw_hud(void) {
         int dist = (int)sqrtf(dx * dx + dz * dz);
         if (dist >= 1000) snprintf(b, sizeof b, "%d.%d km", dist / 1000, dist % 1000 / 100);
         else snprintf(b, sizeof b, "%d m", dist);
+        if (glass) { int hw = (text_w(F0, b) > 26 ? text_w(F0, b) : 26) / 2 + 6; gl_glass(RW / 2 - hw, 1, RW / 2 + hw, 31, 1); }
         text_c(F0, b, RW / 2, 20, GOLD);
     }
     // a hit: the screen's edges flash red for a moment, stronger the more damage the car has
@@ -132,7 +148,8 @@ static void draw_hud(void) {
     // the car's health
     int w = 56, fill = (int)(pc.hp / 100 * w + 0.5f);
     uint16_t hc = pc.hp > 55 ? rgb565(90, 220, 90) : pc.hp > 25 ? rgb565(240, 200, 50) : rgb565(240, 60, 50);
-    fill_rect(3, RH - 9, 4 + w + 3, RH - 2, rgb565(210, 214, 224));   // a light frame shows how long the bar is when full
+    if (glass) gl_glass(1, RH - 11, 4 + w + 5, RH - 1, 2);   // beige glass around it shows how long the bar is when full
+    else fill_rect(3, RH - 9, 4 + w + 3, RH - 2, rgb565(210, 214, 224));   // a light frame shows how long the bar is when full
     fill_rect(4, RH - 8, 4 + w + 2, RH - 3, rgb565(34, 34, 42));      // the empty part, dark
     gloss_rect(5, RH - 7, 5 + fill, RH - 4, hc);
     if (msg_t > 0) text_c(F1, msg, RW / 2, 40, msg_t > 0.3f || ((int)(msg_t * 20) & 1) ? WHITE : DIM);
@@ -178,7 +195,7 @@ static void draw_garage(void) {
 #else
     text_c(F3, "GRODE ROAD", RW / 2, 4, rgb565(255, 190, 60));
 #endif
-    snprintf(b, sizeof b, "Chests %d   $%d   Best %d", chests, coins, best_mayhem);
+    snprintf(b, sizeof b, "Wins %d   $%d   Best %d", chests, coins, best_mayhem);
     text_c(F0, b, RW / 2, 30, WHITE);
     darken(0, 66, RW, RH);
     static const char *const ROWN[GR_N] = {"Drive", "Car", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "How to Play", "Exit"};
