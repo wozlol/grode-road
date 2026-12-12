@@ -136,7 +136,7 @@ static void gl_poly_tex(const float *sx, const float *sy, const float *sw, const
             int i = idx[k];
             TXV *q = &txv[txn++];
             q->x = sx[i]; q->y = sy[i]; q->z = zdepth(sw[i], bias); q->w = 1.0f / sw[i];
-            q->u = tu[i] - u0; q->v = tv[i] - v0; q->k = tx_kind; q->s = tx_scale;
+            q->u = tu[i] - u0; q->v = tv[i] - v0; q->k = tx_kind + tx_anim * 0.1f; q->s = tx_scale;
             q->r = r; q->g = g; q->b = b; q->a = (uint8_t)(fminf(1, fmaxf(0, ta[i])) * 255);
             q->ar = ar; q->ag = ag; q->ab = ab; q->sp = (uint8_t)(fminf(1, fmaxf(0, ts[i])) * 255);
         }
@@ -295,11 +295,18 @@ static const char *FS_X =
     "  return mix(mix(h(a), h(vec2(b.x, a.y)), u.x), mix(h(vec2(a.x, b.y)), h(b), u.x), u.y); }\n"
     "float hc(vec2 p, float f) { return h(mod(floor(p * f), P0 * f)); }\n"
     "vec3 hue(float t) { return clamp(abs(mod(t * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }\n"
+    "vec2 vor(vec2 p, float f) { vec2 q = p * f; vec2 i = floor(q); vec2 u = fract(q); float P = P0 * f; float d1 = 9.0; float d2 = 9.0;\n"
+    "  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); vec2 c = mod(i + o, P); vec2 r = o + vec2(h(c), h(c + 7.7)) * 0.8 + 0.1 - u; float d = length(r);\n"
+    "    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; } return vec2(d1, d2); }\n"
     "float fd(float f) { return clamp(2.0 - f * px * 7.0, 0.0, 1.0); }\n"
     "float sq(float x, float d, float f) { float e = min(f * px * 2.0, 0.5); float t = abs(fract(x) - 0.5) * 2.0; return smoothstep(d - e, d + e, t); }\n"
     "void main() {\n"
     "  vec2 p = v_t.xy * v_t.w; px = v_px * v_t.w; P0 = 64.0 * v_t.w;\n"
-    "  float k = floor(v_t.z + 0.5); float pat = 0.0; float acc = 0.0; float shn = 1.0; float spk = 0.0; float hm = 0.0; vec3 hcol = vec3(0.0);\n"
+    "  float k = floor(v_t.z + 0.5); float an = floor((v_t.z - k) * 10.0 + 0.5);\n"
+    "  if (an > 0.5) { float ph = h(floor(v_c.rg * 31.0 + v_a.gb * 17.0)) * 6.2832; float t = u_k.y; vec2 c = floor(p) + 0.5; vec2 dp = p - c;\n"   // a rare few breathe, ripple or pulse
+    "    if (an < 1.5) p = c + dp * (1.0 + 0.16 * sin(t * 1.1 + ph));\n"
+    "    else if (an < 2.5) p += normalize(dp + 0.0001) * 0.07 * sin(length(dp) * 14.0 - t * 2.2 + ph); }\n"
+    "  float pat = 0.0; float acc = 0.0; float shn = 1.0; float spk = 0.0; float hm = 0.0; vec3 hcol = vec3(0.0);\n"
     "  if (k < 10.5) {\n"
     "   if (k < 1.5) { float a = sq(p.x * 2.0, 0.45, 2.0); float b = sq(p.y * 2.0, 0.45, 2.0); float l = max(1.0 - sq(p.x * 4.0, 0.1, 4.0), 1.0 - sq(p.y * 4.0, 0.1, 4.0));\n"
     "     pat = (a + b) * 0.22 - 0.22; acc = a * b * 0.75 + l * 0.5 * fd(4.0); }\n"
@@ -345,6 +352,22 @@ static const char *FS_X =
     "   else if (k < 25.5) { pat = (vn(p * vec2(1.0, 0.12), 8.0) - 0.5) * 0.6 * fd(8.0); }\n"
     "   else if (k < 26.5) { pat = 0.0; shn = 2.2; }\n"
     "   else { float n = vn(p, 3.0); pat = (smoothstep(0.3, 0.7, n) - 0.5) * 0.5 + (vn(p, 10.0) - 0.5) * 0.3 * fd(10.0); acc = smoothstep(0.6, 0.9, vn(p, 1.0)) * 0.5; }\n"
+    "  } else if (k > 48.5) {\n"
+    "   if (k < 49.5) { vec2 v = vor(p, 2.0); float ring = smoothstep(0.18, 0.24, v.x) * (1.0 - smoothstep(0.3, 0.38, v.x)) * step(0.35, vn(p, 9.0));\n"
+    "     float in2 = 1.0 - smoothstep(0.1, 0.2, v.x); acc = ring * 0.95 * fd(3.0); pat = in2 * 0.12 * fd(3.0); }\n"
+    "   else if (k < 50.5) { vec2 v = vor(p, 1.5); float e = smoothstep(0.04, 0.1, v.y - v.x); acc = e * 0.9 * fd(2.0); pat = (1.0 - e) * 0.15; }\n"
+    "   else if (k < 51.5) { float n = vn(p, 0.6) * 0.65 + vn(p, 1.7) * 0.35; float b = smoothstep(0.56, 0.6, n); acc = b * 0.95; pat = (n - 0.5) * 0.06; }\n"
+    "   else if (k < 52.5) { float w = vn(p, 0.8) * 2.2 + vn(p, 3.0) * 0.3; float s = 1.0 - sq(p.x * 1.6 + w, 0.62, 1.6); acc = s * 0.9 * fd(2.0); pat = (0.5 - s) * 0.05; }\n"
+    "   else if (k < 53.5) { vec2 g = p * 2.0; vec2 c = floor(g); vec2 f = fract(g) - vec2(0.5, 0.0); float a = atan(f.x, f.y); float r = length(f);\n"
+    "     float ray = 1.0 - sq(a * 4.0, 0.15, 6.0); float edge = smoothstep(0.85, 0.95, r); acc = (ray * 0.6 + edge * 0.5) * step(r, 1.0) * fd(4.0); pat = (0.5 - r) * 0.25 * fd(2.0); shn = 1.2 + r; }\n"
+    "   else if (k < 54.5) { vec2 g = p * 1.5; vec2 c = floor(g); vec2 f = fract(g) - 0.5; float an = h(mod(c, P0 * 1.5)) * 6.2832; f = mat2(cos(an), -sin(an), sin(an), cos(an)) * f;\n"
+    "     float lf = max(length(f - vec2(0.18, 0.0)), length(f + vec2(0.18, 0.0))); float m = 1.0 - smoothstep(0.36 - px * 4.0, 0.36 + px * 4.0, lf);\n"
+    "     float rib = (1.0 - smoothstep(0.0, 0.02 + px * 2.0, abs(f.x))) * m; acc = m * 0.9 * fd(2.0) - rib * 0.4; pat = m * 0.1 - rib * 0.15; }\n"
+    "   else if (k < 55.5) { vec2 g = vec2(p.x + p.y, p.x - p.y) * 1.8; vec2 f = abs(fract(g) - 0.5); float d = max(f.x, f.y);\n"
+    "     float o = smoothstep(0.38, 0.46, d); acc = o * 0.85 * fd(3.0); pat = (0.42 - d) * 0.4 * fd(3.0); shn = 1.4 - d; }\n"
+    "   else if (k < 56.5) { float n = vn(p, 1.3) + vn(p, 2.7) * 0.5; float t = sq(n * 3.5, 0.5, 3.0); acc = t * 0.85 * fd(2.0); pat = (t - 0.5) * 0.08; }\n"
+    "   else { vec2 g = vec2(p.x * 2.0, p.y); vec2 f = vec2(fract(g.x) - 0.5, g.y); float shaft = 1.0 - smoothstep(0.02, 0.05 + px * 2.0, abs(f.x));\n"
+    "     float barb = 1.0 - sq(f.y * 6.0 - abs(f.x) * 4.0, 0.3, 6.0); acc = (barb * 0.5 + shaft * 0.6) * fd(3.0); pat = (0.5 - abs(f.x)) * 0.15; shn = 1.2; }\n"
     "  } else if (k > 35.5) {\n"
     "   if (k < 36.5) { float dir = mod(floor(p.x * 2.0), 2.0) * 2.0 - 1.0; float t = sq((p.y + dir * p.x) * 5.0, 0.5, 5.0); pat = (t - 0.5) * 0.3 * fd(5.0); acc = (1.0 - t) * 0.3 * fd(5.0); }\n"
     "   else if (k < 37.5) { vec2 r = vec2(1.732, 1.0); vec2 g = p * 2.0; vec2 a = mod(g, r) - r * 0.5; vec2 b = mod(g - r * 0.5, r) - r * 0.5; vec2 q = dot(a, a) < dot(b, b) ? a : b;\n"
@@ -381,6 +404,7 @@ static const char *FS_X =
     "     pat = ((vn(p * vec2(0.06, 1.0), 32.0) - 0.5) * 0.3 * fd(16.0) + (h(vec2(mod(floor(g), P0 * 4.0), 0.0)) - 0.5) * 0.25 - sm * 0.4) * fd(4.0); }\n"
     "   else { pat = (vn(p, 16.0) - 0.5) * 0.2 * fd(16.0); }\n"
     "  }\n"
+    "  if (an > 2.5) acc *= 0.55 + 0.45 * sin(u_k.y * 0.8 + h(floor(v_c.rg * 31.0)) * 6.2832);\n"
     "  float s = v_c.a; vec3 c = mix(v_c.rgb, v_a.rgb, clamp(acc, 0.0, 1.0) * s);\n"
     "  c = mix(c, hcol * (0.35 + 0.75 * max(v_c.r, max(v_c.g, v_c.b))), hm * s);\n"
     "  c *= 1.0 + pat * s; c += vec3(v_a.a * shn) + spk * s;\n"
