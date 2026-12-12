@@ -59,6 +59,10 @@ static void biome_mix(float x, float z, BMix *m) {
 #define NS_SP 1536.0f
 #define EW_SP 1024.0f
 #define ROAD_HW 4.4f
+#define HWY_HW 8.2f   // a highway: two lanes each way
+static inline bool road_is_hwy(int axis, int idx) { return axis == 0 && ((idx % 3) + 3) % 3 == 1; }   // every third north to south road
+static inline float road_hw(int axis, int idx) { return road_is_hwy(axis, idx) ? HWY_HW : ROAD_HW; }
+static inline float road_extra(int axis, int idx) { return road_hw(axis, idx) - ROAD_HW; }   // how much wider than a plain road
 static float ns_x(int k, float z) { return k * NS_SP + WOV(WO_CURVES) * 230 * fbm1(z * (1 / 900.0f) + k * 17.31f, 3, 0.42f, wseed + 51) + WOV(WO_CURVES) * 46 * vnoise(z * (1 / 170.0f) + k * 5.17f, wseed + 52); }
 static float ew_z(int j, float x) { return j * EW_SP + WOV(WO_CURVES) * 160 * fbm1(x * (1 / 820.0f) + j * 11.73f, 3, 0.42f, wseed + 61) + WOV(WO_CURVES) * 34 * vnoise(x * (1 / 150.0f) + j * 3.31f, wseed + 62); }
 typedef struct { float d; int axis, idx; float side; } RoadHit;   // axis 0 runs north to south, 1 east to west. side 1 is to the right of the road's direction
@@ -69,9 +73,10 @@ static float road_dist(float x, float z, RoadHit *rh) {
     int k0 = (int)floorf(x / NS_SP + 0.5f);
     for (int k = k0 - 1; k <= k0 + 1; k++) {
         float xc = ns_x(k, z);
-        if (fabsf(x - xc) > best * 1.8f + 2) continue;
+        float ex = road_extra(0, k);
+        if (fabsf(x - xc) - ex > best * 1.8f + 2) continue;
         float sl = (ns_x(k, z + 1) - ns_x(k, z - 1)) * 0.5f;
-        float d = fabsf(x - xc) / sqrtf(1 + sl * sl);
+        float d = fabsf(x - xc) / sqrtf(1 + sl * sl) - ex;   // a highway's edge counts the same as a plain road's
         if (d < best) { best = d; ba = 0; bi = k; bs = x > xc ? 1 : -1; }
     }
     int j0 = (int)floorf(z / EW_SP + 0.5f);
@@ -87,6 +92,34 @@ static float road_dist(float x, float z, RoadHit *rh) {
 }
 // A point on a road and its direction of travel, from the road and the distance along it (z for north to south roads, x for the others).
 static void road_point(int axis, int idx, float s, v3 *p, float *tx, float *tz);
+
+// Traffic lights stand at crossings in the city, where neither road goes over the other. Each light runs a 24 second
+// cycle: north to south green 9 s, yellow 3 s, then red while east to west has its turn. Each crossing starts at its own time.
+static bool bridge_on(int k, int j);
+static uint32_t tl_cache_key[64];
+static int8_t tl_cache_v[64];
+static float tl_cache_x[64], tl_cache_z[64];
+static bool tl_at(int k, int j, float *xc, float *zc) {
+    uint32_t key = hash3((uint32_t)k, (uint32_t)j, wseed * 7u + 3u) | 1u;
+    int ci = (int)(key & 63);
+    if (tl_cache_key[ci] != key) {
+        float z = ew_z(j, k * NS_SP), x = ns_x(k, z);
+        z = ew_z(j, x); x = ns_x(k, z);
+        BMix m;
+        biome_mix(x, z, &m);
+        tl_cache_key[ci] = key; tl_cache_x[ci] = x; tl_cache_z[ci] = z;
+        tl_cache_v[ci] = (int8_t)(m.dom == B_CITY && m.w[B_CITY] > 0.55f && !bridge_on(k, j));
+    }
+    if (xc) *xc = tl_cache_x[ci];
+    if (zc) *zc = tl_cache_z[ci];
+    return tl_cache_v[ci];
+}
+static float tl_clock;   // seconds of play, the traffic lights run on it
+static int tl_state(int k, int j, int axis) {   // 0 green, 1 yellow, 2 red, for traffic on that road
+    float t = fmodf(tl_clock + (hash3((uint32_t)k, (uint32_t)j, 991u) % 2400) * 0.01f, 24.0f);
+    if (axis == 1) t = fmodf(t + 12, 24.0f);
+    return t < 9 ? 0 : t < 12 ? 1 : 2;
+}
 
 // ---------- ground height
 // The smooth land the roads follow: long rises plus shorter crests that throw the car into the air at speed.
@@ -142,7 +175,7 @@ static float bank_lift(float x, float z) {
     float xc, zc, L = lift_ew(j, x, &xc, &zc);
     if (L <= 0) return 0;
     int k = (int)floorf(xc / NS_SP + 0.5f);
-    float dN = fabsf(x - ns_x(k, z));
+    float dN = fabsf(x - ns_x(k, z)) - road_extra(0, k);   // a highway passing under gets a wider cut
     return L * smooth01((dN - BR_CUT) / BR_SLOPE) * (1 - smooth01((dE - 6) / 18));
 }
 static float ground_h_m(float x, float z, const BMix *m) {
@@ -174,14 +207,14 @@ static float road_top_one(int axis, int idx, float x, float z, float yref) {
     float s = axis == 0 ? z : x, tx, tz;
     v3 p;
     road_point(axis, idx, s, &p, &tx, &tz);
-    float d = fabsf((x - p.x) * tz - (z - p.z) * tx);   // across the road
-    if (d > ROAD_HW + 2.6f) return -1e9f;
-    float h = p.y + ROAD_LIFT - fmaxf(0, d - ROAD_HW) * 0.42f;
+    float d = fabsf((x - p.x) * tz - (z - p.z) * tx), hw = road_hw(axis, idx);   // across the road
+    if (d > hw + 2.6f) return -1e9f;
+    float h = p.y + ROAD_LIFT - fmaxf(0, d - hw) * 0.42f;
     return yref > h - 1.5f ? h : -1e9f;
 }
 static float road_top(float x, float z, float yref) {   // the highest road surface or shoulder at a point that the height yref can stand on
     int k = (int)floorf(x / NS_SP + 0.5f), j = (int)floorf(z / EW_SP + 0.5f);
-    float a = fabsf(x - ns_x(k, z)) < ROAD_HW + 4 ? road_top_one(0, k, x, z, yref) : -1e9f;
+    float a = fabsf(x - ns_x(k, z)) < road_hw(0, k) + 4 ? road_top_one(0, k, x, z, yref) : -1e9f;
     float b = fabsf(z - ew_z(j, x)) < ROAD_HW + 4 ? road_top_one(1, j, x, z, yref) : -1e9f;
     return a > b ? a : b;
 }
@@ -243,7 +276,7 @@ enum { P_PINE, P_TREE, P_PALM, P_CACTUS, P_ROCK, P_BOULDER, P_MESA, P_BLDG, P_HO
        P_BOARD, P_PUMP, P_FUEL, P_WTOWER, P_UMBR, P_LIFEG, P_SHACK, P_CABIN, P_LOGS, P_DERRICK, P_MAILBOX, P_HYDRANT, P_CONE, P_BARREL,
        P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_GARAGE,
        P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_DOG, P_CAT, P_LIZARD, P_OSTRICH, P_CAMEL, P_LLAMA, P_BEAR, P_ZEBRA, P_GIRAFFE, P_ELEPHANT,
-       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_STORE, P_COUNT };
+       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_STORE, P_TLIGHT, P_COUNT };
 static inline bool is_animal(int t) { return t >= P_COW && t <= P_ELEPHANT; }
 static inline bool is_plant(int t) { return t == P_ACACIA || t == P_PINE || t == P_TREE || t == P_PALM || t == P_CACTUS || t == P_BIRCH || t == P_AUTUMN || t == P_YUCCA || t == P_JOSHUA; }
 // crad: the collision radius when the model's own is too big, like a tree crown. cls: 0 breaks at a touch, 1 breaks when hit fast, 2 stops the car,
@@ -270,7 +303,7 @@ static const PType PT[P_COUNT] = {
     [P_DOG] = {0.4f, 0.8f, 1, 0, 0, 0, 120}, [P_CAT] = {0.4f, 0.7f, 1, 0, 0, 0, 120}, [P_LIZARD] = {0.5f, 0.5f, 1, 0, 0, 0, 120}, [P_OSTRICH] = {0.5f, 2.4f, 1, 0, 0, 0, 180},
     [P_CAMEL] = {0.8f, 2.3f, 1, 0, 0, 0, 200}, [P_LLAMA] = {0.5f, 1.9f, 1, 0, 0, 0, 170}, [P_BEAR] = {0.7f, 1.4f, 1, 0, 0, 0, 170}, [P_ZEBRA] = {0.7f, 2.0f, 1, 0, 0, 0, 180},
     [P_GIRAFFE] = {0.8f, 5.2f, 1, 0, 0, 0, 260}, [P_ELEPHANT] = {1.4f, 3.2f, 1, 0, 0, 0, 260}, [P_ACACIA] = {0.5f, 7, 40, 1, 0, 60, 260}, [P_FFENCE] = {0, 1.3f, 4, 0, 0, 20, 130},
-    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0}, [P_STORE] = {0, 9, 30000, 2, 0, 0, 900},
+    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0}, [P_STORE] = {0, 9, 30000, 2, 0, 0, 900}, [P_TLIGHT] = {0.25f, 6, 12, 1, 0, 60, 300},
 };
 #define GA_L 32.0f   // a parking garage: length, width, level height and the ramp lane on one long side
 #define GA_W 20.0f
@@ -482,6 +515,7 @@ static void facade_round(float dm, float h, float ox, float y0, float oz, rgb_t 
 static void build_farm(void);
 static void build_animals(void);
 static void build_prizes(void);
+static void build_tlights(void);
 static void build_birds(void);
 static void build_stores(void);
 static void build_animals2(void);
@@ -859,7 +893,7 @@ static void build_props(void) {
         lib_end(P_PARKBOAT);
     }
     for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_photo(0, 1.45f, -0.72f, 1.2f, 0.75f, 0); lib_photo(0, 1.45f, -0.78f, 1.2f, 0.75f, PI_F); lib_end(P_BUSSTOP); }
-    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores();
+    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores(); build_tlights();
     for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
         static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
         int n = GN[v];
@@ -970,7 +1004,7 @@ static bool store_site(int axis, int idx, int m, Site *out) {   // the store on 
     Site *c = &site_cache[(key ^ (key >> 13)) & 511];
     if (c->key == key) { *out = *c; return c->ok; }
     uint32_t h = hash3((uint32_t)axis * 131u + (uint32_t)idx, (uint32_t)m, wseed * 17u + 99u);
-    float u = (h & 0xFFFF) / 65536.0f, side = (h >> 16) & 1 ? 1.0f : -1.0f, off = ROAD_HW + 17;
+    float u = (h & 0xFFFF) / 65536.0f, side = (h >> 16) & 1 ? 1.0f : -1.0f, off = road_hw(axis, idx) + 17;
     float s = m * ST_SP + 250 + u * (ST_SP - 500), tx, tz;
     v3 p;
     road_point(axis, idx, s, &p, &tx, &tz);
@@ -1068,6 +1102,23 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
             chunk_add(c, P_STORE, st->x, st->z, st->yaw, 1, 0);
         }
     }
+    {   // traffic lights at the city crossings in this chunk: four poles, one for each way in
+        int k0 = (int)floorf(x0 / NS_SP + 0.5f) - 1, j0 = (int)floorf(z0 / EW_SP + 0.5f) - 1;
+        for (int k = k0; k <= k0 + 2; k++) for (int j = j0; j <= j0 + 2; j++) {
+            float xc, zc;
+            if (!tl_at(k, j, &xc, &zc) || xc < x0 || xc >= x0 + CHUNK || zc < z0 || zc >= z0 + CHUNK) continue;
+            float hn = road_hw(0, k) + 1.6f, he = ROAD_HW + 2.2f;
+            static const float SX[4] = {1, -1, -1, 1}, SZ[4] = {-1, 1, -1, 1};
+            for (int q = 0; q < 4; q++) {   // 0 and 1 face the north to south road, 2 and 3 the east to west one
+                float px = xc + SX[q] * (q < 2 ? hn : hn + 0.6f), pz = zc + SZ[q] * (q < 2 ? he + 0.6f : he);
+                static const float YW[4] = {0, PI_F, PI_F / 2, -PI_F / 2};
+                add_free = true; force_var = q < 2 ? 0 : 1;
+                Obj *o = chunk_add(c, P_TLIGHT, px, pz, YW[q], 1, 0);
+                add_free = false; force_var = -1;
+                if (o) o->y = ground_h(px, pz);
+            }
+        }
+    }
     // now and then something lies on the road: cones and barrels, hay, or rocks that fell
     RoadHit rh;
     float rd = road_dist(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f, &rh);
@@ -1080,7 +1131,7 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
             float dir = gf() < 0.5f ? 1 : -1, side = gf() < 0.5f ? 1 : -1;
             int v = ramp_pick();
             float sc = 0.75f + gf() * 0.4f;   // each one a different size
-            float off = (ROAD_HW + RD[v].w * sc * 0.5f + 0.7f) * side;
+            float off = (road_hw(rh.axis, rh.idx) + RD[v].w * sc * 0.5f + 0.7f) * side;
             float x = p.x + tz * off, z = p.z - tx * off, half = ramp_len(&RD[v]) * sc * 0.5f;
             float foot = fminf(ground_h(x, z), ground_h(x - tx * dir * half, z - tz * dir * half));
             float clear = ROAD_HW + RD[v].w * sc * 0.5f;   // the middle and both ends stay off every road, a crossing one too
@@ -1123,7 +1174,7 @@ no_obst:;
             float tx, tz;
             v3 p;
             road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &p, &tx, &tz);
-            float off = s->dmin + gf() * 0.6f;
+            float off = s->dmin + gf() * 0.6f + road_extra(rh.axis, rh.idx);
             x = p.x + tz * off * rh.side; z = p.z - tx * off * rh.side;
             yaw = atan2f(tx, tz) + (s->type == P_PARKED || s->type == P_PARKBOAT ? (rh.side > 0 ? 0 : PI_F) : (rh.side > 0 ? -PI_F / 2 : PI_F / 2));
             if (s->type == P_FENCE) yaw += PI_F / 2;

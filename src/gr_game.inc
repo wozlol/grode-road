@@ -829,19 +829,22 @@ static void veh_spawn(void) {
     }
     if (v->trailer) { mset(v->tparts, 22); v->taxle = build_trailer(v->trailer, &v->td); v->ntp = (uint8_t)cmn; }
     v->axis = (int8_t)axis; v->idx = idx; v->s = s;
+    bool hwy = road_is_hwy(axis, idx);
     v->dir = (int8_t)(frand() < 0.5f ? 1 : -1);
     bool big = kind == V_BOXTRUCK || kind == V_RV || kind == V_BUS || v->trailer;
     if (V_EMERGENCY(kind)) v->siren = frand() < 0.6f;
     v->want = v->speed = V_EMERGENCY(kind) ? (v->siren ? (kind == V_FIRE ? frange(22, 26) : frange(27, 33)) : frange(18, 24)) : big || kind == V_ICE || kind == V_TOW ? frange(16, 22) : kind == V_SPORT ? frange(26, 34) : kind == V_MINI || kind == V_CLASSIC ? frange(17, 23) : frange(20, 27);
+    if (hwy) v->want = v->speed = v->speed * 1.25f;   // highways run faster
     v->hp = big ? 160 : 100;
     v->on = 1;
-    float lane = 1.8f * v->dir;
+    float lane = (road_is_hwy(axis, idx) ? 5.8f : 1.8f) * v->dir;   // a highway: the outer lane, passing in the inner one
     v->p = V3(p.x + tz * lane, p.y, p.z - tx * lane);
     v->yaw = atan2f(tx * v->dir, tz * v->dir);
     if (v->trailer) { v->tax = vsub(veh_hitch(v), V3(sinf(v->yaw) * v->taxle, 0, cosf(v->yaw) * v->taxle)); v->tyaw = v->yaw; }
 }
 
 static void veh_update(float dt) {
+    tl_clock = game_t;
     if (pl_emerg) beacons(pcar, pcn, game_t, pc_lights_on());
     spawn_t -= dt;
     if (spawn_t <= 0) { spawn_t = 0.35f; veh_spawn(); }
@@ -874,6 +877,16 @@ static void veh_update(float dt) {
                 if (ofw > 0 && ofw < gap + 10 + o->d.hl + v->cur * 0.8f && fabsf(olt) < 2.4f && ofw < ad) { ad = ofw; ahead = o; }
             }
             if (ahead) want = fminf(want, ahead->state ? 0 : fmaxf(0, ahead->cur - 1 + (ad - gap - ahead->d.hl - v->d.hl) * 0.5f));
+            {   // a traffic light ahead: stop at the line for red, and for yellow when there is room to stop
+                float best = 1e9f; int bk = 0, bj = 0;
+                if (v->axis == 0) { int j = (int)floorf(v->s / EW_SP + 0.5f); for (int jj = j - 1; jj <= j + 1; jj++) { float xc, zc; if (tl_at(v->idx, jj, &xc, &zc)) { float a = (zc - v->s) * v->dir; if (a > 0 && a < best) { best = a; bk = v->idx; bj = jj; } } } }
+                else { int k = (int)floorf(v->s / NS_SP + 0.5f); for (int kk = k - 1; kk <= k + 1; kk++) { float xc, zc; if (tl_at(kk, v->idx, &xc, &zc)) { float a = (xc - v->s) * v->dir; if (a > 0 && a < best) { best = a; bk = kk; bj = v->idx; } } } }
+                if (best < 70) {
+                    float line = best - (v->axis == 0 ? ROAD_HW : road_hw(0, bk)) - 3.5f - v->d.hl;   // meters to the stop line, from its front
+                    int st = tl_state(bk, bj, v->axis);
+                    if ((st == 2 || (st == 1 && line > v->cur * 0.9f)) && line > -1.5f) want = fminf(want, fmaxf(0, line * 0.55f));
+                }
+            }
             // the player: slow behind them, dodge when they come at us in our lane
             if (!pc.dead && fw > 0 && fw < gap + 8 && fabsf(lt) < 2.4f) { float ps = vdot(pc.vel, f); want = fminf(want, fmaxf(0, ps + (fw - gap * 0.5f) * 0.6f)); }
             float close = vdot(vsub(pc.vel, v->vel), vmul(dp, -1.0f / (vlen(dp) + 0.1f)));   // how fast the player closes on us
@@ -936,7 +949,7 @@ static void veh_update(float dt) {
             float before_lat = v->lat;
             v->lat += clampf((v->lat_want - v->lat) * (1 - expf(-1.3f * dt)), -2.2f * dt, 2.2f * dt);   // steers over smoothly
             float latv = (v->lat - before_lat) / fmaxf(dt, 1e-3f);
-            float lane = (1.8f + v->lat) * v->dir;
+            float lane = ((road_is_hwy(v->axis, v->idx) ? 5.8f : 1.8f) + v->lat) * v->dir;
             float sh = clampf(v->lat - 1.0f, 0, 2) * 0.12f;   // on the gravel shoulder it sits a little lower
             v3 np = V3(p.x + tz * lane, p.y + ROAD_LIFT - sh, p.z - tx * lane);   // on the road surface, raised road and bridge decks too
             v3 pa, pb;

@@ -489,6 +489,8 @@ static void draw_ground(void) {
 
 // ---------- roads, as strips laid over the ground
 static void road_strip(int axis, int idx) {
+    const float hw = road_hw(axis, idx);
+    const bool hwy = road_is_hwy(axis, idx);
     rgb_t asphalt = cmix(C3(66, 68, 72), C3(44, 48, 58), fminf(1, wx.rain));   // darker when wet
     rgb_t gravel = C3(120, 112, 100);
     float s0 = axis == 0 ? cam_p.z : cam_p.x;
@@ -504,8 +506,8 @@ static void road_strip(int axis, int idx) {
         float tx, tz;
         road_point(axis, idx, s, &p, &tx, &tz);
         p.y += ROAD_LIFT + fmaxf(0, d - 160) * 0.004f;   // far away the land is coarse, so the road rides a little higher there
-        v3 l = V3(p.x - tz * ROAD_HW, p.y, p.z + tx * ROAD_HW), r = V3(p.x + tz * ROAD_HW, p.y, p.z - tx * ROAD_HW);
-        float so = ROAD_HW + 2.4f;
+        v3 l = V3(p.x - tz * hw, p.y, p.z + tx * hw), r = V3(p.x + tz * hw, p.y, p.z - tx * hw);
+        float so = hw + 2.4f;
         v3 ol = V3(p.x - tz * so, 0, p.z + tx * so), orr = V3(p.x + tz * so, 0, p.z - tx * so);
         ol.y = fminf(p.y - 0.5f, ground_h(ol.x, ol.z) - 0.05f); orr.y = fminf(p.y - 0.5f, ground_h(orr.x, orr.z) - 0.05f);
         bool land = p.y - ground_h(p.x, p.z) < 1.2f;   // on a bridge deck there are no shoulders, so the road below passes under
@@ -513,7 +515,7 @@ static void road_strip(int axis, int idx) {
             v3 mid = vmul(vadd(p, pp), 0.5f);
             v3 mc = to_cam(mid);
             float seg = step + 2;
-            if (mc.z > -seg && mc.z < fog1 + seg && fabsf(mc.x) < (mc.z + seg) * (midx / foc) + seg + ROAD_HW + 3) {
+            if (mc.z > -seg && mc.z < fog1 + seg && fabsf(mc.x) < (mc.z + seg) * (midx / foc) + seg + hw + 3) {
                 v3 a = to_cam(pl), b = to_cam(l), c = to_cam(r), e = to_cam(pr);
                 float fg = fog_of(mc.z);
                 v3 n = vnorm(vcross(vsub(l, pl), vsub(r, pl)));
@@ -548,19 +550,28 @@ static void road_strip(int axis, int idx) {
                     uint16_t yc = shade_col(C3(236, 200, 60), k, fg), wc = shade_col(C3(230, 230, 226), k, fg);
                     if (neon_f > 0.4f) { yc = shade_glow(cmix(C3(236, 200, 60), C3(255, 70, 200), neon_f), fg); wc = shade_glow(cmix(C3(230, 230, 226), C3(60, 230, 255), neon_f), fg); }
                     float lw = 0.13f;
-                    for (int dk = (int)floorf(ps / 9); dk * 9.0f < s; dk++) {   // dashes 3 m long every 9 m, fixed along the road
+                    if (hwy) for (int sd = -1; sd <= 1; sd += 2) {   // a highway: a solid double yellow line in the middle
+                        float o0 = sd * 0.12f, o1 = sd * 0.3f;
+                        v3 q0 = to_cam(V3(pp.x + ptz * o0, pp.y + 0.01f, pp.z - ptx * o0)), q1 = to_cam(V3(p.x + tz * o0, p.y + 0.01f, p.z - tx * o0));
+                        v3 q2 = to_cam(V3(p.x + tz * o1, p.y + 0.01f, p.z - tx * o1)), q3 = to_cam(V3(pp.x + ptz * o1, pp.y + 0.01f, pp.z - ptx * o1));
+                        put_tri(q0, q1, q2, yc, 0, 0, key + 10);
+                        put_tri(q0, q2, q3, yc, 0, 0, key + 10);
+                    }
+                    for (int ln = hwy ? -1 : 0; ln <= (hwy ? 1 : 0); ln += 2) for (int dk = (int)floorf(ps / 9); dk * 9.0f < s; dk++) {   // dashes 3 m long every 9 m, fixed along the road: yellow in the middle, white between a highway's lanes
+                        float lo = ln * hw * 0.5f;
+                        uint16_t dc = hwy ? wc : yc;
                         float a0 = fmaxf(ps, dk * 9.0f), a1 = fminf(s, dk * 9.0f + 3);
                         if (a1 <= a0) continue;
                         float t0 = (a0 - ps) / (s - ps), t1 = (a1 - ps) / (s - ps);
                         v3 m0 = vadd(pp, vmul(vsub(p, pp), t0)), m1 = vadd(pp, vmul(vsub(p, pp), t1));
                         float nx = ptz + (tz - ptz) * (t0 + t1) * 0.5f, nz = ptx + (tx - ptx) * (t0 + t1) * 0.5f;
-                        v3 q0 = to_cam(V3(m0.x - nx * lw, m0.y + 0.01f, m0.z + nz * lw)), q1 = to_cam(V3(m1.x - nx * lw, m1.y + 0.01f, m1.z + nz * lw));
-                        v3 q2 = to_cam(V3(m1.x + nx * lw, m1.y + 0.01f, m1.z - nz * lw)), q3 = to_cam(V3(m0.x + nx * lw, m0.y + 0.01f, m0.z - nz * lw));
-                        put_tri(q0, q1, q2, yc, 0, 0, key + 10);
-                        put_tri(q0, q2, q3, yc, 0, 0, key + 10);
+                        v3 q0 = to_cam(V3(m0.x + nx * (lo - lw), m0.y + 0.01f, m0.z - nz * (lo - lw))), q1 = to_cam(V3(m1.x + nx * (lo - lw), m1.y + 0.01f, m1.z - nz * (lo - lw)));
+                        v3 q2 = to_cam(V3(m1.x + nx * (lo + lw), m1.y + 0.01f, m1.z - nz * (lo + lw))), q3 = to_cam(V3(m0.x + nx * (lo + lw), m0.y + 0.01f, m0.z - nz * (lo + lw)));
+                        put_tri(q0, q1, q2, dc, 0, 0, key + 10);
+                        put_tri(q0, q2, q3, dc, 0, 0, key + 10);
                     }
                     for (int sd = -1; sd <= 1 && mc.z < (neon_f > 0.4f ? 130 : 90) * dm; sd += 2) {
-                        float o0 = ROAD_HW - 0.35f, o1 = ROAD_HW - 0.2f;
+                        float o0 = hw - 0.35f, o1 = hw - 0.2f;
                         v3 q0 = to_cam(V3(pp.x + sd * ptz * o0, pp.y + 0.01f, pp.z - sd * ptx * o0)), q1 = to_cam(V3(p.x + sd * tz * o0, p.y + 0.01f, p.z - sd * tx * o0));
                         v3 q2 = to_cam(V3(p.x + sd * tz * o1, p.y + 0.01f, p.z - sd * tx * o1)), q3 = to_cam(V3(pp.x + sd * ptz * o1, pp.y + 0.01f, pp.z - sd * ptx * o1));
                         put_tri(q0, q1, q2, wc, 0, 0, key + 10);
@@ -752,6 +763,15 @@ static void draw_objects(void) {
             tx_id = o->id;
             tx_cls = pl ? TC_PLANT : (o->type == P_BLDG || o->type == P_GARAGE) ? TC_BLDG : (o->type == P_HOUSE || o->type == P_BARN) ? TC_HOUSE : (o->type == P_ROCK || o->type == P_BOULDER) ? TC_ROCK : TC_THING;
             tx_skip = is_animal(o->type) || o->type == P_PRIZE;
+            if (o->type == P_TLIGHT) {   // the lamp for the light's state is lit, the others dark
+                static MPart tl[16];
+                int n = md->n < 16 ? md->n : 16;
+                memcpy(tl, md->p, sizeof tl[0] * (size_t)n);
+                int st = tl_state((int)floorf(o->x / NS_SP + 0.5f), (int)floorf(o->z / EW_SP + 0.5f), o->var & 1);
+                rgb_t on = st == 0 ? TL_G : st == 1 ? TL_Y : TL_R;
+                for (int q = 0; q < n; q++) if ((tl[q].col == TL_R || tl[q].col == TL_Y || tl[q].col == TL_G) && tl[q].col != on) { tl[q].col = TL_OFF; tl[q].f &= (uint8_t)~PF_GLOW; }
+                draw_model(tl, n, W, p, o->sc, z, 0, o->flash > 0, 1);
+            } else
             draw_model(md->p, md->n, W, p, o->sc, z, 0, o->flash > 0, md->rad * o->sc > 6 ? 3 : 1);
             tx_skip = false;
             if (md->nph && z < 260) draw_photos(o, md, W, p);
