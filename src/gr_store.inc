@@ -18,6 +18,7 @@ static const char *const TY_NAME[P_COUNT] = {
     [P_YUCCA] = "Yucca", [P_JOSHUA] = "Joshua Tree", [P_GARAGE] = "Parking Garage", [P_COW] = "Cow", [P_SHEEP] = "Sheep", [P_HORSE] = "Horse", [P_GOAT] = "Goat",
     [P_PIG] = "Pig", [P_DEER] = "Deer", [P_RABBIT] = "Rabbit", [P_DOG] = "Dog", [P_CAT] = "Cat", [P_LIZARD] = "Lizard", [P_OSTRICH] = "Ostrich", [P_CAMEL] = "Camel",
     [P_LLAMA] = "Llama", [P_BEAR] = "Bear", [P_ZEBRA] = "Zebra", [P_GIRAFFE] = "Giraffe", [P_ELEPHANT] = "Elephant", [P_FFENCE] = "Farm Fence", [P_ACACIA] = "Acacia Tree",
+    [P_TLIGHT] = "Traffic Light", [P_FOUNTAIN] = "Fountain", [P_PLANTER] = "Planter", [P_DUMPSTER] = "Dumpster",
 };
 // old fashioned first names for the animals, one for each look of each kind
 static const char *const OLD_NAME[48] = {"Mabel", "Edna", "Hazel", "Clara", "Opal", "Pearl", "Ruth", "Irma", "Agnes", "Bessie", "Dottie", "Florence", "Ida", "Lottie", "Myrtle", "Nellie",
