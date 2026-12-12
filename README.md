@@ -38,7 +38,9 @@ Every button and key can be changed on the Controls page, in the garage or the m
 
 ## Flying
 
-Press L1 and R1 together, or F, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. Press the same buttons again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer.
+Press L1 and R1 together, or F, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Press the same buttons again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer.
+
+Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
 ## Saucers
 

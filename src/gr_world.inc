@@ -221,7 +221,7 @@ static rgb_t ground_color(int ix, int iz, float cx, float cz, int dom) {
 // ---------- the things in the world
 enum { P_PINE, P_TREE, P_PALM, P_CACTUS, P_ROCK, P_BOULDER, P_MESA, P_BLDG, P_HOUSE, P_BARN, P_SILO, P_HAY, P_FENCE, P_SIGN, P_POLE, P_LAMP,
        P_BOARD, P_PUMP, P_FUEL, P_WTOWER, P_UMBR, P_LIFEG, P_SHACK, P_CABIN, P_LOGS, P_DERRICK, P_MAILBOX, P_HYDRANT, P_CONE, P_BARREL,
-       P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_COUNT };
+       P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_GARAGE, P_COUNT };
 static inline bool is_plant(int t) { return t == P_PINE || t == P_TREE || t == P_PALM || t == P_CACTUS || t == P_BIRCH || t == P_AUTUMN || t == P_YUCCA || t == P_JOSHUA; }
 // crad: the collision radius when the model's own is too big, like a tree crown. cls: 0 breaks at a touch, 1 breaks when hit fast, 2 stops the car,
 // 3 is driven over (ramps), 4 is a bridge, never broken, only its pillars stop the car.
@@ -241,9 +241,14 @@ static const PType PT[P_COUNT] = {
     [P_RANGER] = {0, 12, 120, 2, 0, 700, 440}, [P_SAUCER] = {0, 2.5f, 60, 1, 3, 3000, 650}, [P_PARKED] = {0, 1.5f, 40, 1, 1, 250, 200},
     [P_PARKBOAT] = {0, 2.0f, 50, 1, 1, 400, 280}, [P_BUSSTOP] = {0, 2.6f, 18, 1, 0, 120, 150}, [P_WINDMILL] = {0, 12, 60, 1, 0, 500, 420},
     [P_TUMBLE] = {0.4f, 0.8f, 1, 0, 0, 10, 100}, [P_LOOT] = {0.9f, 1, 1, 0, 0, 0, 200},
-    [P_RAMP] = {0, 2, 60, 3, 0, 300, 420}, [P_BRIDGE] = {0, 10, 30000, 4, 0, 0, 900},
+    [P_RAMP] = {0, 2, 60, 3, 0, 300, 420}, [P_BRIDGE] = {0, 10, 30000, 4, 0, 0, 900}, [P_GARAGE] = {0, 14, 30000, 3, 0, 0, 620},
 };
-typedef struct { MPart *p; uint8_t n; float rad, hgt; } Model;
+#define GA_L 32.0f   // a parking garage: length, width, level height and the ramp lane on one long side
+#define GA_W 20.0f
+#define GA_H 3.4f
+#define GA_RW 5.0f
+static uint8_t garage_n[8];
+typedef struct { MPart *p; uint8_t n; float rad, hgt, roof, rx, rz, rox, roz; } Model;   // roof: the top of its widest high part, which a car can land on, rx rz its half sizes, rox roz where it sits
 #ifdef SDLGL
 #define NVAR 32   // every plant and building drawn from 32 random shapes, then stretched and tinted for each one placed
 #else
@@ -272,6 +277,13 @@ static void lib_end(int type) {
         if (hh > h) h = hh;
     }
     m->rad = r; m->hgt = h;
+    m->roof = -1;
+    for (int i = 0; i < cmn; i++) {   // a flat top wide enough to park on: antennas, signs and spires do not count
+        const MPart *q = &cm[i];
+        float hx = 0.5f * (fabsf(q->R[0]) * q->s[0] + fabsf(q->R[2]) * q->s[2]), hz = 0.5f * (fabsf(q->R[6]) * q->s[0] + fabsf(q->R[8]) * q->s[2]);
+        float top = q->o[1] + 0.5f * q->s[1];
+        if (hx >= 2.5f && hz >= 2.5f && top > m->roof) { m->roof = top; m->rx = hx; m->rz = hz; m->rox = q->o[0]; m->roz = q->o[2]; }
+    }
     int big = 0;   // the biggest part goes first, it is the one drawn far away
     float bv = 0;
     for (int i = 0; i < cmn; i++) { float v = cm[i].s[0] * cm[i].s[1] * cm[i].s[2]; if (v > bv && !(cm[i].f & PF_DECAL)) { bv = v; big = i; } }
@@ -813,6 +825,26 @@ static void build_props(void) {
     for (int i = 0; i < 4; i++) PR(M_BOX, 0.15f, 10, 0.15f, i & 1 ? 0.8f : -0.8f, 5, i & 2 ? 0.8f : -0.8f, 0, i & 2 ? -0.06f : 0.06f, i & 1 ? -0.06f : 0.06f, C3(150, 150, 154));
     for (int i = 0; i < 8; i++) PR(M_BOX, 0.3f, 2.4f, 0.04f, sinf(i * 0.785f) * 1.3f, 10 + cosf(i * 0.785f) * 1.3f, 0.6f, 0, 0, -i * 0.785f, C3(230, 230, 226));
     P(M_BOX, 0.1f, 0.6f, 2.4f, 0, 10, -1.2f, C3(200, 60, 50)); lib_end(P_WINDMILL);
+    for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
+        static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
+        int n = GN[v];
+        garage_n[v] = (uint8_t)n;
+        lib_begin();
+        rgb_t con = cmix(C3(176, 172, 164), C3(150, 154, 160), frand()), stripe = rnd_paint();
+        for (int k = 1; k <= n; k++) {
+            P(M_BOX, GA_L, 0.35f, GA_W - GA_RW, 0, GA_H * k - 0.18f, GA_RW * 0.5f, con);   // the deck
+            PR(M_BOX, sqrtf(GA_L * GA_L + GA_H * GA_H), 0.3f, GA_RW, 0, GA_H * (k - 0.5f) - 0.15f, -GA_W * 0.5f + GA_RW * 0.5f, 0, 0, atanf(GA_H / GA_L), cscale(con, 0.92f));   // its ramp
+            P(M_BOX, GA_L, 0.9f, 0.25f, 0, GA_H * k + 0.45f, GA_W * 0.5f - 0.12f, k == n ? stripe : con)->role = k == n ? 1 : 0;   // the wall along the far side
+            PD(M_BOX, GA_L, 0.3f, 0.27f, 0, GA_H * k - 0.5f, GA_W * 0.5f - 0.1f, stripe)->role = 1;   // a colored band on each level
+        }
+        for (int i = -1; i <= 1; i++) for (int j = 0; j < 3; j++) {   // columns through every level
+            float z = j == 0 ? -GA_W * 0.5f + 0.3f : j == 1 ? -GA_W * 0.5f + GA_RW + 0.2f : GA_W * 0.5f - 0.3f;
+            P(M_BOX, 0.6f, GA_H * n, 0.6f, i * (GA_L * 0.5f - 0.3f), GA_H * n * 0.5f, z, con);
+        }
+        P(M_BOX, 1.6f, 2.2f, 0.2f, GA_L * 0.5f - 1.2f, GA_H * n + 1.6f, GA_W * 0.5f - 0.3f, C3(40, 90, 200))->f |= PF_LIT;   // the P sign
+        P(M_BOX, 0.6f, 1.2f, 0.22f, GA_L * 0.5f - 1.4f, GA_H * n + 1.6f, GA_W * 0.5f - 0.25f, C3(250, 250, 250))->f |= PF_LIT;
+        lib_end(P_GARAGE);
+    }
     lib_begin(); P(M_ICO, 1.0f, 0.8f, 1.0f, 0, 0.4f, 0, C3(150, 120, 70)); lib_end(P_TUMBLE);
     lib_begin(); P(M_BOX, 1.2f, 0.7f, 0.8f, 0, 0.35f, 0, C3(120, 76, 40)); P(M_BOX, 1.24f, 0.3f, 0.84f, 0, 0.82f, 0, C3(220, 180, 60)); PD(M_BOX, 0.2f, 0.2f, 0.05f, 0, 0.65f, 0.42f, C3(40, 40, 40)); lib_end(P_LOOT);
     build_ramps();
@@ -830,6 +862,16 @@ static void build_props(void) {
 static int ch_rad = 6;   // how many chunks out things are made and drawn, follows the Draw Distance
 #define CH_RAD ch_rad
 typedef struct { float x, y, z, yaw, sc; uint32_t id; float hp, flash; uint8_t type, var, alive; } Obj;
+// Plants, buildings, houses, barns and rocks are stretched by their own number: sx across, sy in height. Drawing and touching both use it.
+static void obj_stretch(const Obj *o, float *sx, float *sy) {
+    *sx = *sy = 1;
+    bool pl = is_plant(o->type), bl = o->type == P_BLDG || o->type == P_HOUSE || o->type == P_BARN || o->type == P_ROCK || o->type == P_BOULDER;
+    if (!pl && !bl) return;
+    uint32_t hh = o->id * 2654435761u;
+    *sy = pl ? 0.8f + (hh & 255) / 255.0f * 0.45f : o->type == P_BLDG ? 0.85f + (hh & 255) / 255.0f * 0.5f : 0.9f + (hh & 255) / 255.0f * 0.2f;
+    *sx = 0.88f + ((hh >> 8) & 255) / 255.0f * 0.26f;
+}
+static float obj_top(const Obj *o) { float sx, sy; obj_stretch(o, &sx, &sy); return o->y + lib[o->type][o->var].hgt * o->sc * sy; }
 typedef struct { int32_t cx, cz; uint8_t n, ok; Obj o[CHMAX]; } Chunk;
 static Chunk *chunks;
 #define NDEAD 1024
@@ -840,7 +882,7 @@ static bool is_dead(uint32_t id) { for (int i = 0; i < dead_n; i++) if (dead_ids
 static inline Chunk *chunk_slot(int cx, int cz) { return &chunks[(cz & (CHN - 1)) * CHN + (cx & (CHN - 1))]; }
 
 typedef struct { uint8_t type, w, dmin, dmax, band; } Spawn;   // band: placed at dmin from the road, facing it
-static const Spawn SP_CITY[] = {{P_BLDG, 46, 13, 90, 0}, {P_HOUSE, 6, 14, 60, 0}, {P_LAMP, 12, 7, 7, 1}, {P_HYDRANT, 5, 7, 7, 1}, {P_BUSSTOP, 3, 8, 8, 1}, {P_BOARD, 3, 14, 30, 0},
+static const Spawn SP_CITY[] = {{P_BLDG, 46, 13, 90, 0}, {P_GARAGE, 2, 16, 80, 0}, {P_HOUSE, 6, 14, 60, 0}, {P_LAMP, 12, 7, 7, 1}, {P_HYDRANT, 5, 7, 7, 1}, {P_BUSSTOP, 3, 8, 8, 1}, {P_BOARD, 3, 14, 30, 0},
                                 {P_PARKED, 14, 6, 6, 1}, {P_MAILBOX, 3, 7, 7, 1}, {P_TREE, 5, 9, 40, 0}, {P_PUMP, 3, 12, 30, 0}, {P_BARREL, 3, 8, 20, 0}, {P_FUEL, 1, 15, 40, 0}, {0, 0, 0, 0, 0}};
 static const Spawn SP_MOUNT[] = {{P_PINE, 50, 9, 255, 0}, {P_BIRCH, 5, 9, 255, 0}, {P_YUCCA, 3, 8, 255, 0}, {P_ROCK, 12, 8, 255, 0}, {P_BOULDER, 6, 12, 255, 0}, {P_CABIN, 3, 16, 120, 0}, {P_SIGN, 4, 7, 7, 1}, {P_POLE, 4, 9, 9, 1}, {P_RANGER, 1, 30, 255, 0}, {P_LOGS, 3, 10, 80, 0}, {0, 0, 0, 0, 0}};
 static const Spawn SP_BEACH[] = {{P_PALM, 30, 8, 120, 0}, {P_UMBR, 18, 10, 200, 0}, {P_LIFEG, 4, 20, 200, 0}, {P_SHACK, 5, 12, 60, 0}, {P_PARKBOAT, 4, 6, 6, 1}, {P_PARKED, 6, 6, 6, 1}, {P_SIGN, 3, 7, 7, 1}, {P_FENCE, 3, 9, 9, 1}, {P_BARREL, 2, 10, 60, 0}, {0, 0, 0, 0, 0}};
@@ -973,7 +1015,7 @@ no_obst:;
         } else {
             float rad = lib[s->type][0].rad * sc;
             if (d < s->dmin || d > s->dmax || d - rad < 7.5f) continue;
-            if (s->type == P_BLDG || s->type == P_HOUSE || s->type == P_SHACK || s->type == P_CABIN || s->type == P_BARN) {   // face the road
+            if (s->type == P_BLDG || s->type == P_HOUSE || s->type == P_SHACK || s->type == P_CABIN || s->type == P_BARN || s->type == P_GARAGE) {   // face the road
                 float tx, tz;
                 v3 p;
                 road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &p, &tx, &tz);

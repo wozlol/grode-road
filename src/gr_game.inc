@@ -68,13 +68,59 @@ static float ramp_h(float x, float z, float yref) {
     }
     return best;
 }
-// What a wheel stands on: the ground, a raised road when it is above the road's top, or a ramp.
+// The flat roof of a building, as high as it really is drawn, or None (-1e9).
+static float roof_top(const Obj *o, float *lx_ok_x, float *lx_ok_z) {
+    const Model *md = &lib[o->type][o->var];
+    if (o->type != P_BLDG || md->roof < 0) return -1e9f;
+    float sx, sy;
+    obj_stretch(o, &sx, &sy);
+    if (lx_ok_x) { *lx_ok_x = md->rx * o->sc * sx * 0.95f; *lx_ok_z = md->rz * o->sc * sx * 0.95f; }
+    return o->y + md->roof * o->sc * sy;
+}
+static bool above_roof(const Obj *o, float y) { float t = roof_top(o, NULL, NULL); return t > -1e8f && y > t - 0.6f; }   // a height up on its roof
+// Roofs and parking garage decks and ramps under a point: the highest one no more than a step above yref.
+static float struct_h(float x, float z, float yref) {
+    int ccx = (int)floorf(x / CHUNK), ccz = (int)floorf(z / CHUNK);
+    float best = -1e9f;
+    for (int cz = ccz - 1; cz <= ccz + 1; cz++) for (int cx = ccx - 1; cx <= ccx + 1; cx++) {
+        Chunk *c = chunk_get(cx, cz);
+        if (!c) continue;
+        for (int i = 0; i < c->n; i++) {
+            const Obj *o = &c->o[i];
+            if (!o->alive || (o->type != P_BLDG && o->type != P_GARAGE)) continue;
+            float dx = x - o->x, dz = z - o->z;
+            if (fabsf(dx) > 40 || fabsf(dz) > 40) continue;
+            float sy = sinf(o->yaw), cy = cosf(o->yaw);
+            float lx = dx * cy - dz * sy, lz = dx * sy + dz * cy;
+            if (o->type == P_BLDG) {
+                const Model *md = &lib[o->type][o->var];
+                float hx, hz, top = roof_top(o, &hx, &hz);
+                if (top < -1e8f) continue;
+                float sx, s2; obj_stretch(o, &sx, &s2);
+                if (fabsf(lx - md->rox * o->sc * sx) > hx || fabsf(lz - md->roz * o->sc * sx) > hz) continue;
+                if (yref > top - 1.0f && top > best) best = top;
+                continue;
+            }
+            if (fabsf(lx) > GA_L * 0.5f || fabsf(lz) > GA_W * 0.5f) continue;   // a parking garage
+            int n = garage_n[o->var & 7];
+            bool lane = lz < -GA_W * 0.5f + GA_RW;
+            for (int k = 1; k <= n; k++) {
+                float h = o->y + (lane ? GA_H * (k - 1) + GA_H * (GA_L * 0.5f - lx) / GA_L : GA_H * k);
+                if (yref > h - 0.9f && h > best) best = h;
+            }
+        }
+    }
+    return best;
+}
+// What a wheel stands on: the ground, a raised road when it is above the road's top, a ramp, a roof or a garage deck.
 static float floor_at(float x, float z, float yref) {
     float g = mesh_h(x, z);
     float d = deck_h(x, z);
     if (d > g && yref > d - 1.6f) g = d;
     float r = ramp_h(x, z, yref);
-    return r > g ? r : g;
+    if (r > g) g = r;
+    float s = struct_h(x, z, yref);
+    return s > g ? s : g;
 }
 
 // ---------- game state
@@ -848,7 +894,7 @@ static void collide_objects(void) {
                 }
                 continue;
             }
-            if (pc.p.y + 1.2f < op.y || pc.p.y > op.y + md->hgt * o->sc) continue;
+            if (pc.p.y + 1.2f < op.y || pc.p.y > obj_top(o) || above_roof(o, pc.p.y)) continue;   // over the top, or up on the roof
             float rad = (t->crad > 0 ? t->crad : md->rad * 0.85f) * o->sc + 1.2f;
             float dx = pc.p.x - op.x, dz = pc.p.z - op.z, d2 = dx * dx + dz * dz;
             if (d2 >= rad * rad) continue;
@@ -1247,7 +1293,7 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
             if (!o->alive || PT[o->type].cls == 3 || PT[o->type].cls == 4) continue;
             const Model *md = &lib[o->type][o->var];
             float rad = (PT[o->type].crad > 0 ? PT[o->type].crad : md->rad * 0.8f) * o->sc + 1.2f, ex = pc.p.x - o->x, ez = pc.p.z - o->z, d2 = ex * ex + ez * ez;
-            if (d2 > rad * rad || pc.p.y > o->y + md->hgt * o->sc * 1.3f || pc.p.y < o->y - 1) continue;
+            if (d2 > rad * rad || pc.p.y > obj_top(o) - 0.3f || above_roof(o, pc.p.y) || pc.p.y < o->y - 1) continue;   // only what is really as high as the car
             float d = sqrtf(d2) + 1e-3f;
             pc.p.x = o->x + ex / d * rad; pc.p.z = o->z + ez / d * rad;
             float into = (pc.vel.x * -ex + pc.vel.z * -ez) / d;
