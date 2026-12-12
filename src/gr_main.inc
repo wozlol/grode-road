@@ -138,6 +138,7 @@ static void handle_key(uint16_t c) {
             case MI_ROAD: if (!pc.dead) place_on_road(pc.p.x, pc.p.z, pc.yaw); state = ST_PLAY; break;
             case MI_HELP: page_back = ST_MENU; state = ST_HELP; break;
             case MI_FOUND: page_back = ST_MENU; f_page = 0; state = ST_FOUND; break;
+            case MI_COLL: page_back = ST_MENU; cl_sel = 0; state = ST_COLL; break;
             case MI_EXIT: platform_exit(); break;
             }
         }
@@ -172,6 +173,8 @@ static void handle_key(uint16_t c) {
         else if (c == K_ESC || c == K_M) { if (world_dirty) world_rebuild(); state = (state_t)page_back; }
         break;
     case ST_CTRL: ctrl_key(c); break;
+    case ST_STORE: store_key(c); break;
+    case ST_COLL: coll_key(c); break;
     case ST_GFX:
         if (c == K_UP) x_row = (x_row + GX_N - 1) % GX_N;
         else if (c == K_DOWN) x_row = (x_row + 1) % GX_N;
@@ -296,6 +299,8 @@ static void game_frame(float dt) {
     else if (state == ST_SKY) draw_sky_page();
     else if (state == ST_GFX) draw_gfx_page();
     else if (state == ST_CTRL) draw_ctrl_page();
+    else if (state == ST_STORE) draw_store();
+    else if (state == ST_COLL) draw_coll();
     else if (!bare) draw_hud();
     if (state == ST_MENU) draw_menu();
     if (state == ST_HELP) draw_help();
@@ -308,6 +313,7 @@ static void game_init(void) {
     lib_store = xalloc(sizeof(MPart) * LIB_CAP);
     build_props();
     chest_model = lib[P_LOOT][0];
+    coll_load();
     mset(star_parts, 6);   // the gold star high over the treasure: three crossed spikes and a bright middle
     for (int k = 0; k < 3; k++) { MPart *q = PR(M_BOX, k == 0 ? 3.2f : 0.5f, k == 1 ? 3.2f : 0.5f, k == 2 ? 3.2f : 0.5f, 0, 0, 0, 0, 0, 0.785f, C3(255, 214, 70)); q->f |= PF_GLOW; }
     { MPart *q = P(M_ICO, 1.3f, 1.3f, 1.3f, 0, 0, 0, C3(255, 246, 200)); q->f |= PF_GLOW; }

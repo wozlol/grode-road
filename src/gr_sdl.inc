@@ -813,6 +813,54 @@ EM_JS(char *, ls_get, (void), {
 });
 EM_JS(void, ls_set, (const char *s), { localStorage.setItem("groderoad", UTF8ToString(s)); });
 #endif
+#ifdef __EMSCRIPTEN__
+EM_JS(char *, ls_get_k, (const char *k), {
+    var s = localStorage.getItem("groderoad_" + UTF8ToString(k));
+    if (s === null) return 0;
+    var n = lengthBytesUTF8(s) + 1, p = _malloc(n);
+    stringToUTF8(s, p, n);
+    return p;
+});
+EM_JS(void, ls_set_k, (const char *k, const char *s), { localStorage.setItem("groderoad_" + UTF8ToString(k), UTF8ToString(s)); });
+#endif
+static void blob_path(const char *name, char *out, size_t n) {   // beside the settings file
+    const char *home = getenv("GR_HOME");
+    if (home && home[0]) snprintf(out, n, "%s/groderoad_%s.txt", home, name);
+    else snprintf(out, n, "groderoad_%s.txt", name);
+}
+static void blob_save(const char *name, const char *txt) {
+#ifdef __EMSCRIPTEN__
+    ls_set_k(name, txt);
+#else
+    char p[1100], tmp[1110];
+    blob_path(name, p, sizeof p);
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return;
+    fwrite(txt, 1, strlen(txt), f);
+    fclose(f);
+    rename(tmp, p);
+#endif
+}
+static char *blob_load(const char *name) {   // malloc'd text, or NULL
+#ifdef __EMSCRIPTEN__
+    return ls_get_k(name);
+#else
+    char p[1100];
+    blob_path(name, p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *s = malloc((size_t)n + 1);
+    if (!s) { fclose(f); return NULL; }
+    n = (long)fread(s, 1, (size_t)n, f);
+    s[n] = 0;
+    fclose(f);
+    return s;
+#endif
+}
 static void settings_parse(char *text) {
     for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n")) {
         char *e = strchr(line, '=');
@@ -1352,6 +1400,12 @@ int main(int argc, char **argv) {
                 pc.yaw = a + PI_F; pc.vel = V3(0, 0, 0); pc.spd = 0;
                 player_W(pc.W);
                 SDL_Log("store zone %d var %d at %.0f %.0f", st->zone, st->var, st->x, st->z);
+                if (getenv("GR_COINS")) coins = atoi(getenv("GR_COINS"));
+                if (getenv("GR_INSTORE")) {   // test: open the store and press keys: E Enter, D Down, U Up, B Back
+                    store_open(st);
+                    for (const char *k = getenv("GR_INSTORE"); *k; k++) handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : K_ESC);
+                    SDL_Log("catalog %d things, collection %d, coins %d", ncat, ncoll, coins);
+                }
             }
         }
         if (getenv("GR_NEAR")) {   // test: park facing the nearest thing of a kind, by name
