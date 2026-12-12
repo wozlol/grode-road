@@ -1041,6 +1041,27 @@ int main(int argc, char **argv) {
         }
         if (getenv("GR_PAGE")) { page_back = ST_TITLE; state = (state_t)atoi(getenv("GR_PAGE")); }
         if (getenv("GR_WIZ")) { wz_start(); wz_i = 2; }   // test: Learn Buttons at its third step
+        if (getenv("GR_GARAGE") || getenv("GR_ROOF")) {   // test: start at the foot of a parking garage ramp, or over a building roof
+            bool roof = getenv("GR_ROOF") != NULL, done = false;
+            for (int r = 1; r < 40 && !done; r++) {
+                for (int k = -r; k <= r && !done; k++) for (int m = 0; m < 4 && !done; m++) {
+                    int cx = (int)floorf(pc.p.x / CHUNK) + (m == 0 ? k : m == 1 ? r : m == 2 ? -k : -r), cz = (int)floorf(pc.p.z / CHUNK) + (m == 0 ? -r : m == 1 ? k : m == 2 ? r : -k);
+                    chunks_update(cx * CHUNK, cz * CHUNK, 10);
+                    Chunk *c = chunk_get(cx, cz);
+                    for (int i = 0; c && i < c->n && !done; i++) {
+                        Obj *o = &c->o[i];
+                        if (o->type != (roof ? P_BLDG : P_GARAGE) || (roof && lib[o->type][o->var].roof < 0)) continue;
+                        float cy = cosf(o->yaw), sy = sinf(o->yaw);
+                        if (roof) { pc.p = V3(o->x, roof_top(o, NULL, NULL) + 6, o->z); fly.on = false; fly_toggle(); }
+                        else { float lx = GA_L * 0.5f + 8, lz = -GA_W * 0.5f + GA_RW * 0.5f; pc.p = V3(o->x + lx * cy + lz * sy, o->y + 0.3f, o->z - lx * sy + lz * cy); pc.yaw = atan2f(-cy, sy); }
+                        pc.vel = V3(0, 0, 0); pc.spd = 0;
+                        chunks_update(pc.p.x, pc.p.z, 1000);
+                        done = true;
+                    }
+                }
+            }
+            if (!done) SDL_Log("test: none found");
+        }
     }
     t_last = t_meter = SDL_GetPerformanceCounter();
 #ifdef __EMSCRIPTEN__

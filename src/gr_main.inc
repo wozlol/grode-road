@@ -185,7 +185,10 @@ static void handle_key(uint16_t c) {
 // One frame: rules, camera, picture. dt is in seconds.
 static void game_frame(float dt) {
     if (state == ST_PLAY) {
-        float gas = kdown(K_UP) || kdown(K_W) ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
+        static int test_gas = -1;
+        if (test_gas < 0) test_gas = getenv("GR_GAS") ? atoi(getenv("GR_GAS")) : 0;   // test: hold the gas for this many frames
+        if (test_gas > 0) test_gas--;
+        float gas = kdown(K_UP) || kdown(K_W) || test_gas > 0 ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
         if (fly.on) {   // flying: arrows or D-pad tip the nose, Gas climbs and Brake sinks
             float pin = (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);

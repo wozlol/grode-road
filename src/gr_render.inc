@@ -668,14 +668,14 @@ static void draw_objects(void) {
             bool pl = is_plant(o->type), bl = o->type == P_BLDG || o->type == P_HOUSE || o->type == P_BARN || o->type == P_ROCK || o->type == P_BOULDER;
             if (pl || bl) {   // its own height, width and color shift, from its number
                 uint32_t hh = o->id * 2654435761u;
-                float sy = pl ? 0.8f + (hh & 255) / 255.0f * 0.45f : o->type == P_BLDG ? 0.85f + (hh & 255) / 255.0f * 0.5f : 0.9f + (hh & 255) / 255.0f * 0.2f;
-                float sx = 0.88f + ((hh >> 8) & 255) / 255.0f * 0.26f;
+                float sx, sy;
+                obj_stretch(o, &sx, &sy);
                 for (int r = 0; r < 3; r++) { W[r * 3] *= sx; W[r * 3 + 1] *= sy; W[r * 3 + 2] *= sx; }
                 vary_k = 0.88f + ((hh >> 16) & 255) / 255.0f * 0.24f;
                 vary_w = pl ? (((hh >> 24) & 255) / 255.0f - 0.5f) * 0.22f : 0;
             }
             tx_id = o->id;
-            tx_cls = pl ? TC_PLANT : o->type == P_BLDG ? TC_BLDG : (o->type == P_HOUSE || o->type == P_BARN) ? TC_HOUSE : (o->type == P_ROCK || o->type == P_BOULDER) ? TC_ROCK : TC_THING;
+            tx_cls = pl ? TC_PLANT : (o->type == P_BLDG || o->type == P_GARAGE) ? TC_BLDG : (o->type == P_HOUSE || o->type == P_BARN) ? TC_HOUSE : (o->type == P_ROCK || o->type == P_BOULDER) ? TC_ROCK : TC_THING;
             draw_model(md->p, md->n, W, p, o->sc, z, 0, o->flash > 0, md->rad * o->sc > 6 ? 3 : 1);
             paint_id = 0; vary_k = 1; vary_w = 0; tx_cls = TC_THING;
         }
