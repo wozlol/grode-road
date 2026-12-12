@@ -994,6 +994,11 @@ static double work_ms, present_ms, swap_ms;
 static int auto_frames = -1;   // test: GR_SHOT=file and GR_FRAMES=n save the screen after n frames and quit
 static bool trig_l, trig_r;
 static void save_shot(const char *path) {
+    if (getenv("GR_COUNT")) {   // test: how many of each kind are in the land made so far
+        int n[P_COUNT] = {0};
+        for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) n[chunks[i].o[k].type]++;
+        SDL_Log("count: cow %d sheep %d horse %d goat %d pig %d deer %d rabbit %d ffence %d prize %d barn %d silo %d garage %d bldg %d", n[P_COW], n[P_SHEEP], n[P_HORSE], n[P_GOAT], n[P_PIG], n[P_DEER], n[P_RABBIT], n[P_FFENCE], n[P_PRIZE], n[P_BARN], n[P_SILO], n[P_GARAGE], n[P_BLDG]);
+    }
     uint8_t *px = malloc((size_t)scr_w * scr_h * 4);
     glReadPixels(0, 0, scr_w, scr_h, GL_RGBA, GL_UNSIGNED_BYTE, px);
     FILE *f = fopen(path, "wb");
@@ -1161,6 +1166,42 @@ int main(int argc, char **argv) {
             }
             if (!done) SDL_Log("test: none found");
         }
+        if (getenv("GR_NEAR")) {   // test: park facing the nearest thing of a kind, by name
+            static const char *const NM[] = {"cow", "sheep", "horse", "goat", "pig", "deer", "rabbit", "ffence", "prize", "barn", "silo", "wtower", "windmill"};
+            static const int TY[] = {P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_FFENCE, P_PRIZE, P_BARN, P_SILO, P_WTOWER, P_WINDMILL};
+            int want = -1;
+            for (int i = 0; i < 13; i++) if (!strcmp(getenv("GR_NEAR"), NM[i])) want = TY[i];
+            float best = 1e9f; Obj *bo = NULL;
+            for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) {
+                Obj *o = &chunks[i].o[k];
+                if (o->type != want || !o->alive) continue;
+                float d = (o->x - pc.p.x) * (o->x - pc.p.x) + (o->z - pc.p.z) * (o->z - pc.p.z);
+                if (d < best) { best = d; bo = o; }
+            }
+            if (bo) {
+                float back = getenv("GR_BACK") ? (float)atof(getenv("GR_BACK")) : 12, a = (bo->id & 255) / 40.0f;
+                pc.p = V3(bo->x - sinf(a) * back, 0, bo->z - cosf(a) * back);
+                pc.p.y = floor_at(pc.p.x, pc.p.z, bo->y + 30) + 0.5f;
+                if (bo->type == P_PRIZE) pc.p.y = bo->y + 4;
+                pc.yaw = a; pc.vel = V3(0, 0, 0); pc.spd = 0;
+                player_W(pc.W);
+                chunks_update(pc.p.x, pc.p.z, 1000);
+            }
+        }
+        if (getenv("GR_PRIZES")) {   // test: all prizes in rows ahead of the car
+            v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)), r = V3(cosf(pc.yaw), 0, -sinf(pc.yaw));
+            int first = atoi(getenv("GR_PRIZES"));
+            for (int i = 0; i < 16; i++) {
+                v3 q = vadd(pc.p, vadd(vmul(f, 9 + (i / 4) * 5.0f), vmul(r, ((i % 4) - 1.5f) * 4.5f)));
+                Chunk *c = chunk_get((int)floorf(q.x / CHUNK), (int)floorf(q.z / CHUNK));
+                if (!c) continue;
+                add_free = true; force_var = (first + i) % NPRIZE;
+                Obj *o = chunk_add(c, P_PRIZE, q.x, q.z, 0, 1, 0);
+                add_free = false; force_var = -1;
+                if (o) { o->y = ground_h(q.x, q.z); o->id = 7; }
+            }
+        }
+        if (getenv("GR_BIRDS")) for (int k = 0; k < 3; k++) birds_flock(pc.p.x + sinf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6), pc.p.z + cosf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6));   // test: flocks just ahead
         if (getenv("GR_FLY") && !fly.on) fly_toggle();   // test: start flying, after the place is picked
         if (getenv("GR_FACE")) { pc.yaw = atan2f(-0.9f, 0.42f) + atof(getenv("GR_FACE")) - 1; player_W(pc.W); }   // test: face the evening sun, plus an angle
     }

@@ -221,7 +221,9 @@ static rgb_t ground_color(int ix, int iz, float cx, float cz, int dom) {
 // ---------- the things in the world
 enum { P_PINE, P_TREE, P_PALM, P_CACTUS, P_ROCK, P_BOULDER, P_MESA, P_BLDG, P_HOUSE, P_BARN, P_SILO, P_HAY, P_FENCE, P_SIGN, P_POLE, P_LAMP,
        P_BOARD, P_PUMP, P_FUEL, P_WTOWER, P_UMBR, P_LIFEG, P_SHACK, P_CABIN, P_LOGS, P_DERRICK, P_MAILBOX, P_HYDRANT, P_CONE, P_BARREL,
-       P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_GARAGE, P_COUNT };
+       P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_GARAGE,
+       P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_FFENCE, P_PRIZE, P_BIRD, P_COUNT };
+static inline bool is_animal(int t) { return t >= P_COW && t <= P_RABBIT; }
 static inline bool is_plant(int t) { return t == P_PINE || t == P_TREE || t == P_PALM || t == P_CACTUS || t == P_BIRCH || t == P_AUTUMN || t == P_YUCCA || t == P_JOSHUA; }
 // crad: the collision radius when the model's own is too big, like a tree crown. cls: 0 breaks at a touch, 1 breaks when hit fast, 2 stops the car,
 // 3 is driven over (ramps), 4 is a bridge, never broken, only its pillars stop the car.
@@ -242,6 +244,9 @@ static const PType PT[P_COUNT] = {
     [P_PARKBOAT] = {0, 2.0f, 50, 1, 1, 400, 280}, [P_BUSSTOP] = {0, 2.6f, 18, 1, 0, 120, 150}, [P_WINDMILL] = {0, 12, 60, 1, 0, 500, 420},
     [P_TUMBLE] = {0.4f, 0.8f, 1, 0, 0, 10, 100}, [P_LOOT] = {0.9f, 1, 1, 0, 0, 0, 200},
     [P_RAMP] = {0, 2, 60, 3, 0, 300, 420}, [P_BRIDGE] = {0, 10, 30000, 4, 0, 0, 900}, [P_GARAGE] = {0, 14, 30000, 3, 0, 0, 620},
+    [P_COW] = {0.9f, 1.8f, 1, 0, 0, 0, 170}, [P_SHEEP] = {0.6f, 1.1f, 1, 0, 0, 0, 150}, [P_HORSE] = {0.8f, 2.4f, 1, 0, 0, 0, 170}, [P_GOAT] = {0.5f, 1.2f, 1, 0, 0, 0, 140},
+    [P_PIG] = {0.6f, 0.9f, 1, 0, 0, 0, 140}, [P_DEER] = {0.6f, 2, 1, 0, 0, 0, 170}, [P_RABBIT] = {0.3f, 0.5f, 1, 0, 0, 0, 90}, [P_FFENCE] = {0, 1.3f, 4, 0, 0, 20, 130},
+    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0},
 };
 #define GA_L 32.0f   // a parking garage: length, width, level height and the ramp lane on one long side
 #define GA_W 20.0f
@@ -257,7 +262,7 @@ typedef struct { MPart *p; uint8_t n; float rad, hgt, roof, rx, rz, rox, roz; } 
 static Model lib[P_COUNT][NVAR];
 static uint8_t lib_nv[P_COUNT];
 #ifdef SDLGL
-#define LIB_CAP 30000
+#define LIB_CAP 44000
 #else
 #define LIB_CAP 4200
 #endif
@@ -441,6 +446,10 @@ static void facade_round(float dm, float h, float ox, float y0, float oz, rgb_t 
         }
     }
 }
+static void build_farm(void);
+static void build_animals(void);
+static void build_prizes(void);
+static void build_birds(void);
 static void build_props(void) {
     rgb_t trunk = C3(100, 70, 45), glass = C3(40, 56, 76);
     // Every model is drawn from random sizes, counts and colors, so no two look alike. Every trunk goes 1.2 m into the ground.
@@ -742,15 +751,6 @@ static void build_props(void) {
         }
         lib_end(P_HOUSE);
     }
-    for (int v = 0; v < 3; v++) {   // barns
-        lib_begin();
-        rgb_t c = v == 2 ? C3(120, 120, 124) : C3(160, 40, 36);
-        P(M_BOX, 10, 5, 14, 0, 2.5f, 0, c)->role = 1;
-        P(M_ROOF, 10.6f, 3.5f, 14.6f, 0, 6.75f, 0, C3(80, 80, 84))->role = 2 | RL_DARK;
-        P(M_BOX, 4, 4, 0.2f, 0, 2, 7.05f, C3(240, 240, 236))->role = 3 | RL_SOFT;
-        lib_end(P_BARN);
-    }
-    for (int v = 0; v < 3; v++) { lib_begin(); float h = frange(10, 15); P(M_CYL8, 4.5f, h, 4.5f, 0, h * 0.5f, 0, v == 1 ? C3(190, 194, 200) : C3(170, 60, 50))->role = v == 1 ? 0 : 1 | RL_SOFT; P(M_ICO, 4.6f, 2.4f, 4.6f, 0, h, 0, C3(200, 204, 210)); lib_end(P_SILO); }
     lib_begin(); PR(M_CYL8, 1.5f, 1.4f, 1.5f, 0, 0.75f, 0, 0, 0, PI_F / 2, C3(214, 186, 92)); lib_end(P_HAY);
     lib_begin(); P(M_BOX, 1.2f, 1.2f, 1.6f, 0, 0.6f, 0, C3(214, 186, 92)); lib_end(P_HAY);
     for (int v = 0; v < 2; v++) {   // fence pieces
@@ -774,14 +774,6 @@ static void build_props(void) {
     }
     for (int v = 0; v < 2; v++) { lib_begin(); rgb_t c = v ? C3(200, 40, 40) : C3(240, 240, 236); P(M_BOX, 0.8f, 1.6f, 0.6f, 0, 0.8f, 0, c); P(M_BOX, 0.5f, 0.4f, 0.62f, 0, 1.2f, 0, C3(30, 30, 34)); P(M_BOX, 0.9f, 0.2f, 0.7f, 0, 1.7f, 0, v ? C3(240, 240, 236) : C3(40, 90, 190)); lib_end(P_PUMP); }
     lib_begin(); PR(M_CYL8, 2.6f, 6, 2.6f, 0, 2.0f, 0, PI_F / 2, 0, PI_F / 2, C3(236, 236, 230)); for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.3f, 0.8f, 2.2f, s * 2, 0.4f, 0, C3(80, 80, 84)); P(M_BOX, 6.1f, 0.4f, 2.62f, 0, 2.0f, 0, C3(200, 40, 40))->f |= PF_DECAL; lib_end(P_FUEL);
-    for (int v = 0; v < 2; v++) {   // water towers
-        lib_begin();
-        for (int i = 0; i < 4; i++) PR(M_BOX, 0.3f, 11, 0.3f, (i & 1 ? 2.2f : -2.2f), 5.5f, (i & 2 ? 2.2f : -2.2f), 0, (i & 2 ? -0.08f : 0.08f), (i & 1 ? -0.08f : 0.08f), C3(150, 150, 156));
-        rgb_t c = v ? C3(110, 170, 220) : C3(206, 210, 214);
-        P(M_CYL8, 6.5f, 4, 6.5f, 0, 13, 0, c)->role = 1 | RL_SOFT;
-        P(M_CONE6, 7, 2.2f, 7, 0, 16.1f, 0, cscale(c, 0.8f))->role = 2 | RL_DARK;
-        lib_end(P_WTOWER);
-    }
     for (int v = 0; v < 4; v++) { lib_begin(); P(M_CYL6, 0.08f, 2.2f, 0.08f, 0, 1.1f, 0, C3(230, 230, 230)); P(M_CONE6, 2.4f, 0.7f, 2.4f, 0, 2.3f, 0, rnd_paint())->role = 1; lib_end(P_UMBR); }
     lib_begin(); for (int i = 0; i < 4; i++) P(M_BOX, 0.15f, 2, 0.15f, i & 1 ? 0.8f : -0.8f, 1, i & 2 ? 0.8f : -0.8f, C3(240, 240, 236)); P(M_BOX, 2, 1.4f, 2, 0, 2.7f, 0, C3(230, 60, 50))->role = 1; P(M_ROOF, 2.4f, 0.8f, 2.4f, 0, 3.8f, 0, C3(240, 240, 236))->role = 2; lib_end(P_LIFEG);
     for (int v = 0; v < 3; v++) { lib_begin(); rgb_t c = v == 0 ? C3(80, 170, 190) : v == 1 ? C3(240, 200, 120) : C3(200, 120, 160); P(M_BOX, 4, 2.6f, 3.2f, 0, 1.3f, 0, c)->role = 1; PR(M_WEDGE, 4.6f, 0.8f, 3.8f, 0, 3.0f, 0, PI_F, 0, 0, C3(110, 80, 60))->role = 2 | RL_DARK; PD(M_BOX, 1.6f, 0.9f, 0.1f, 0, 1.6f, 1.62f, glass)->f |= PF_WIN; lib_end(P_SHACK); }
@@ -821,10 +813,7 @@ static void build_props(void) {
         lib_end(P_PARKBOAT);
     }
     for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_end(P_BUSSTOP); }
-    lib_begin();
-    for (int i = 0; i < 4; i++) PR(M_BOX, 0.15f, 10, 0.15f, i & 1 ? 0.8f : -0.8f, 5, i & 2 ? 0.8f : -0.8f, 0, i & 2 ? -0.06f : 0.06f, i & 1 ? -0.06f : 0.06f, C3(150, 150, 154));
-    for (int i = 0; i < 8; i++) PR(M_BOX, 0.3f, 2.4f, 0.04f, sinf(i * 0.785f) * 1.3f, 10 + cosf(i * 0.785f) * 1.3f, 0.6f, 0, 0, -i * 0.785f, C3(230, 230, 226));
-    P(M_BOX, 0.1f, 0.6f, 2.4f, 0, 10, -1.2f, C3(200, 60, 50)); lib_end(P_WINDMILL);
+    build_farm(); build_animals(); build_prizes(); build_birds();
     for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
         static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
         int n = GN[v];
@@ -858,7 +847,11 @@ static void build_props(void) {
 #else
 #define CHN 16
 #endif
+#ifdef SDLGL
+#define CHMAX 48   // room for herds, field fences and prizes
+#else
 #define CHMAX 16
+#endif
 static int ch_rad = 6;   // how many chunks out things are made and drawn, follows the Draw Distance
 #define CH_RAD ch_rad
 typedef struct { float x, y, z, yaw, sc; uint32_t id; float hp, flash; uint8_t type, var, alive; } Obj;
@@ -866,8 +859,9 @@ typedef struct { float x, y, z, yaw, sc; uint32_t id; float hp, flash; uint8_t t
 static void obj_stretch(const Obj *o, float *sx, float *sy) {
     *sx = *sy = 1;
     bool pl = is_plant(o->type), bl = o->type == P_BLDG || o->type == P_HOUSE || o->type == P_BARN || o->type == P_ROCK || o->type == P_BOULDER;
-    if (!pl && !bl) return;
     uint32_t hh = o->id * 2654435761u;
+    if (is_animal(o->type)) { *sx = 0.9f + (hh & 255) / 255.0f * 0.2f; *sy = 0.92f + ((hh >> 8) & 255) / 255.0f * 0.16f; return; }   // a little longer or stockier, taller or lower
+    if (!pl && !bl) return;
     *sy = pl ? 0.8f + (hh & 255) / 255.0f * 0.45f : o->type == P_BLDG ? 0.85f + (hh & 255) / 255.0f * 0.5f : 0.9f + (hh & 255) / 255.0f * 0.2f;
     *sx = 0.88f + ((hh >> 8) & 255) / 255.0f * 0.26f;
 }
@@ -905,6 +899,7 @@ static inline uint32_t g32(void) { grng ^= grng << 13; grng ^= grng >> 17; grng 
 static inline float gf(void) { return (g32() & 0xFFFFFF) / 16777216.0f; }
 
 static int force_var = -1;   // a chosen variant for the next chunk_add, ramps need theirs
+static bool add_free;   // the next chunk_add skips the keep-apart check, for a prize on a garage or roof
 static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc, float dy) {
     int fv = force_var;
     force_var = -1;
@@ -913,7 +908,7 @@ static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc,
     int var = fv >= 0 && fv < lib_nv[type] ? fv : (int)(g32() % lib_nv[type]);
     const Model *md = &lib[type][var];
     float rad = md->rad * sc;
-    for (int i = 0; i < c->n; i++) {   // keep away from the others in this chunk
+    for (int i = 0; i < c->n && !add_free; i++) {   // keep away from the others in this chunk
         float dx = c->o[i].x - x, dz = c->o[i].z - z, r2 = lib[c->o[i].type][c->o[i].var].rad * c->o[i].sc;
         if (dx * dx + dz * dz < (rad + r2) * (rad + r2) * 0.6f) return NULL;
     }
@@ -932,6 +927,8 @@ static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc,
     o->alive = !is_dead(id);
     return o;
 }
+
+#include "gr_life.inc"
 
 static void gen_chunk(Chunk *c, int cx, int cz) {
     c->cx = cx; c->cz = cz; c->n = 0; c->ok = 1;
@@ -990,6 +987,7 @@ no_ramp:
         for (int i = 0; i < n; i++) chunk_add(c, t, p.x + tz * (lane + (gf() - 0.5f) * 2) + tx * i * 2.2f, p.z - tx * (lane + (gf() - 0.5f) * 2) + tz * i * 2.2f, gf() * 6.28f, t == P_ROCK ? 0.6f : 1, 0);
     }
 no_obst:;
+    life_spawn(c, dom, x0, z0, sp == SP_WOODS, rd);
     int tw = 0;
     for (int i = 0; sp[i].w; i++) tw += sp[i].w;
     int tries = (int)(TRIES[dom] * WOV(WO_SCENERY) + 0.5f);
@@ -1027,6 +1025,7 @@ no_obst:;
         if (s->type == P_UMBR && gh > 5) continue;
         chunk_add(c, s->type, x, z, yaw, sc, 0);
     }
+    prize_spawn(c);
     if (dom != B_CITY && gf() < WOV(WO_SAUCERS)) {   // a saucer, hovering
         float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK;
         chunk_add(c, P_SAUCER, x, z, 0, 1, 14 + gf() * 22);

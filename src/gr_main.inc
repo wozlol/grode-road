@@ -86,14 +86,15 @@ static void handle_key(uint16_t c) {
             case GR_GFX: x_row = 0; state = ST_GFX; break;
             case GR_CTRL: ct_row = 0; ct_wait = 0; state = ST_CTRL; break;
             case GR_HELP: state = ST_HELP; break;
+            case GR_FOUND: f_page = 0; state = ST_FOUND; break;
             case GR_EXIT: platform_exit(); break;
             }
         }
         else if (c == K_ESC) { if (driving) state = ST_PLAY; else platform_exit(); }
         break;
     case ST_CAR:
-        if (c == K_UP) c_row = (c_row + CROW_N - 1) % CROW_N;
-        else if (c == K_DOWN) c_row = (c_row + 1) % CROW_N;
+        if (c == K_UP) c_row = (c_row + CARROW_N - 1) % CARROW_N;
+        else if (c == K_DOWN) c_row = (c_row + 1) % CARROW_N;
         else if (c == K_LEFT || c == K_A) garage_step(-1);
         else if (c == K_RIGHT || c == K_D || c == K_ENTER) garage_step(1);
         else if (c == K_ESC || c == K_M) state = ST_TITLE;
@@ -136,6 +137,7 @@ static void handle_key(uint16_t c) {
             case MI_SKIP: new_map(); state = ST_PLAY; break;
             case MI_ROAD: if (!pc.dead) place_on_road(pc.p.x, pc.p.z, pc.yaw); state = ST_PLAY; break;
             case MI_HELP: page_back = ST_MENU; state = ST_HELP; break;
+            case MI_FOUND: page_back = ST_MENU; f_page = 0; state = ST_FOUND; break;
             case MI_EXIT: platform_exit(); break;
             }
         }
@@ -148,6 +150,11 @@ static void handle_key(uint16_t c) {
         break;
     case ST_HELP:
         if (c == K_ESC || c == K_ENTER || c == K_M) state = (state_t)page_back;
+        break;
+    case ST_FOUND:
+        if (c == K_ESC || c == K_ENTER || c == K_M) state = (state_t)page_back;
+        else if (c == K_RIGHT || c == K_DOWN) f_page++;
+        else if (c == K_LEFT || c == K_UP) f_page = f_page > 0 ? f_page - 1 : (NPRIZE + 31) / 32 - 1;
         break;
     case ST_SHOP:
         if (c == K_UP) s_row = (s_row + SROW_N - 1) % SROW_N;
@@ -197,6 +204,7 @@ static void game_frame(float dt) {
         if (pc.dead) fly.on = false;
         if (pc.cd > 0) pc.cd -= dt;   // rockets reload driving, flying and carried alike
         ufo_update(dt, (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0), st, kdown(K_LSHIFT));
+        birds_update(dt);
         static int test_fire = -1;
         if (test_fire < 0) test_fire = getenv("GR_FIRE") != NULL;   // test: a rocket every 2 seconds
         if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER) || (test_fire && fmodf(game_t, 2.0f) < 0.02f)) fire_rocket();
@@ -273,6 +281,7 @@ static void game_frame(float dt) {
     else if (!bare) draw_hud();
     if (state == ST_MENU) draw_menu();
     if (state == ST_HELP) draw_help();
+    if (state == ST_FOUND) draw_found();
 }
 
 static void game_init(void) {
@@ -301,7 +310,7 @@ static void game_init(void) {
     int ws = settings_get("gr_seed", 0);
     if (ws == 0) new_seed();   // the same world every start, until Make a New World
     else wseed = (uint32_t)ws;
-    best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0);
+    best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); found_mask = (uint32_t)settings_get("gr_found", 0);
     unlocked = settings_get("gr_unl", 0); chests = settings_get("gr_chests", 0);
     outlines = settings_get("gr_edges", 1) != 0;
     spec.model = settings_get("gr_car", 0) % 3; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;

@@ -124,7 +124,7 @@ static float floor_at(float x, float z, float yref) {
 }
 
 // ---------- game state
-typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL } state_t;
+typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND } state_t;
 static state_t state = ST_TITLE;
 static bool driving;   // a drive has started since the program came up
 static CarSpec spec = {0, 2, 0, 0, 0};
@@ -394,8 +394,9 @@ static void hurt(float d) {
 
 // ---------- things in chunks
 static void obj_world(const Obj *o, float *W, v3 *p) {
-    rot_ypr(o->yaw + (o->type == P_SAUCER ? game_t * 0.7f : 0), 0, 0, W);
-    *p = V3(o->x, o->y + (o->type == P_SAUCER ? sinf(game_t * 1.3f + (o->id & 15)) * 0.6f : 0), o->z);
+    float spin = o->type == P_SAUCER ? game_t * 0.7f : o->type == P_PRIZE ? game_t * 0.9f : is_animal(o->type) ? 0.35f * sinf(game_t * 0.13f + (o->id & 63)) : 0;   // prizes turn, animals slowly look around
+    rot_ypr(o->yaw + spin, 0, 0, W);
+    *p = V3(o->x, o->y + (o->type == P_SAUCER ? sinf(game_t * 1.3f + (o->id & 15)) * 0.6f : o->type == P_PRIZE ? 0.3f + 0.25f * sinf(game_t * 2.5f + (o->id & 15)) : 0), o->z);
 }
 static void loot_take(Obj *o) {
     o->alive = 0;
@@ -405,9 +406,31 @@ static void loot_take(Obj *o) {
     for (int i = 0; i < 24; i++) prt_add(PK_GLINT, V3(o->x, o->y + 1, o->z), vadd(vmul(rnd_dir(), frange(2, 6)), V3(0, 5, 0)), 0.3f, frange(0.6f, 1.4f));
     say("Coins +250");
 }
+static uint32_t found_mask;   // which prizes are on the Found list
+static void prize_take(Obj *o) {
+    o->alive = 0;
+    mark_dead(o->id);
+    coins += 500;
+    settings_set("gr_coins", coins);
+    int k = o->var % NPRIZE;
+    bool first = !(found_mask >> k & 1);
+    found_mask |= 1u << k;
+    settings_set("gr_found", (int32_t)found_mask);
+    for (int i = 0; i < 30; i++) prt_add(PK_GLINT, V3(o->x, o->y + 1, o->z), vadd(vmul(rnd_dir(), frange(2, 7)), V3(0, 6, 0)), 0.3f, frange(0.6f, 1.6f));
+    char b[64];
+    snprintf(b, sizeof b, first ? "Found %s, New on the List" : "Found %s, Coins +500", PRIZE_NAME[k]);
+    say(b);
+}
 static void obj_destroy(Obj *o, v3 src, float kick) {
     if (!o->alive) return;
     if (o->type == P_LOOT) { loot_take(o); return; }
+    if (o->type == P_PRIZE) { prize_take(o); return; }
+    if (is_animal(o->type)) {   // it dashes off in a puff of dust, never hurt
+        o->alive = 0;
+        mark_dead(o->id);
+        for (int i = 0; i < 10; i++) prt_add(PK_DUST, V3(o->x + frange(-1, 1), o->y + 0.5f, o->z + frange(-1, 1)), V3(frange(-2, 2), frange(1, 3), frange(-2, 2)), frange(1, 2), frange(0.8f, 1.5f));
+        return;
+    }
     o->alive = 0;
     mark_dead(o->id);
     const PType *t = &PT[o->type];
@@ -429,7 +452,10 @@ static void obj_destroy(Obj *o, v3 src, float kick) {
 }
 
 // The blast: fire and smoke, then everything near gets hurt, pushed or blown apart. Things that burn go off a moment later.
+static v3 scare_p;     // where something just blew up, birds near it take off
+static float scare_t;
 static void boom(v3 p, float power) {
+    scare_p = p; scare_t = 0.5f;
     float R = 5 + 5 * power;
     fireball(p, power);
     float dpl = vlen(vsub(pc.p, p));
@@ -903,6 +929,8 @@ static void collide_objects(void) {
             v3 n = V3(dx / d, 0, dz / d);
             float vn = vdot(pc.vel, n), into = -vn;
             if (o->type == P_LOOT) { loot_take(o); continue; }
+            if (o->type == P_PRIZE) { prize_take(o); continue; }
+            if (is_animal(o->type)) { obj_destroy(o, op, 0); continue; }
             if (t->cls == 0 || (t->cls == 1 && into > 12)) {
                 v3 src = vsub(op, vmul(pc.vel, 0.08f));
                 src.y = op.y;

@@ -159,7 +159,7 @@ static void draw_hud(void) {
 }
 
 // ---------- the garage, which is also the start screen. The first list only opens things, the Car page holds the choices.
-enum { GR_DRIVE, GR_CAR, GR_SHOP, GR_WORLD, GR_SKY, GR_GFX, GR_CTRL, GR_HELP, GR_EXIT, GR_N };
+enum { GR_DRIVE, GR_CAR, GR_SHOP, GR_FOUND, GR_WORLD, GR_SKY, GR_GFX, GR_CTRL, GR_HELP, GR_EXIT, GR_N };
 #ifdef __EMSCRIPTEN__
 #define MI_SHOWN (MI_N - 1)   // a web page has no Exit
 #define GR_SHOWN (GR_N - 1)
@@ -168,7 +168,7 @@ enum { GR_DRIVE, GR_CAR, GR_SHOP, GR_WORLD, GR_SKY, GR_GFX, GR_CTRL, GR_HELP, GR
 #define GR_SHOWN GR_N
 #endif
 static int g_row, c_row;
-#define CROW_N 5   // Car, Paint, Wheels, Wing, Stripe
+#define CARROW_N 5   // Car, Paint, Wheels, Wing, Stripe
 static int opt_count(int row) { return row == 0 ? 3 : row == 1 ? 24 : row == 2 ? 6 : row == 3 ? 3 : 6; }
 static int *opt_ref(int row) { return row == 0 ? &spec.model : row == 1 ? &spec.paint : row == 2 ? &spec.rim : row == 3 ? &spec.wing : &spec.stripe; }
 static bool opt_ok(int row, int v) { return row == 0 ? true : is_unlocked(row == 1 ? 0 : row == 2 ? 1 : row == 3 ? 2 : 3, v); }
@@ -187,7 +187,7 @@ static void garage_step(int dir) {
 static void tune_save(void);
 static int locked_count(void) {
     int n = 0;
-    for (int r = 1; r < CROW_N; r++) for (int v = 0; v < opt_count(r); v++) n += !opt_ok(r, v);
+    for (int r = 1; r < CARROW_N; r++) for (int v = 0; v < opt_count(r); v++) n += !opt_ok(r, v);
     return n;
 }
 static void draw_garage(void) {
@@ -204,7 +204,7 @@ static void draw_garage(void) {
     text_c(F0, b, RW / 2, 30, WHITE);
 #endif
     darken(0, 0, RW, RH);   // the whole view, like the pause menu, so the title and text glow
-    static const char *const ROWN[GR_N] = {"Drive", "Car", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "How to Play", "Exit"};
+    static const char *const ROWN[GR_N] = {"Drive", "Car", "Free Shop", "Found List", "World", "Sky and Weather", "Graphics", "Controls", "How to Play", "Exit"};
     for (int r = 0; r < GR_SHOWN; r++) {
         int y = 70 + r * 12;
         if (r == g_row) gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar());
@@ -215,8 +215,8 @@ static void draw_car_page(void) {
     char b[64];
     text_c(F1, "Car", RW / 2, 4, GOLD);
     darken(0, 100, RW, RH);
-    static const char *const ROWN[CROW_N] = {"Car", "Paint", "Wheels", "Wing", "Stripe"};
-    for (int r = 0; r < CROW_N; r++) {
+    static const char *const ROWN[CARROW_N] = {"Car", "Paint", "Wheels", "Wing", "Stripe"};
+    for (int r = 0; r < CARROW_N; r++) {
         int y = 103 + r * 10;
         int v = *opt_ref(r);
         const char *name = r == 0 ? CAR_NAME[v] : r == 1 ? PAINT_NAME[v] : r == 2 ? RIM_NAME[v] : r == 3 ? WING_NAME[v] : STRIPE_NAME[v];
@@ -231,7 +231,7 @@ static void draw_car_page(void) {
 }
 
 // ---------- the menu while driving
-enum { MI_RESUME, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_HELP, MI_EXIT, MI_N };
+enum { MI_RESUME, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_HELP, MI_EXIT, MI_N };
 static int m_sel;
 static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
     int n = 0;
@@ -253,7 +253,7 @@ static void draw_menu(void) {
     text_c(F1, "Paused", RW / 2, 34, GOLD);
     y0 = 54;
 #endif
-    static const char *const MN[MI_N] = {"Resume", "Land (Stop Flying)", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "How to Play", "Exit"};
+    static const char *const MN[MI_N] = {"Resume", "Land (Stop Flying)", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "Found List", "How to Play", "Exit"};
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
         int i = mi[r];
@@ -266,6 +266,27 @@ static void draw_menu(void) {
         if (r == m_sel) { gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar()); }
         text_c(F0, b, RW / 2, y, r == m_sel ? GOLD : WHITE);
     }
+}
+// ---------- the Found List: every prize, named once it has been found
+static int f_page;
+static void draw_found(void) {
+    darken(0, 0, RW, RH);
+    int n = 0;
+    for (int i = 0; i < NPRIZE; i++) n += found_mask >> i & 1;
+    char b[48];
+    snprintf(b, sizeof b, "Found List  %d of %d", n, NPRIZE);
+    text_c(F1, b, RW / 2, 4, GOLD);
+    int pages = (NPRIZE + 31) / 32;
+    if (f_page >= pages) f_page = 0;
+    for (int k = 0; k < 32; k++) {
+        int i = f_page * 32 + k;
+        if (i >= NPRIZE) break;
+        bool got = found_mask >> i & 1;
+        int x = k < 16 ? 8 : RW / 2 + 4, y = 24 + (k % 16) * 13;
+        snprintf(b, sizeof b, "%d  %s", i + 1, got ? PRIZE_NAME[i] : "? ? ?");
+        text(F0, b, x, y, got ? WHITE : DIM);
+    }
+    if (pages > 1) { snprintf(b, sizeof b, "Page %d of %d", f_page + 1, pages); text_c(F0, b, RW / 2, RH - 10, DIM); }
 }
 static void draw_help(void) {
     darken(0, 0, RW, RH);
