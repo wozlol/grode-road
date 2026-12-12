@@ -1,0 +1,427 @@
+// Grode Road: farm life and prizes. Livestock and wild animals, farm buildings with more variety, field fences,
+// farmsteads with pens, and prizes to find on parking garages and flat roofs. Included by gr_world.inc after chunk_add.
+
+
+// ---------- animals: each kind built in many coats and poses, then sized one by one when placed
+static void build_animals(void) {
+    for (int v = 0; v < NVAR; v++) {   // cows
+        lib_begin();
+        static const rgb_t CC[6] = {C3(240, 238, 232), C3(30, 28, 28), C3(140, 62, 36), C3(196, 150, 96), C3(176, 102, 50), C3(120, 104, 90)};
+        int k = v % 6;
+        rgb_t b = cmix(CC[k], C3(128, 110, 96), frange(0, 0.12f)), dk = C3(34, 30, 30);
+        P(M_BOX, 0.95f, 1.0f, 2.1f, 0, 1.15f, 0, b);
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.2f, 0.75f, 0.2f, i & 1 ? 0.32f : -0.32f, 0.38f, i & 2 ? 0.75f : -0.75f, k == 0 ? C3(220, 216, 210) : cscale(b, 0.8f));
+        bool graze = v % 3 == 0;
+        float hy = graze ? 0.6f : 1.45f, hz = graze ? 1.3f : 1.3f;
+        rgb_t face = k == 2 ? C3(236, 232, 224) : b;
+        PR(M_BOX, 0.42f, 0.45f, 0.62f, 0, hy, hz, 0, graze ? -0.7f : 0, 0, face);
+        PD(M_BOX, 0.38f, 0.22f, 0.14f, 0, hy - (graze ? 0.25f : 0.1f), hz + (graze ? 0.25f : 0.33f), k == 1 ? C3(60, 50, 50) : C3(214, 150, 150));
+        PD(M_BOX, 0.8f, 0.1f, 0.12f, 0, hy + 0.2f, hz - 0.15f, b);   // ears
+        if (frand() < 0.35f) PD(M_BOX, 0.75f, 0.07f, 0.07f, 0, hy + 0.3f, hz - 0.1f, C3(230, 220, 190));   // horns
+        if (frand() < 0.5f) PD(M_BOX, 0.32f, 0.18f, 0.36f, 0, 0.58f, -0.45f, C3(226, 160, 160));
+        PD(M_BOX, 0.06f, 0.7f, 0.06f, 0, 1.0f, -1.07f, b);
+        if (k == 0) for (int i = 0; i < 3; i++) PD(M_BOX, 0.97f, frange(0.35f, 0.7f), frange(0.4f, 0.8f), 0, frange(1.0f, 1.4f), frange(-0.7f, 0.7f), C3(28, 26, 26));   // black patches
+        if (k == 4) P(M_BOX, 1.05f, 0.4f, 2.15f, 0, 1.0f, 0, cscale(b, 1.1f));   // shaggy coat
+        lib_end(P_COW);
+    }
+    for (int v = 0; v < NVAR; v++) {   // sheep
+        lib_begin();
+        static const rgb_t WC[5] = {C3(240, 236, 224), C3(226, 214, 190), C3(170, 166, 160), C3(120, 92, 70), C3(44, 40, 40)};
+        rgb_t w = WC[v % 7 < 5 ? v % 7 % 3 : 3 + (v & 1)], face = v % 4 == 0 ? C3(30, 28, 28) : v % 4 == 1 ? C3(236, 230, 220) : C3(110, 86, 70);
+        P(M_ICO, 0.95f, 0.85f, 1.35f, 0, 0.85f, 0, w);
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.1f, 0.5f, 0.1f, i & 1 ? 0.25f : -0.25f, 0.25f, i & 2 ? 0.4f : -0.4f, C3(40, 36, 36));
+        bool graze = v % 3 != 2;
+        PR(M_BOX, 0.3f, 0.35f, 0.42f, 0, graze ? 0.45f : 1.0f, 0.78f, 0, graze ? -0.8f : 0, 0, face);
+        PD(M_BOX, 0.55f, 0.08f, 0.12f, 0, graze ? 0.55f : 1.1f, 0.7f, face);
+        lib_end(P_SHEEP);
+    }
+    for (int v = 0; v < NVAR; v++) {   // horses
+        lib_begin();
+        static const rgb_t HC[6] = {C3(120, 64, 36), C3(166, 84, 40), C3(34, 30, 30), C3(220, 216, 210), C3(206, 168, 96), C3(150, 146, 140)};
+        int k = v % 6;
+        rgb_t c = HC[k], mane = k == 0 || k == 1 ? C3(30, 24, 22) : k == 4 ? C3(240, 230, 200) : cscale(c, 0.7f), leg = k == 0 ? C3(30, 24, 22) : c;
+        P(M_BOX, 0.62f, 0.72f, 1.75f, 0, 1.35f, 0, c);
+        for (int i = 0; i < 4; i++) {
+            float x = i & 1 ? 0.2f : -0.2f, z = i & 2 ? 0.65f : -0.65f;
+            P(M_BOX, 0.14f, 1.0f, 0.14f, x, 0.5f, z, leg);
+            if (frand() < 0.3f) PD(M_BOX, 0.16f, 0.3f, 0.16f, x, 0.15f, z, C3(236, 232, 226));
+        }
+        bool graze = v % 3 == 0;
+        if (graze) { PR(M_BOX, 0.3f, 0.95f, 0.4f, 0, 1.05f, 1.0f, 0, -2.2f, 0, c); PR(M_BOX, 0.26f, 0.28f, 0.62f, 0, 0.45f, 1.3f, 0, -1.3f, 0, c); }
+        else {
+            PR(M_BOX, 0.3f, 0.9f, 0.4f, 0, 1.85f, 0.85f, 0, -0.55f, 0, c);
+            PR(M_BOX, 0.26f, 0.28f, 0.62f, 0, 2.25f, 1.2f, 0, -0.4f, 0, c);
+            PR(M_BOX, 0.08f, 0.85f, 0.3f, 0, 1.95f, 0.78f, 0, -0.55f, 0, mane);
+        }
+        if (frand() < 0.3f) PD(M_BOX, 0.1f, 0.3f, 0.3f, 0, graze ? 0.6f : 2.3f, graze ? 1.45f : 1.35f, C3(236, 232, 226));   // a blaze
+        if (k == 3 && frand() < 0.5f) for (int i = 0; i < 3; i++) PD(M_BOX, 0.64f, frange(0.3f, 0.5f), frange(0.4f, 0.6f), 0, frange(1.2f, 1.5f), frange(-0.6f, 0.6f), C3(120, 70, 40));
+        PR(M_BOX, 0.12f, 0.8f, 0.12f, 0, 1.1f, -0.95f, 0, 0.3f, 0, mane);
+        lib_end(P_HORSE);
+    }
+    for (int v = 0; v < NVAR; v++) {   // goats
+        lib_begin();
+        static const rgb_t GC[5] = {C3(236, 232, 224), C3(130, 86, 52), C3(40, 36, 34), C3(190, 160, 120), C3(150, 146, 140)};
+        rgb_t c = GC[v % 5];
+        P(M_BOX, 0.45f, 0.6f, 0.95f, 0, 0.75f, 0, c);
+        if (v & 1) PD(M_BOX, 0.47f, 0.3f, 0.5f, 0, 0.85f, -0.2f, GC[(v + 2) % 5]);
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.1f, 0.45f, 0.1f, i & 1 ? 0.15f : -0.15f, 0.22f, i & 2 ? 0.35f : -0.35f, cscale(c, 0.85f));
+        bool graze = v % 3 == 0;
+        float hy = graze ? 0.5f : 1.15f;
+        PR(M_BOX, 0.24f, 0.28f, 0.38f, 0, hy, 0.6f, 0, graze ? -0.8f : -0.2f, 0, c);
+        PD(M_BOX, 0.08f, 0.18f, 0.08f, 0, hy - 0.22f, 0.72f, cscale(c, 0.6f));   // beard
+        if (v % 4 != 3) for (int s = -1; s <= 1; s += 2) PR(M_BOX, 0.05f, 0.3f, 0.05f, s * 0.07f, hy + 0.22f, 0.5f, 0, 0.6f, s * 0.15f, C3(170, 150, 120));
+        PD(M_BOX, 0.06f, 0.2f, 0.06f, 0, 0.95f, -0.5f, c);
+        lib_end(P_GOAT);
+    }
+    for (int v = 0; v < NVAR; v++) {   // pigs
+        lib_begin();
+        int k = v % 4;
+        rgb_t c = k == 0 ? C3(240, 176, 170) : k == 1 ? C3(236, 186, 176) : k == 2 ? C3(40, 34, 34) : C3(196, 110, 60);
+        P(M_BOX, 0.62f, 0.6f, 1.15f, 0, 0.55f, 0, c);
+        if (k == 1) for (int i = 0; i < 3; i++) PD(M_BOX, 0.64f, frange(0.2f, 0.35f), frange(0.2f, 0.4f), 0, frange(0.5f, 0.75f), frange(-0.4f, 0.4f), C3(40, 34, 34));
+        if (k == 2) PD(M_BOX, 0.64f, 0.62f, 0.3f, 0, 0.56f, 0.2f, C3(236, 232, 226));
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.13f, 0.28f, 0.13f, i & 1 ? 0.2f : -0.2f, 0.14f, i & 2 ? 0.38f : -0.38f, cscale(c, 0.85f));
+        P(M_BOX, 0.45f, 0.42f, 0.3f, 0, 0.6f, 0.7f, c);
+        PD(M_BOX, 0.22f, 0.18f, 0.1f, 0, 0.55f, 0.88f, cscale(c, k == 2 ? 1.6f : 0.85f));
+        PD(M_BOX, 0.5f, 0.12f, 0.12f, 0, 0.84f, 0.62f, c);
+        lib_end(P_PIG);
+    }
+    for (int v = 0; v < NVAR; v++) {   // deer, and in the first few a moose
+        lib_begin();
+        bool moose = v < 4, buck = moose ? v < 3 : (v & 1);
+        rgb_t c = moose ? C3(70, 52, 40) : cmix(C3(150, 104, 62), C3(120, 86, 54), frand()), belly = C3(226, 214, 196);
+        float k = moose ? 1.5f : 1;
+        P(M_BOX, 0.42f * k, 0.55f * k, 1.25f * k, 0, 1.0f * k, 0, c);
+        if (!moose) PD(M_BOX, 0.36f, 0.12f, 1.0f, 0, 0.74f, 0, belly);
+        for (int i = 0; i < 4; i++) P(M_BOX, 0.08f * k, 0.75f * k, 0.08f * k, (i & 1 ? 0.14f : -0.14f) * k, 0.37f * k, (i & 2 ? 0.48f : -0.48f) * k, cscale(c, 0.85f));
+        bool graze = v % 4 == 1;
+        float hy = (graze ? 0.55f : 1.75f) * k, hz = (graze ? 0.85f : 0.8f) * k;
+        PR(M_BOX, 0.18f * k, 0.6f * k, 0.22f * k, 0, (graze ? 0.85f : 1.42f) * k, (graze ? 0.75f : 0.62f) * k, 0, graze ? -2.0f : -0.35f, 0, c);
+        PR(M_BOX, 0.18f * k, 0.2f * k, 0.42f * k, 0, hy, hz, 0, graze ? -1.2f : 0, 0, c);
+        PD(M_BOX, 0.4f * k, 0.08f, 0.1f, 0, hy + 0.12f * k, hz - 0.12f * k, c);
+        if (!moose) PD(M_BOX, 0.12f, 0.14f, 0.06f, 0, 1.12f, -0.64f, belly);
+        if (buck) {
+            rgb_t an = C3(214, 196, 160);
+            for (int s = -1; s <= 1; s += 2) {
+                if (moose) PR(M_BOX, 0.6f, 0.05f, 0.35f, s * 0.42f, hy + 0.32f, hz - 0.15f, 0, 0, s * 0.35f, an);
+                else {
+                    PR(M_BOX, 0.04f, 0.5f, 0.04f, s * 0.12f, hy + 0.32f, hz - 0.1f, 0, 0.2f, s * 0.5f, an);
+                    PR(M_BOX, 0.03f, 0.25f, 0.03f, s * 0.2f, hy + 0.5f, hz, 0, -0.4f, s * 0.2f, an);
+                }
+            }
+        }
+        lib_end(P_DEER);
+    }
+    for (int v = 0; v < NVAR; v++) {   // rabbits
+        lib_begin();
+        rgb_t c = v % 3 == 0 ? C3(150, 130, 110) : v % 3 == 1 ? C3(120, 112, 104) : C3(176, 150, 120);
+        P(M_ICO, 0.3f, 0.3f, 0.45f, 0, 0.18f, 0, c);
+        P(M_ICO, 0.2f, 0.2f, 0.22f, 0, 0.34f, 0.2f, c);
+        for (int s = -1; s <= 1; s += 2) PR(M_BOX, 0.05f, 0.22f, 0.04f, s * 0.05f, 0.52f, 0.16f, 0, 0.3f, s * 0.15f, c);
+        PD(M_ICO, 0.1f, 0.1f, 0.1f, 0, 0.22f, -0.24f, C3(240, 236, 230));
+        lib_end(P_RABBIT);
+    }
+}
+
+// ---------- farm buildings with more variety: barns, silos and grain bins, water towers, windmills, long field fences
+static void build_farm(void) {
+    for (int v = 0; v < NVAR; v++) {   // barns: gable or gambrel roofs, many colors and sizes, now and then a cupola or a lean-to
+        lib_begin();
+        static const rgb_t BC[7] = {C3(160, 40, 36), C3(150, 36, 40), C3(236, 232, 222), C3(120, 120, 124), C3(70, 110, 70), C3(130, 96, 66), C3(210, 180, 90)};
+        rgb_t c = BC[v % 7], trim = v % 7 == 2 ? C3(160, 40, 36) : C3(240, 240, 236), roof = frand() < 0.5f ? C3(80, 80, 84) : frand() < 0.5f ? C3(150, 150, 156) : C3(110, 50, 40);
+        float w = frange(8, 13), d = frange(12, 20), h = frange(4, 6);
+        P(M_BOX, w, h, d, 0, h * 0.5f, 0, c)->role = 1;
+        if (v & 1) {   // gambrel: a steep lower roof and a shallow top
+            P(M_ROOF, w + 0.6f, 2.2f, d + 0.6f, 0, h + 1.1f, 0, roof)->role = 2 | RL_DARK;
+            P(M_ROOF, w * 0.62f, 1.6f, d + 0.6f, 0, h + 2.6f, 0, roof)->role = 2 | RL_DARK;
+        } else P(M_ROOF, w + 0.6f, w * 0.35f, d + 0.6f, 0, h + w * 0.175f, 0, roof)->role = 2 | RL_DARK;
+        P(M_BOX, w * 0.4f, h * 0.8f, 0.2f, 0, h * 0.4f, d * 0.5f + 0.05f, trim)->role = 3 | RL_SOFT;
+        PD(M_BOX, w * 0.38f, 0.15f, 0.22f, 0, h * 0.4f, d * 0.5f + 0.07f, c);   // the X on the door
+        PD(M_BOX, 1.6f, 1.4f, 0.2f, 0, h + 0.9f, d * 0.5f + 0.06f, trim);   // hay loft door
+        if (frand() < 0.4f) { P(M_BOX, 1.4f, 1.2f, 1.4f, 0, h + w * 0.35f + 0.5f, 0, trim); P(M_PYR, 1.8f, 1.0f, 1.8f, 0, h + w * 0.35f + 1.6f, 0, roof); }
+        if (frand() < 0.4f) { float s = frand() < 0.5f ? -1 : 1; PR(M_WEDGE, 4, 2.6f, d * 0.8f, s * (w * 0.5f + 2), 1.3f, 0, s > 0 ? 0 : PI_F, 0, 0, cscale(c, 0.9f))->role = 1; }
+        lib_end(P_BARN);
+    }
+    for (int v = 0; v < NVAR; v++) {   // silos and grain bins
+        lib_begin();
+        int k = v % 5;
+        if (k == 4) {   // a row of round metal grain bins
+            int n = 1 + v % 3;
+            for (int i = 0; i < n; i++) {
+                float r = frange(5, 7), h = frange(5, 8), x = (i - (n - 1) * 0.5f) * (r + 1);
+                P(M_CYL12, r, h, r, x, h * 0.5f, 0, C3(196, 200, 206));
+                P(M_CONE6, r * 1.05f, r * 0.35f, r * 1.05f, x, h + r * 0.17f, 0, C3(176, 180, 186));
+                for (int b = 1; b < 4; b++) PD(M_CYL12, r * 1.01f, 0.1f, r * 1.01f, x, h * b / 4, 0, C3(150, 154, 160));
+            }
+        } else {
+            float h = frange(9, 18), r = frange(3.8f, 5.2f);
+            rgb_t c = k == 0 ? C3(206, 204, 196) : k == 1 ? C3(40, 60, 110) : k == 2 ? C3(170, 60, 50) : C3(190, 194, 200);
+            P(M_CYL8, r, h, r, 0, h * 0.5f, 0, c)->role = 1 | RL_SOFT;
+            if (k == 1 || frand() < 0.5f) P(M_ICO, r * 1.02f, r * 0.55f, r * 1.02f, 0, h, 0, C3(200, 204, 210));
+            else P(M_CONE6, r * 1.1f, r * 0.5f, r * 1.1f, 0, h + r * 0.25f, 0, C3(150, 150, 156));
+            for (int b = 1; b < 5; b++) PD(M_CYL8, r * 1.01f, 0.12f, r * 1.01f, 0, h * b / 5, 0, cscale(c, 0.8f));
+            PD(M_BOX, 0.4f, h, 0.1f, 0, h * 0.5f, r * 0.5f + 0.05f, C3(120, 120, 124));   // ladder cage
+        }
+        lib_end(P_SILO);
+    }
+    for (int v = 0; v < NVAR; v++) {   // water towers: four legs and a drum, a single column with a ball, or a tall stem
+        lib_begin();
+        static const rgb_t TC[5] = {C3(206, 210, 214), C3(110, 170, 220), C3(186, 190, 196), C3(180, 140, 100), C3(236, 232, 222)};
+        rgb_t c = TC[v % 5], band = rnd_paint();
+        int k = v % 3;
+        float H = frange(13, 22);
+        if (k == 0) {
+            for (int i = 0; i < 4; i++) PR(M_BOX, 0.3f, H - 2, 0.3f, (i & 1 ? 2.2f : -2.2f), (H - 2) * 0.5f, (i & 2 ? 2.2f : -2.2f), 0, (i & 2 ? -0.08f : 0.08f), (i & 1 ? -0.08f : 0.08f), C3(150, 150, 156));
+            P(M_CYL8, 6.5f, 4, 6.5f, 0, H, 0, c)->role = 1 | RL_SOFT;
+            P(M_CONE6, 7, 2.2f, 7, 0, H + 3.1f, 0, cscale(c, 0.8f))->role = 2 | RL_DARK;
+            PD(M_CYL8, 6.6f, 1.0f, 6.6f, 0, H, 0, band);
+        } else if (k == 1) {
+            P(M_CYL8, 1.6f, H, 1.6f, 0, H * 0.5f, 0, c);
+            P(M_ICO, 7.5f, 6.5f, 7.5f, 0, H + 2.5f, 0, c)->role = 1 | RL_SOFT;
+            PD(M_CYL8, 7.0f, 1.0f, 7.0f, 0, H + 2.5f, 0, band);
+        } else {
+            P(M_CONE6, 5, H, 5, 0, H * 0.5f, 0, c);
+            P(M_CYL12, 9, 3.5f, 9, 0, H + 1.5f, 0, c)->role = 1 | RL_SOFT;
+            P(M_CONE6, 9.2f, 1.6f, 9.2f, 0, H + 4.0f, 0, cscale(c, 0.85f));
+        }
+        lib_end(P_WTOWER);
+    }
+    for (int v = 0; v < NVAR; v++) {   // windmills: farm windpumps, old sail windmills and tall white turbines
+        lib_begin();
+        int k = v % 3;
+        if (k == 0) {
+            float h = frange(8, 12);
+            int nb = 12 + (v % 4) * 2;
+            for (int i = 0; i < 4; i++) PR(M_BOX, 0.15f, h, 0.15f, i & 1 ? 0.8f : -0.8f, h * 0.5f, i & 2 ? 0.8f : -0.8f, 0, i & 2 ? -0.06f : 0.06f, i & 1 ? -0.06f : 0.06f, C3(150, 150, 154));
+            for (int i = 0; i < nb; i++) { float a = i * 6.2832f / nb; PR(M_BOX, 0.25f, 1.4f, 0.04f, sinf(a) * 1.1f, h + cosf(a) * 1.1f, 0.6f, 0, 0, -a, C3(230, 230, 226)); }
+            P(M_BOX, 0.1f, 0.6f, 2.4f, 0, h, -1.2f, frand() < 0.5f ? C3(200, 60, 50) : C3(230, 230, 226));
+        } else if (k == 1) {
+            rgb_t c = frand() < 0.5f ? C3(236, 232, 222) : C3(150, 110, 80);
+            P(M_CONE6, 6, 10, 6, 0, 5, 0, c)->role = 1;
+            P(M_PYR, 3.6f, 2.2f, 3.6f, 0, 10.4f, 0, C3(70, 60, 54));
+            for (int i = 0; i < 4; i++) { float a = i * 1.5708f + 0.4f; PR(M_BOX, 1.4f, 7, 0.08f, sinf(a) * 3.6f, 10 + cosf(a) * 3.6f, 2.2f, 0, 0, -a, C3(210, 200, 180)); }
+            PD(M_BOX, 1.1f, 2, 0.1f, 0, 1, 2.6f, C3(80, 50, 30));
+        } else {
+            float h = frange(30, 42);
+            P(M_CONE6, 2.2f, h, 2.2f, 0, h * 0.5f, 0, C3(240, 242, 244));
+            P(M_BOX, 1.6f, 1.6f, 4, 0, h, 0.6f, C3(236, 238, 240));
+            for (int i = 0; i < 3; i++) { float a = i * 2.0944f + v * 0.3f; PR(M_BOX, 1.0f, 15, 0.15f, sinf(a) * 7.5f, h + cosf(a) * 7.5f, 2.7f, 0, 0, -a, C3(244, 244, 246)); }
+        }
+        lib_end(P_WINDMILL);
+    }
+    for (int v = 0; v < 8; v++) {   // long field fences: rails, wire, white boards, stone walls, hedges
+        lib_begin();
+        int k = v % 5;
+        if (k == 3) { rgb_t s = cmix(C3(150, 146, 136), C3(120, 116, 108), frand()); P(M_BOX, 7.6f, 1.0f, 0.6f, 0, 0.5f, 0, s); PD(M_BOX, 7.6f, 0.15f, 0.7f, 0, 1.05f, 0, cscale(s, 0.85f)); }
+        else if (k == 4) P(M_BOX, 7.6f, 1.4f, 0.9f, 0, 0.7f, 0, cmix(C3(60, 110, 50), C3(80, 130, 60), frand()));
+        else {
+            rgb_t c = k == 1 ? C3(240, 240, 236) : k == 2 ? C3(110, 86, 60) : C3(130, 100, 70);
+            for (int i = -2; i <= 2; i++) P(M_BOX, 0.15f, 1.3f, 0.15f, i * 1.9f, 0.65f, 0, c);
+            if (k == 2) for (int r = 0; r < 3; r++) P(M_BOX, 7.6f, 0.03f, 0.03f, 0, 0.4f + r * 0.35f, 0, C3(150, 150, 154));
+            else { P(M_BOX, 7.6f, 0.14f, 0.08f, 0, 1.0f, 0, c); P(M_BOX, 7.6f, 0.14f, 0.08f, 0, 0.6f, 0, c); if (k == 1) P(M_BOX, 7.6f, 0.14f, 0.08f, 0, 0.25f, 0, c); }
+        }
+        lib_end(P_FFENCE);
+    }
+}
+
+// ---------- prizes: 32 things to find, each one checked off the Found list the first time
+#define NPRIZE 32
+static const char *const PRIZE_NAME[NPRIZE] = {
+    "Rubber Duck", "Donut", "Trophy", "Beach Ball", "Gumball Machine", "Garden Gnome", "Ice Cream Cone", "Pineapple",
+    "Disco Ball", "Teddy Bear", "Gift Box", "Telescope", "Birthday Cake", "Snow Globe", "Toy Robot", "Toy Rocket",
+    "Lava Lamp", "Jukebox", "Hot Air Balloon", "Watermelon", "Cupcake", "Alarm Clock", "Globe", "Rain Boot",
+    "Spinning Top", "Lighthouse", "Pizza Slice", "Teapot", "Piggy Bank", "Acorn", "Rubber Ball Pile", "Kite"};
+static void build_prizes(void) {
+    for (int v = 0; v < NPRIZE && v < NVAR; v++) {
+        lib_begin();
+        rgb_t W = C3(244, 242, 236), R = C3(220, 50, 50), Y = C3(250, 210, 40), B = C3(60, 120, 220), G = C3(60, 170, 80), PK = C3(240, 150, 190), BR = C3(130, 84, 50), GO = C3(236, 190, 60), K = C3(30, 30, 34), S = C3(200, 204, 212);
+        switch (v) {
+        case 0: P(M_ICO, 1.6f, 1.1f, 2.0f, 0, 0.6f, 0, Y); P(M_ICO, 1.0f, 1.0f, 1.0f, 0, 1.5f, 0.6f, Y); P(M_BOX, 0.5f, 0.2f, 0.5f, 0, 1.4f, 1.2f, C3(250, 130, 30)); PD(M_BOX, 0.9f, 0.15f, 0.15f, 0, 1.7f, 0.95f, K); break;
+        case 1: for (int i = 0; i < 8; i++) { float a = i * 0.785f; PR(M_BOX, 0.9f, 0.6f, 0.75f, sinf(a) * 0.8f, 0.3f, cosf(a) * 0.8f, a, 0, 0, C3(210, 160, 90)); PR(M_BOX, 0.85f, 0.15f, 0.7f, sinf(a) * 0.8f, 0.62f, cosf(a) * 0.8f, a, 0, 0, PK); } for (int i = 0; i < 6; i++) PD(M_BOX, 0.18f, 0.06f, 0.06f, sinf(i * 1.1f) * 0.8f, 0.7f, cosf(i * 1.1f) * 0.8f, i & 1 ? B : Y); break;
+        case 2: P(M_BOX, 1.0f, 0.3f, 1.0f, 0, 0.15f, 0, K); P(M_CYL8, 0.25f, 0.8f, 0.25f, 0, 0.7f, 0, GO); P(M_CYL8, 1.1f, 1.0f, 1.1f, 0, 1.55f, 0, GO); for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.12f, 0.6f, 0.12f, s * 0.7f, 1.6f, 0, GO); break;
+        case 3: P(M_ICO, 1.6f, 1.6f, 1.6f, 0, 0.8f, 0, W); PD(M_BOX, 0.3f, 1.62f, 1.62f, 0, 0.8f, 0, R); PD(M_BOX, 1.62f, 1.62f, 0.3f, 0, 0.8f, 0, B); PD(M_BOX, 1.62f, 0.3f, 1.62f, 0, 0.8f, 0, Y); break;
+        case 4: P(M_BOX, 1.0f, 0.9f, 1.0f, 0, 0.45f, 0, R); P(M_ICO, 1.3f, 1.3f, 1.3f, 0, 1.5f, 0, C3(200, 230, 250)); for (int i = 0; i < 6; i++) PD(M_ICO, 0.3f, 0.3f, 0.3f, sinf(i) * 0.5f, 1.3f + (i % 3) * 0.2f, cosf(i) * 0.5f, i & 1 ? Y : i % 3 ? G : B); P(M_CYL8, 0.5f, 0.3f, 0.5f, 0, 2.2f, 0, R); break;
+        case 5: P(M_CONE6, 1.0f, 1.2f, 1.0f, 0, 0.6f, 0, B); P(M_ICO, 0.6f, 0.6f, 0.6f, 0, 1.4f, 0, C3(240, 190, 160)); P(M_BOX, 0.5f, 0.5f, 0.3f, 0, 1.15f, 0.25f, W); P(M_CONE6, 0.7f, 1.0f, 0.7f, 0, 2.1f, 0, R); break;
+        case 6: PR(M_CONE6, 0.8f, 1.5f, 0.8f, 0, 0.75f, 0, 0, 0, PI_F, C3(220, 170, 100)); P(M_ICO, 0.95f, 0.85f, 0.95f, 0, 1.75f, 0, PK); P(M_ICO, 0.8f, 0.7f, 0.8f, 0, 2.4f, 0, C3(120, 70, 40)); PD(M_ICO, 0.25f, 0.25f, 0.25f, 0, 2.85f, 0, R); break;
+        case 7: P(M_ICO, 1.1f, 1.6f, 1.1f, 0, 0.8f, 0, C3(220, 170, 50)); for (int i = 0; i < 5; i++) PR(M_BOX, 0.15f, 1.0f, 0.4f, 0, 1.9f, 0, i * 0.63f, 0.4f, 0, G); break;
+        case 8: P(M_CYL6, 0.1f, 1.2f, 0.1f, 0, 0.6f, 0, K); P(M_ICO, 1.4f, 1.4f, 1.4f, 0, 1.9f, 0, S)->f |= PF_LIT; break;
+        case 9: P(M_ICO, 1.2f, 1.3f, 1.0f, 0, 0.65f, 0, BR); P(M_ICO, 0.9f, 0.9f, 0.9f, 0, 1.6f, 0, BR); for (int s = -1; s <= 1; s += 2) { P(M_ICO, 0.35f, 0.35f, 0.25f, s * 0.38f, 2.0f, 0, BR); P(M_ICO, 0.35f, 0.5f, 0.35f, s * 0.6f, 0.9f, 0.1f, BR); } PD(M_ICO, 0.35f, 0.3f, 0.3f, 0, 1.5f, 0.4f, C3(220, 190, 150)); break;
+        case 10: P(M_BOX, 1.4f, 1.2f, 1.4f, 0, 0.6f, 0, B); PD(M_BOX, 1.42f, 1.22f, 0.25f, 0, 0.6f, 0, R); PD(M_BOX, 0.25f, 1.22f, 1.42f, 0, 0.6f, 0, R); for (int s = -1; s <= 1; s += 2) PR(M_BOX, 0.5f, 0.3f, 0.2f, s * 0.25f, 1.35f, 0, 0, 0, s * 0.5f, R); break;
+        case 11: for (int i = 0; i < 3; i++) PR(M_BOX, 0.08f, 1.4f, 0.08f, sinf(i * 2.1f) * 0.35f, 0.65f, cosf(i * 2.1f) * 0.35f, 0, cosf(i * 2.1f) * 0.25f, -sinf(i * 2.1f) * 0.25f, K); PR(M_CYL8, 0.35f, 1.8f, 0.35f, 0, 1.5f, 0, 0, 1.0f, 0, W); break;
+        case 12: P(M_CYL12, 1.8f, 0.6f, 1.8f, 0, 0.3f, 0, PK); P(M_CYL12, 1.3f, 0.5f, 1.3f, 0, 0.85f, 0, W); for (int i = 0; i < 5; i++) { P(M_CYL6, 0.06f, 0.4f, 0.06f, sinf(i * 1.26f) * 0.4f, 1.3f, cosf(i * 1.26f) * 0.4f, i & 1 ? B : Y); PD(M_ICO, 0.08f, 0.12f, 0.08f, sinf(i * 1.26f) * 0.4f, 1.55f, cosf(i * 1.26f) * 0.4f, C3(255, 200, 80))->f |= PF_GLOW; } break;
+        case 13: P(M_CYL8, 1.3f, 0.4f, 1.3f, 0, 0.2f, 0, BR); P(M_ICO, 1.5f, 1.5f, 1.5f, 0, 1.15f, 0, C3(200, 230, 250)); P(M_CONE6, 0.5f, 0.7f, 0.5f, 0, 0.9f, 0, G); break;
+        case 14: P(M_BOX, 0.9f, 1.0f, 0.6f, 0, 0.9f, 0, S); P(M_BOX, 0.6f, 0.5f, 0.5f, 0, 1.65f, 0, S); PD(M_BOX, 0.4f, 0.12f, 0.05f, 0, 1.7f, 0.26f, C3(80, 220, 255))->f |= PF_GLOW; for (int s = -1; s <= 1; s += 2) { P(M_BOX, 0.2f, 0.4f, 0.2f, s * 0.25f, 0.2f, 0, K); P(M_BOX, 0.15f, 0.6f, 0.15f, s * 0.55f, 0.9f, 0, K); } P(M_CYL6, 0.04f, 0.4f, 0.04f, 0, 2.1f, 0, R); break;
+        case 15: P(M_CYL8, 0.7f, 2.0f, 0.7f, 0, 1.2f, 0, W); P(M_CONE6, 0.7f, 0.8f, 0.7f, 0, 2.6f, 0, R); for (int i = 0; i < 3; i++) PR(M_WEDGE, 0.08f, 0.7f, 0.6f, sinf(i * 2.1f) * 0.4f, 0.4f, cosf(i * 2.1f) * 0.4f, i * 2.1f, 0, 0, R); PD(M_CYL8, 0.3f, 0.06f, 0.3f, 0, 1.6f, 0.33f, B); break;
+        case 16: P(M_CONE6, 0.8f, 0.5f, 0.8f, 0, 0.25f, 0, S); P(M_CYL8, 0.6f, 1.6f, 0.6f, 0, 1.3f, 0, C3(160, 60, 200))->f |= PF_GLOW; PD(M_ICO, 0.3f, 0.4f, 0.3f, 0, 1.4f, 0, C3(255, 140, 60))->f |= PF_GLOW; P(M_CONE6, 0.5f, 0.4f, 0.5f, 0, 2.3f, 0, S); break;
+        case 17: P(M_BOX, 1.4f, 1.8f, 0.8f, 0, 0.9f, 0, C3(180, 90, 50)); P(M_CYL12, 1.4f, 0.8f, 0.8f, 0, 1.8f, 0, C3(180, 90, 50)); PD(M_BOX, 1.0f, 0.8f, 0.05f, 0, 1.3f, 0.41f, C3(255, 200, 120))->f |= PF_GLOW; PD(M_BOX, 1.2f, 0.12f, 0.06f, 0, 0.7f, 0.41f, C3(80, 220, 255))->f |= PF_GLOW; break;
+        case 18: P(M_ICO, 1.8f, 2.0f, 1.8f, 0, 2.6f, 0, R); PD(M_ICO, 1.82f, 0.5f, 1.82f, 0, 2.6f, 0, Y); P(M_BOX, 0.7f, 0.5f, 0.7f, 0, 0.25f, 0, BR); for (int i = 0; i < 4; i++) P(M_BOX, 0.03f, 1.2f, 0.03f, i & 1 ? 0.3f : -0.3f, 1.0f, i & 2 ? 0.3f : -0.3f, K); break;
+        case 19: P(M_WEDGE, 1.8f, 1.0f, 0.5f, 0, 0.5f, 0, C3(240, 70, 80)); PD(M_BOX, 1.8f, 0.15f, 0.52f, 0, 0.07f, 0, G); for (int i = 0; i < 4; i++) PD(M_BOX, 0.08f, 0.12f, 0.53f, -0.4f + i * 0.27f, 0.35f, 0, K); break;
+        case 20: P(M_CONE6, 1.1f, 0.8f, 1.1f, 0, 0.4f, 0, PK); P(M_ICO, 1.2f, 0.8f, 1.2f, 0, 1.0f, 0, W); PD(M_ICO, 0.3f, 0.3f, 0.3f, 0, 1.45f, 0, R); break;
+        case 21: P(M_CYL12, 1.4f, 1.4f, 0.5f, 0, 0.9f, 0, R); PD(M_CYL12, 1.2f, 1.2f, 0.06f, 0, 0.9f, 0.26f, W); PD(M_BOX, 0.06f, 0.45f, 0.08f, 0, 1.1f, 0.3f, K); PD(M_BOX, 0.35f, 0.06f, 0.08f, 0.15f, 0.9f, 0.3f, K); for (int s = -1; s <= 1; s += 2) { P(M_ICO, 0.45f, 0.35f, 0.3f, s * 0.45f, 1.65f, 0, S); P(M_BOX, 0.08f, 0.3f, 0.08f, s * 0.4f, 0.15f, 0, K); } break;
+        case 22: P(M_CYL8, 0.7f, 0.2f, 0.7f, 0, 0.1f, 0, BR); P(M_CYL6, 0.08f, 0.6f, 0.08f, 0, 0.4f, 0, GO); P(M_ICO, 1.3f, 1.3f, 1.3f, 0, 1.35f, 0, B); for (int i = 0; i < 3; i++) PD(M_ICO, 0.6f, 0.5f, 0.6f, sinf(i * 2.0f) * 0.38f, 1.3f + (i - 1) * 0.3f, cosf(i * 2.0f) * 0.38f, G); break;
+        case 23: P(M_BOX, 0.6f, 1.4f, 0.7f, 0, 0.7f, -0.2f, Y); P(M_BOX, 0.6f, 0.4f, 1.1f, 0, 0.2f, 0.1f, Y); PD(M_BOX, 0.62f, 0.12f, 1.12f, 0, 0.06f, 0.1f, K); break;
+        case 24: P(M_CONE6, 1.3f, 0.8f, 1.3f, 0, 0.8f, 0, R); PR(M_CONE6, 1.3f, 0.5f, 1.3f, 0, 0.25f, 0, 0, 0, PI_F, Y); P(M_CYL6, 0.1f, 0.6f, 0.1f, 0, 1.4f, 0, K); PD(M_CYL12, 1.32f, 0.12f, 1.32f, 0, 0.55f, 0, B); break;
+        case 25: P(M_CONE6, 1.2f, 2.8f, 1.2f, 0, 1.4f, 0, W); PD(M_CONE6, 1.0f, 0.5f, 1.0f, 0, 1.6f, 0, R); PD(M_CONE6, 0.8f, 0.5f, 0.8f, 0, 2.4f, 0, R); P(M_BOX, 0.6f, 0.5f, 0.6f, 0, 3.0f, 0, Y)->f |= PF_GLOW; P(M_PYR, 0.8f, 0.4f, 0.8f, 0, 3.45f, 0, R); break;
+        case 26: P(M_WEDGE, 1.6f, 0.15f, 1.0f, 0, 0.1f, 0, C3(240, 200, 100)); PD(M_BOX, 1.5f, 0.06f, 0.15f, 0.05f, 0.18f, -0.45f, C3(200, 140, 70)); for (int i = 0; i < 4; i++) PD(M_CYL8, 0.25f, 0.04f, 0.25f, -0.4f + i * 0.25f, 0.2f, (i & 1) * 0.2f - 0.1f, R); break;
+        case 27: P(M_ICO, 1.4f, 1.1f, 1.4f, 0, 0.6f, 0, W); P(M_CYL8, 0.3f, 0.15f, 0.3f, 0, 1.2f, 0, W); PR(M_BOX, 0.15f, 0.15f, 0.8f, 0, 0.8f, 0.85f, 0, 0.6f, 0, W); PR(M_BOX, 0.12f, 0.6f, 0.12f, 0, 0.7f, -0.8f, 0, 0, 0, W); for (int i = 0; i < 3; i++) PD(M_ICO, 0.25f, 0.25f, 0.25f, sinf(i * 2.1f) * 0.6f, 0.7f, cosf(i * 2.1f) * 0.6f, B); break;
+        case 28: P(M_ICO, 1.0f, 0.9f, 1.4f, 0, 0.7f, 0, PK); P(M_CYL8, 0.45f, 0.3f, 0.45f, 0, 0.7f, 0.7f, PK); for (int i = 0; i < 4; i++) P(M_BOX, 0.15f, 0.3f, 0.15f, i & 1 ? 0.25f : -0.25f, 0.15f, i & 2 ? 0.35f : -0.35f, PK); PD(M_BOX, 0.3f, 0.04f, 0.1f, 0, 1.15f, 0, K); break;
+        case 29: P(M_ICO, 1.0f, 1.2f, 1.0f, 0, 0.6f, 0, C3(170, 110, 60)); P(M_ICO, 1.15f, 0.5f, 1.15f, 0, 1.25f, 0, C3(110, 80, 50)); P(M_CYL6, 0.08f, 0.3f, 0.08f, 0, 1.6f, 0, C3(90, 60, 40)); break;
+        case 30: for (int i = 0; i < 7; i++) P(M_ICO, 0.7f, 0.7f, 0.7f, sinf(i * 1.8f) * 0.5f * (i > 0), 0.35f + (i > 4) * 0.55f, cosf(i * 1.8f) * 0.5f * (i > 0), i % 4 == 0 ? R : i % 4 == 1 ? B : i % 4 == 2 ? Y : G); break;
+        default: PR(M_BOX, 1.4f, 1.8f, 0.06f, 0, 2.0f, 0, 0, 0, 0.785f, R); PD(M_BOX, 1.42f, 0.1f, 0.08f, 0, 2.0f, 0, Y); PD(M_BOX, 0.1f, 1.82f, 0.08f, 0, 2.0f, 0, Y); P(M_CYL6, 0.05f, 2.2f, 0.05f, 0, 1.0f, 0, K); for (int i = 0; i < 4; i++) PD(M_BOX, 0.25f, 0.12f, 0.05f, 0, 0.9f - i * 0.25f, 0, i & 1 ? B : G); break;
+        }
+        lib_end(P_PRIZE);
+    }
+}
+
+// ---------- placing farm life, fences and prizes in a new piece of land
+static float life_road_off(float x, float z) { return road_dist(x, z, NULL); }
+static Obj *life_add(Chunk *c, int type, float x, float z, float yaw, float sc, int var) {
+    if (x < c->cx * CHUNK || x >= c->cx * CHUNK + CHUNK || z < c->cz * CHUNK || z >= c->cz * CHUNK + CHUNK) return NULL;
+    if (ground_h(x, z) < 0.6f || deck_h(x, z) > -1e8f) return NULL;
+    force_var = var;
+    Obj *o = chunk_add(c, type, x, z, yaw, sc, 0);
+    force_var = -1;
+    return o;
+}
+static int herd_kind(float r) { return r < 0.45f ? P_COW : r < 0.75f ? P_SHEEP : r < 0.9f ? P_HORSE : P_GOAT; }
+static void herd(Chunk *c, int type, float cx, float cz, int n, float spread) {
+    float base = gf() * 6.28f;
+    for (int i = 0; i < n; i++) {
+        float a = gf() * 6.28f, d = sqrtf(gf()) * spread;
+        float sc = gf() < 0.15f ? 0.55f + gf() * 0.15f : 0.8f + gf() * 0.4f;   // now and then a young one
+        Obj *o = life_add(c, type, cx + sinf(a) * d, cz + cosf(a) * d, base + (gf() - 0.5f) * 1.6f, sc, -1);
+        (void)o;
+    }
+}
+static void field_fences(Chunk *c, float x0, float z0) {
+    for (int row = (int)floorf(z0 / 56); row * 56.0f < z0 + CHUNK; row++) {
+        float w = 36 + (hash2((uint32_t)row, wseed + 5) % 5) * 14;
+        float zl = row * 56.0f;
+        if (zl >= z0) for (int i = (int)ceilf((x0 - 3.8f) / 7.6f); i * 7.6f + 3.8f < x0 + CHUNK; i++) {   // the edge between two rows of fields
+            float x = i * 7.6f + 3.8f;
+            uint32_t f = (uint32_t)(int)floorf((x + row * 23.0f) / w);
+            uint32_t hf = hash3(f, (uint32_t)row, wseed + 71);
+            if (hf % 3 == 0 || hash3((uint32_t)i, (uint32_t)row, wseed + 77) % 9 == 0) continue;   // not every field, and a gate gap now and then
+            BMix bm; biome_mix(x, zl, &bm);
+            if (bm.dom != B_PLAINS || bm.w[B_PLAINS] < 0.7f || life_road_off(x, zl) < ROAD_HW + 4) continue;
+            life_add(c, P_FFENCE, x, zl, 0, 1, (int)(hf >> 8) % 5);
+        }
+        for (int k = (int)floorf((x0 + row * 23.0f) / w); k * w - row * 23.0f < x0 + CHUNK; k++) {   // the edges between fields in a row
+            float xl = k * w - row * 23.0f;
+            if (xl < x0) continue;
+            uint32_t hf = hash3((uint32_t)k, (uint32_t)row, wseed + 73);
+            if (hf % 3 == 0) continue;
+            for (int j = 0; j < 7; j++) {
+                float z = zl + 3.8f + j * 7.6f;
+                if (z < z0 || z >= z0 + CHUNK || hash3((uint32_t)k, (uint32_t)j, (uint32_t)row) % 9 == 0) continue;
+                BMix bm; biome_mix(xl, z, &bm);
+                if (bm.dom != B_PLAINS || bm.w[B_PLAINS] < 0.7f || life_road_off(xl, z) < ROAD_HW + 4) continue;
+                life_add(c, P_FFENCE, xl, z, PI_F / 2, 1, (int)(hf >> 8) % 5);
+            }
+        }
+    }
+}
+static void farmstead(Chunk *c, float x0, float z0) {   // a barn facing the road, silos beside it, a house, hay, and a pen with animals behind
+    RoadHit rh;
+    float cx = x0 + CHUNK * 0.5f, cz = z0 + CHUNK * 0.5f;
+    if (road_dist(cx, cz, &rh) > 50) return;
+    float tx, tz;
+    v3 p;
+    road_point(rh.axis, rh.idx, (rh.axis == 0 ? cz : cx) + (gf() - 0.5f) * 30, &p, &tx, &tz);
+    float nx = tz * rh.side, nz = -tx * rh.side, face = atan2f(-nx, -nz);
+#define AT(a, o) p.x + tx * (a) + nx * (o), p.z + tz * (a) + nz * (o)
+    life_add(c, P_BARN, AT(0, 26), face, 1, -1);
+    int ns = 1 + (int)(gf() * 3);
+    for (int i = 0; i < ns; i++) life_add(c, P_SILO, AT(13 + i * 8, 28 + gf() * 3), face, 1, -1);
+    if (gf() < 0.6f) life_add(c, P_HOUSE, AT(-20, 20), face, 1, -1);
+    for (int i = 0; i < 3; i++) life_add(c, P_HAY, AT(-8 + gf() * 6, 16 + gf() * 6), gf() * 6.28f, 1, -1);
+    float pa = (gf() - 0.5f) * 10, po = 50;
+    int fv = (int)(gf() * 3);
+    for (int s = 0; s < 4; s++) for (int h = -1; h <= 1; h += 2) {   // the pen: four sides of two long fence pieces
+        float a = pa, o = po;
+        if (s < 2) { a += h * 3.8f; o += (s ? 7.6f : -7.6f); } else { o += h * 3.8f; a += (s == 3 ? 7.6f : -7.6f); }
+        life_add(c, P_FFENCE, AT(a, o), face + (s < 2 ? 0 : PI_F / 2) + atan2f(tx, tz) - face, 1, fv);
+    }
+    static const uint8_t PEN[4] = {P_PIG, P_GOAT, P_SHEEP, P_HORSE};
+    int t = PEN[(int)(gf() * 4)], n = 3 + (int)(gf() * 4);
+    for (int i = 0; i < n; i++) life_add(c, t, AT(pa + (gf() - 0.5f) * 11, po + (gf() - 0.5f) * 11), gf() * 6.28f, t == P_HORSE ? 0.85f + gf() * 0.3f : 0.7f + gf() * 0.5f, -1);
+#undef AT
+}
+static void life_spawn(Chunk *c, int dom, float x0, float z0, bool woods, float rd) {
+    if (dom == B_PLAINS) {
+        field_fences(c, x0, z0);
+        if (rd < 45 && gf() < 0.22f) farmstead(c, x0, z0);
+        else if (gf() < 0.55f) {   // a herd out in a field
+            float x = x0 + 8 + gf() * (CHUNK - 16), z = z0 + 8 + gf() * (CHUNK - 16), d = road_dist(x, z, NULL);
+            if (d > 14) herd(c, herd_kind(gf()), x, z, 3 + (int)(gf() * 7), 5 + gf() * 6);
+        }
+        if (gf() < 0.2f) herd(c, P_RABBIT, x0 + gf() * CHUNK, z0 + gf() * CHUNK, 1 + (int)(gf() * 3), 4);
+    } else if (dom == B_FOREST || dom == B_MOUNT) {
+        if (gf() < 0.25f) {   // deer, and in the mountains now and then a moose
+            float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK;
+            if (road_dist(x, z, NULL) > 10) {
+                int n = 1 + (int)(gf() * 4);
+                for (int i = 0; i < n; i++) {
+                    int v = dom == B_MOUNT && gf() < 0.3f ? (int)(gf() * 4) : 4 + (int)(gf() * (NVAR - 4));
+                    life_add(c, P_DEER, x + (gf() - 0.5f) * 10, z + (gf() - 0.5f) * 10, gf() * 6.28f, 0.8f + gf() * 0.35f, v);
+                }
+            }
+        }
+        if (woods && gf() < 0.2f) herd(c, P_RABBIT, x0 + gf() * CHUNK, z0 + gf() * CHUNK, 1 + (int)(gf() * 2), 3);
+    }
+}
+// Prizes on garage top decks and on some flat roofs, after the rest of the piece is made.
+static void prize_spawn(Chunk *c) {
+    int n = c->n;
+    for (int i = 0; i < n; i++) {
+        Obj *o = &c->o[i];
+        float cy = cosf(o->yaw), sy = sinf(o->yaw), lx = 0, lz = 0, top = 0;
+        if (o->type == P_GARAGE) { if (gf() > 0.75f) continue; lx = (gf() - 0.5f) * 16; lz = GA_RW * 0.5f + (gf() - 0.5f) * 6; top = o->y + GA_H * garage_n[o->var & 7]; }
+        else if (o->type == P_BLDG && lib[o->type][o->var].roof > 0 && gf() < 0.12f) {
+            const Model *md = &lib[o->type][o->var];
+            float sx, s2; obj_stretch(o, &sx, &s2);
+            lx = md->rox * o->sc * sx; lz = md->roz * o->sc * sx; top = o->y + md->roof * o->sc * s2;
+        } else continue;
+        float x = o->x + lx * cy + lz * sy, z = o->z - lx * sy + lz * cy;
+        x = fminf(fmaxf(x, c->cx * CHUNK + 0.1f), c->cx * CHUNK + CHUNK - 0.1f);
+        z = fminf(fmaxf(z, c->cz * CHUNK + 0.1f), c->cz * CHUNK + CHUNK - 0.1f);
+        add_free = true;
+        force_var = (int)(g32() % NPRIZE);
+        Obj *p = chunk_add(c, P_PRIZE, x, z, gf() * 6.28f, 1, 0);
+        force_var = -1; add_free = false;
+        if (p) p->y = top;
+    }
+}
+
+// ---------- corvids: six kinds, each in four wing poses: folded, up, level, down
+enum { BK_RAVEN, BK_ROOK, BK_JACKDAW, BK_MAGPIE, BK_JAY, BK_NUTCRACKER, BK_N };
+static const float BK_SIZE[BK_N] = {1.5f, 1.15f, 0.85f, 1.0f, 0.85f, 0.9f};
+static void build_birds(void) {
+    for (int sp = 0; sp < BK_N; sp++) for (int pose = 0; pose < 4; pose++) {
+        lib_begin();
+        rgb_t K = C3(26, 26, 32), body = K, wing = K, belly = K, head = K, beak = C3(30, 30, 30);
+        float tail = 0.2f;
+        if (sp == BK_ROOK) beak = C3(170, 170, 176);
+        if (sp == BK_JACKDAW) { body = wing = C3(50, 52, 58); head = C3(120, 124, 132); }
+        if (sp == BK_MAGPIE) { belly = C3(240, 240, 236); wing = C3(30, 50, 70); tail = 0.42f; }
+        if (sp == BK_JAY) { body = C3(70, 120, 210); wing = C3(60, 100, 200); belly = C3(230, 232, 236); head = C3(70, 120, 210); }
+        if (sp == BK_NUTCRACKER) { body = belly = head = C3(150, 150, 154); wing = K; }
+        if (sp == BK_RAVEN) tail = 0.28f;
+        P(M_ICO, 0.18f, 0.17f, 0.42f, 0, 0, 0, body);
+        PD(M_ICO, 0.15f, 0.1f, 0.3f, 0, -0.05f, 0.02f, belly);
+        P(M_ICO, 0.13f, 0.13f, 0.14f, 0, 0.06f, 0.22f, head);
+        if (sp == BK_JAY) PR(M_BOX, 0.03f, 0.1f, 0.06f, 0, 0.15f, 0.2f, 0, 0.6f, 0, head);
+        P(M_BOX, 0.04f, 0.04f, 0.12f, 0, 0.05f, 0.33f, beak);
+        PR(M_BOX, sp == BK_RAVEN ? 0.16f : 0.12f, 0.02f, tail, 0, 0.02f, -0.2f - tail * 0.5f, 0, -0.1f, 0, wing);
+        if (pose == 0) for (int s = -1; s <= 1; s += 2) PR(M_BOX, 0.03f, 0.09f, 0.32f, s * 0.09f, 0.02f, -0.05f, 0, 0, 0, wing);
+        else {
+            float rl = pose == 1 ? 0.7f : pose == 2 ? 0 : -0.5f;
+            for (int s = -1; s <= 1; s += 2) {
+                float c = cosf(rl), sn = sinf(rl);
+                PR(M_BOX, 0.46f, 0.02f, 0.2f, s * (0.08f + 0.23f * c), 0.23f * sn, 0, 0, 0, s * rl, wing);
+                if (sp == BK_MAGPIE) PD(M_BOX, 0.16f, 0.025f, 0.14f, s * (0.08f + 0.36f * c), 0.36f * sn, 0, 0 ? K : C3(240, 240, 236));
+            }
+        }
+        lib_end(P_BIRD);
+    }
+}

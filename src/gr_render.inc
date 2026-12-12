@@ -47,6 +47,7 @@ static uint16_t tx_acc;
 static rgb_t tx_acc_c;
 static uint32_t tx_id;
 static uint8_t tx_cls, tx_role;
+static bool tx_skip;   // animals and prizes keep their own plain colors, no pattern
 #ifdef SDLGL
 static inline bool tx_live(void) { return gx[GX_ART] != TX_NONE; }
 #else
@@ -563,7 +564,7 @@ static inline rgb_t edge_neon(rgb_t c) { return ((c >> 3) ^ (c >> 13)) & 1 ? C3(
 // Draws one shape. M is the full turn and size into camera space, t is where its middle is in camera space.
 static int tx_part;   // which part of the thing, so its parts can wear different patterns
 static void draw_mesh(const Mesh *m, const float *M, v3 t, rgb_t col, rgb_t col2, uint8_t f, int bias, bool hot) {
-    bool tex = tx_live();
+    bool tex = tx_live() && !tx_skip;
     float ls0 = 1, ls1 = 1, ls2 = 1;
     if (tex) { ls0 = sqrtf(M[0] * M[0] + M[3] * M[3] + M[6] * M[6]); ls1 = sqrtf(M[1] * M[1] + M[4] * M[4] + M[7] * M[7]); ls2 = sqrtf(M[2] * M[2] + M[5] * M[5] + M[8] * M[8]); }
     for (int i = 0; i < m->nv; i++) {
@@ -687,7 +688,9 @@ static void draw_objects(void) {
             }
             tx_id = o->id;
             tx_cls = pl ? TC_PLANT : (o->type == P_BLDG || o->type == P_GARAGE) ? TC_BLDG : (o->type == P_HOUSE || o->type == P_BARN) ? TC_HOUSE : (o->type == P_ROCK || o->type == P_BOULDER) ? TC_ROCK : TC_THING;
+            tx_skip = is_animal(o->type) || o->type == P_PRIZE;
             draw_model(md->p, md->n, W, p, o->sc, z, 0, o->flash > 0, md->rad * o->sc > 6 ? 3 : 1);
+            tx_skip = false;
             paint_id = 0; vary_k = 1; vary_w = 0; tx_cls = TC_THING;
         }
     }
@@ -806,6 +809,7 @@ static void draw_chest(void) {
 
 // ---------- one frame of the world, seen from where the camera is
 static int last_items, last_tris, cnt_ground, cnt_road, cnt_obj, cnt_veh;
+static void birds_draw(void);
 static void render_world(int own_car) {   // own_car: 0 not drawn, 1 the parts seen from the seat, 2 all of it
     nitem = 0; ndrop = 0; tri_count = 0;
     ch_rad = (int)(fog1 * fmaxf(1, dist_mul()) / CHUNK) + 1;   // things are made and drawn out to the haze
@@ -829,6 +833,7 @@ static void render_world(int own_car) {   // own_car: 0 not drawn, 1 the parts s
     tx_id = 1; tx_cls = TC_VEH;
     if (own_car && !pc.dead) draw_model(pcar, pcn, pc.W, pc.p, 1, own_car == 1 ? 0 : vlen(vsub(pc.p, cam_p)), own_car == 1 ? PF_FP : 0, false, 99);
     tx_cls = TC_THING; tx_id = 3;
+    birds_draw();
     draw_particles();
     draw_chest();
     int n0 = nitem;

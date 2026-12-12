@@ -203,6 +203,7 @@ static inline rgb_t cscale(rgb_t a, float k) {
 #include "gr_game.inc"
 #include "gr_weather.inc"
 #include "gr_render.inc"
+#include "gr_birds.inc"
 #include "gr_ui.inc"
 #include "gr_sky.inc"
 #include "gr_main.inc"

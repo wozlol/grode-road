@@ -14,6 +14,10 @@ Follow the arrow at the top of the screen to the treasure. The number under it i
 
 The bar at the bottom left is your car's health. It refills slowly when you stay out of trouble. A badly beaten car smokes, and the screen edges flash red on a hard hit. If the car is wrecked you are back on the road in a few seconds.
 
+Prizes sit on top of parking garages and on some flat roofs: a rubber duck, a donut, a trophy, a jukebox, a teddy bear and many more. Drive or fly into one to collect it. Each prize is checked off the Found List, in the main menu and the pause menu, the first time you find it.
+
+The farms have fenced fields, barns, silos and grain bins, water towers and windmills, herds of cows, sheep, horses and goats, and pens of pigs. Deer and rabbits live in the woods and mountains. Ravens, rooks, jackdaws, magpies, jays and nutcrackers walk and peck, sit on poles and roofs, take off when you come near, and mob any saucer that shows up. Animals are never hurt, they dash off in a puff of dust.
+
 If a treasure ever lands somewhere you cannot reach, open the menu and choose Skip This Treasure.
 
 ## Controls
