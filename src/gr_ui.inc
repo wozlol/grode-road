@@ -377,7 +377,8 @@ static void draw_shop(void) {
 }
 
 // ---------- the World page: how the land is made. Changes take effect on leaving the page.
-enum { WR_START, WR_FIRST, WR_MAKE = WR_FIRST + WO_N, WR_N };
+enum { WR_START, WR_FIRST, WR_MAKE = WR_FIRST + WO_N, WR_SAVE, WR_LOAD, WR_N };
+static char wf_msg[64];   // what saving or loading the world file did
 static int w_row;
 static bool world_dirty, world_remake;
 static const char *const WO_NAME[WO_N] = {"Hills", "Road Curves", "Ramps", "Bridges", "Road Obstacles", "Traffic", "Scenery", "Area Size", "Saucers"};
@@ -396,6 +397,7 @@ static void world_load(void) {
 }
 static void world_step(int dir) {
     if (w_row == WR_START) { wo_any_start = !wo_any_start; world_dirty = true; }
+    else if (w_row >= WR_MAKE) return;
     else if (w_row < WR_MAKE) { int i = w_row - WR_FIRST; wo[i] = (wo[i] + dir + 5) % 5; world_dirty = true; }
     world_save();
 }
@@ -407,12 +409,15 @@ static void draw_world_page(void) {
         const char *name;
         if (r == WR_START) { name = "Start Area"; snprintf(v, sizeof v, "%s", wo_any_start ? "Anywhere" : "City"); }
         else if (r == WR_MAKE) { name = world_remake ? "New World Made" : "Make a New World"; v[0] = 0; }
+        else if (r == WR_SAVE) { name = "Save World File"; v[0] = 0; }
+        else if (r == WR_LOAD) { name = "Load World File"; v[0] = 0; }
         else { name = WO_NAME[r - WR_FIRST]; snprintf(v, sizeof v, "%s", WO_STEP[r - WR_FIRST][wo[r - WR_FIRST]]); }
         int y = 20 + r * 11;
         uint16_t col = r == w_row ? GOLD : WHITE;
         text(F0, name, 6, y, col);
         if (v[0]) { snprintf(b, sizeof b, r == w_row ? "< %s >" : "  %s", v); text(F0, b, 124, y, col); }
     }
+    if (wf_msg[0]) text_c(F0, wf_msg, RW / 2, RH - 14, rgb565(150, 230, 150));
 }
 
 // ---------- the map, drawn a few rows at a time so the screen answers at once

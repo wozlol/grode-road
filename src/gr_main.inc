@@ -70,6 +70,9 @@ static void start_drive(void) {
     state = ST_PLAY;
 }
 
+static void world_file_save(void);
+static void world_file_load(void);
+static void world_file_poll(void);
 static void handle_key(uint16_t c) {
     switch (state) {
     case ST_TITLE:
@@ -168,6 +171,8 @@ static void handle_key(uint16_t c) {
         if (c == K_UP) w_row = (w_row + WR_N - 1) % WR_N;
         else if (c == K_DOWN) w_row = (w_row + 1) % WR_N;
         else if (w_row == WR_MAKE && c == K_ENTER) { new_seed(); world_remake = world_dirty = true; }
+        else if (w_row == WR_SAVE && c == K_ENTER) world_file_save();
+        else if (w_row == WR_LOAD && c == K_ENTER) world_file_load();
         else if (c == K_LEFT || c == K_A) world_step(-1);
         else if (c == K_RIGHT || c == K_D || c == K_ENTER) world_step(1);
         else if (c == K_ESC || c == K_M) { if (world_dirty) world_rebuild(); state = (state_t)page_back; }
@@ -175,6 +180,7 @@ static void handle_key(uint16_t c) {
     case ST_CTRL: ctrl_key(c); break;
     case ST_STORE: store_key(c); break;
     case ST_COLL: coll_key(c); break;
+    case ST_RENAME: rename_key(c); break;
     case ST_GFX:
         if (c == K_UP) x_row = (x_row + GX_N - 1) % GX_N;
         else if (c == K_DOWN) x_row = (x_row + 1) % GX_N;
@@ -194,6 +200,7 @@ static void handle_key(uint16_t c) {
 
 // One frame: rules, camera, picture. dt is in seconds.
 static void game_frame(float dt) {
+    world_file_poll();
     if (state == ST_PLAY) {
         static int test_gas = -1;
         if (test_gas < 0) test_gas = getenv("GR_GAS") ? atoi(getenv("GR_GAS")) : 0;   // test: hold the gas for this many frames
@@ -301,12 +308,33 @@ static void game_frame(float dt) {
     else if (state == ST_CTRL) draw_ctrl_page();
     else if (state == ST_STORE) draw_store();
     else if (state == ST_COLL) draw_coll();
+    else if (state == ST_RENAME) draw_rename();
     else if (!bare) draw_hud();
     if (state == ST_MENU) draw_menu();
     if (state == ST_HELP) draw_help();
     if (state == ST_FOUND) draw_found();
 }
 
+static void progress_load(void) {   // everything saved: the World page, tuning, sky, graphics, view, the world itself, coins and finds, the car
+    world_load();
+    tune_load();
+    sky_load();
+    gx_load();
+    view = settings_get("gr_view", 0) != 0; hood = settings_get("gr_hood", 1) != 0; zoom = settings_get("gr_zoom", 1);
+    if (zoom < 0 || zoom > 4) zoom = 1;
+    int ws = settings_get("gr_seed", 0);
+    if (ws == 0) new_seed();   // the same world every start, until Make a New World
+    else wseed = (uint32_t)ws;
+    best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); found_mask = (uint32_t)settings_get("gr_found", 0);
+    unlocked = settings_get("gr_unl", 0); chests = settings_get("gr_chests", 0);
+    outlines = settings_get("gr_edges", 1) != 0;
+    spec.model = settings_get("gr_car", 0) % 4; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;
+    spec.wing = settings_get("gr_wing", 0) % 3; spec.stripe = settings_get("gr_stripe", 0) % 6;
+    if (!opt_ok(1, spec.paint)) spec.paint = 2;
+    if (!opt_ok(2, spec.rim)) spec.rim = 0;
+    if (!opt_ok(3, spec.wing)) spec.wing = 0;
+    if (!opt_ok(4, spec.stripe)) spec.stripe = 0;
+}
 static void game_init(void) {
     F0 = a11_font_get(0, true); F1 = a11_font_get(1, true); F3 = a11_font_get(3, true);
     meshes_init();
@@ -329,24 +357,7 @@ static void game_init(void) {
     foc = fminf(RW, RH * 4 / 3.0f) * 0.5f / tanf(36.0f * DEG);   // wider than 4:3 shows more to the sides, the same up and down
     midx = RW / 2.0f; midy = RH / 2.0f;
     sunW = vnorm(V3(0.45f, 0.8f, 0.3f));
-    world_load();
-    tune_load();
-    sky_load();
-    gx_load();
-    view = settings_get("gr_view", 0) != 0; hood = settings_get("gr_hood", 1) != 0; zoom = settings_get("gr_zoom", 1);
-    if (zoom < 0 || zoom > 4) zoom = 1;
-    int ws = settings_get("gr_seed", 0);
-    if (ws == 0) new_seed();   // the same world every start, until Make a New World
-    else wseed = (uint32_t)ws;
-    best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); found_mask = (uint32_t)settings_get("gr_found", 0);
-    unlocked = settings_get("gr_unl", 0); chests = settings_get("gr_chests", 0);
-    outlines = settings_get("gr_edges", 1) != 0;
-    spec.model = settings_get("gr_car", 0) % 4; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;
-    spec.wing = settings_get("gr_wing", 0) % 3; spec.stripe = settings_get("gr_stripe", 0) % 6;
-    if (!opt_ok(1, spec.paint)) spec.paint = 2;
-    if (!opt_ok(2, spec.rim)) spec.rim = 0;
-    if (!opt_ok(3, spec.wing)) spec.wing = 0;
-    if (!opt_ok(4, spec.stripe)) spec.stripe = 0;
+    progress_load();
     rng ^= entropy();
     if (!rng) rng = 1;
     build_player();

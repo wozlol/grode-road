@@ -861,6 +861,27 @@ static char *blob_load(const char *name) {   // malloc'd text, or NULL
     return s;
 #endif
 }
+#ifdef __EMSCRIPTEN__
+EM_JS(void, web_download, (const char *name, const char *txt), {   // the browser saves the text as a file
+    var b = new Blob([UTF8ToString(txt)], {type: "text/plain"}), a = document.createElement("a");
+    a.href = URL.createObjectURL(b); a.download = UTF8ToString(name);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+});
+EM_JS(void, web_pick_file, (void), {   // the browser asks for a file, its text waits for the game to take it
+    var i = document.createElement("input");
+    i.type = "file"; i.accept = ".txt,text/plain";
+    i.onchange = function () { var f = i.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { window.grUpload = r.result; }; r.readAsText(f); };
+    i.click();
+});
+EM_JS(char *, web_take_file, (void), {
+    if (typeof window.grUpload !== "string") return 0;
+    var s = window.grUpload; window.grUpload = null;
+    var n = lengthBytesUTF8(s) + 1, p = _malloc(n);
+    stringToUTF8(s, p, n);
+    return p;
+});
+#endif
 static void settings_parse(char *text) {
     for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n")) {
         char *e = strchr(line, '=');
@@ -908,6 +929,67 @@ static void settings_flush(void) {
 static int32_t settings_get(const char *k, int32_t d) {
     for (int i = 0; i < set_n; i++) if (!strcmp(set_k[i], k)) return set_v[i];
     return d;
+}
+// ---------- the world file: every setting, the world, coins, finds and the collection, in one text file to keep or move
+#define WF_HEAD "Grode Road World File 1"
+static char *world_file_text(void) {
+    settings_flush();
+    size_t cap = 16384 + NCOLL * 64, o = 0;
+    char *b = malloc(cap);
+    if (!b) return NULL;
+    o += (size_t)snprintf(b + o, cap - o, "%s\n[settings]\n", WF_HEAD);
+    for (int i = 0; i < set_n && o < cap - 64; i++) o += (size_t)snprintf(b + o, cap - o, "%s=%ld\n", set_k[i], (long)set_v[i]);
+    o += (size_t)snprintf(b + o, cap - o, "[items]\n");
+    for (int i = 0; i < ncoll && o < cap - 80; i++) o += (size_t)snprintf(b + o, cap - o, "%d %d %d %d %.0f %.0f %s\n", coll[i].cat, coll[i].type, coll[i].var, coll[i].zone, coll[i].ox, coll[i].oz, coll[i].name);
+    return b;
+}
+static void progress_load(void);
+static bool world_file_apply(char *t) {   // replaces everything with what the file holds
+    if (strncmp(t, WF_HEAD, strlen(WF_HEAD)) != 0) return false;
+    char *items = strstr(t, "\n[items]\n"), *sets = strstr(t, "\n[settings]\n");
+    if (!sets) return false;
+    if (items) { *items = 0; items += 9; }
+    set_n = 0;
+    settings_parse(sets + 12);
+    set_dirty = true;
+    settings_flush();
+    blob_save("items", items ? items : "");
+    coll_load();
+    progress_load();
+    build_player();
+    world_remake = true; world_rebuild(); world_remake = false; world_dirty = false;
+    return true;
+}
+static void world_file_save(void) {
+    char *b = world_file_text();
+    if (!b) return;
+#ifdef __EMSCRIPTEN__
+    web_download("grode-road-world.txt", b);
+    snprintf(wf_msg, sizeof wf_msg, "Saved, Look in Downloads");
+#else
+    blob_save("world", b);
+    snprintf(wf_msg, sizeof wf_msg, "Saved as groderoad_world.txt");
+#endif
+    free(b);
+}
+static void world_file_load(void) {
+#ifdef __EMSCRIPTEN__
+    web_pick_file();
+    snprintf(wf_msg, sizeof wf_msg, "Pick a World File");
+#else
+    char *t = blob_load("world");
+    if (!t) { snprintf(wf_msg, sizeof wf_msg, "No groderoad_world.txt Found"); return; }
+    snprintf(wf_msg, sizeof wf_msg, world_file_apply(t) ? "World File Loaded" : "That File Is Not a World File");
+    free(t);
+#endif
+}
+static void world_file_poll(void) {   // a file picked in the browser arrives a moment later
+#ifdef __EMSCRIPTEN__
+    char *t = web_take_file();
+    if (!t) return;
+    snprintf(wf_msg, sizeof wf_msg, world_file_apply(t) ? "World File Loaded" : "That File Is Not a World File");
+    free(t);
+#endif
 }
 static void settings_set(const char *k, int32_t v) {
     for (int i = 0; i < set_n; i++) if (!strcmp(set_k[i], k)) { if (set_v[i] != v) { set_v[i] = v; set_dirty = true; } return; }
@@ -1198,6 +1280,7 @@ static void main_step(void) {
                 map_row = 0;   // redraw the map at the new width
             }
             break;
+        case SDL_TEXTINPUT: if (state == ST_RENAME) rename_text(e.text.text); break;
         case SDL_KEYDOWN:
             if (e.key.keysym.scancode == SDL_SCANCODE_F4 && (e.key.keysym.mod & KMOD_ALT)) { platform_exit(); break; }
             if (e.key.keysym.scancode < 512) {
@@ -1384,6 +1467,10 @@ int main(int argc, char **argv) {
             spawn_t = 1e9f;
         }
         if (getenv("GR_FACECHEST") && chest.on) { pc.yaw = atan2f(chest.p.x - pc.p.x, chest.p.z - pc.p.z); player_W(pc.W); }   // test: look toward the treasure
+        if (getenv("GR_WF")) {   // test: save or load the world file
+            if (!strcmp(getenv("GR_WF"), "save")) world_file_save(); else world_file_load();
+            SDL_Log("world file: %s, coins %d, collection %d, seed %u", wf_msg, coins, ncoll, wseed);
+        }
         if (getenv("GR_STORE")) {   // test: stand in front of the nearest store of a zone, by number, -1 for any
             int zw = atoi(getenv("GR_STORE"));
             static Site ss[200];
@@ -1403,7 +1490,7 @@ int main(int argc, char **argv) {
                 if (getenv("GR_COINS")) coins = atoi(getenv("GR_COINS"));
                 if (getenv("GR_INSTORE")) {   // test: open the store and press keys: E Enter, D Down, U Up, B Back
                     store_open(st);
-                    for (const char *k = getenv("GR_INSTORE"); *k; k++) handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : K_ESC);
+                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : K_ESC); }
                     SDL_Log("catalog %d things, collection %d, coins %d", ncat, ncoll, coins);
                 }
             }
