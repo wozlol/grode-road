@@ -24,15 +24,15 @@ If a treasure ever lands somewhere you cannot reach, open the menu and choose Sk
 | Rocket | X | Space |
 | Change view | Y | V |
 | Handbrake | L1 | Shift |
-| Cruise | R1 | Caps Lock |
-| Camera nearer and farther | L2 and R2 | Minus and Equals |
+| Cruise | L2 | Caps Lock |
+| Camera nearer and farther | R2 and R1 | Minus and Equals |
 | Map | Select | Tab |
 | Menu | Start | Esc |
-| HUD on or off | R3 | H |
+| HUD on or off | Menu | H |
 | Fly or land | L1 and R1 together | F |
 | Quit | Menu and Start together | Alt F4 |
 
-Change View steps through hood, bumper and five chase distances.
+Change View steps through hood, bumper and five chase distances. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
 
 Every button and key can be changed on the Controls page, in the garage or the menu. Choose a row and press the new button or key. Learn Buttons asks for each action in turn: press the button you want, or the current one to keep it. Esc or Menu cancels and puts every button back, Backspace goes back a step. Reset to Defaults restores everything.
 
