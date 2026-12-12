@@ -4,7 +4,7 @@
 
 A procedural driving and destruction game for Linux handhelds and the web. The world is made as you drive: cities, farms, autumn woods, pine forests, deserts, beaches and mountains, each place different from the last. Find treasure, smash things, fly, and watch out for saucers that want your car.
 
-Play it in your browser at https://woz.lol/groderoad/ or https://wozlol.github.io/grode-road/
+Play it in your browser at https://woz.lol/groderoad/ or https://wozlol.github.io/grode-road/. The game fills the browser window, from square to three times as wide as tall.
 
 ![Grode Road at night in the rain](docs/grode-road.jpg)
 

@@ -260,7 +260,9 @@ static void game_frame(float dt) {
         if (te.y < gy) te.y = gy;
         v3 tgt = vadd(pc.p, V3(f.x * 4, 1.0f, f.z * 4));
         v3 d = vsub(tgt, te);
-        float tyaw = atan2f(d.x, d.z), tpit = atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) + (ufo_holds() ? pc.pitch : fly.on ? pc.pitch * 0.5f : 0);   // carried or flying: the view tips with the car
+        v3 dc = vsub(vadd(pc.p, V3(0, 0.6f, 0)), te);   // the car sits on the lower third line at every distance
+        float third = atanf((RH / 6.0f) / foc);
+        float tyaw = atan2f(d.x, d.z), tpit = atan2f(dc.y, sqrtf(dc.x * dc.x + dc.z * dc.z)) + third + (ufo_holds() ? pc.pitch : fly.on ? pc.pitch * 0.5f : 0);   // carried or flying: the view tips with the car
         if (vz >= 0) { cam_set(te, tyaw + sx, tpit + sy, 0); own = 2; }
         else {   // inside the car, or on the way in or out
             v3 fe = vadd(pc.p, mat_v(pc.W, V3(cdim.eye_x, cdim.eye_y, cdim.eye_z)));
@@ -314,7 +316,7 @@ static void game_init(void) {
     veh = xalloc(sizeof(Veh) * MAXVEH);
     zb = ialloc((size_t)RW * RH * 2);
     map_img = xalloc((size_t)RW * RH * 2);
-    foc = (RW / 2.0f) / tanf(36.0f * DEG);
+    foc = fminf(RW, RH * 4 / 3.0f) * 0.5f / tanf(36.0f * DEG);   // wider than 4:3 shows more to the sides, the same up and down
     midx = RW / 2.0f; midy = RH / 2.0f;
     sunW = vnorm(V3(0.45f, 0.8f, 0.3f));
     world_load();

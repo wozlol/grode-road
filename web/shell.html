@@ -9,7 +9,7 @@
 <style>
 html, body { margin: 0; height: 100%; background: #000; color: #9a9; font: 13px system-ui, sans-serif; overflow: hidden; }
 #wrap { position: absolute; inset: 0 0 22px 0; display: flex; align-items: center; justify-content: center; }
-canvas { width: min(100vw, calc((100vh - 22px) * 4 / 3)); aspect-ratio: 4 / 3; image-rendering: auto; outline: none; }
+canvas { display: block; image-rendering: auto; outline: none; }
 #keys { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; }
 </style>
 </head>
@@ -20,6 +20,14 @@ canvas { width: min(100vw, calc((100vh - 22px) * 4 / 3)); aspect-ratio: 4 / 3; i
 var Module = { canvas: document.getElementById('canvas') };
 window.addEventListener('keydown', function (e) { if ([32, 37, 38, 39, 40, 9].indexOf(e.keyCode) >= 0) e.preventDefault(); });
 document.getElementById('canvas').focus();
+function fitCanvas() {   // fill the window, from square to three times as wide as tall
+  var c = document.getElementById('canvas'), w = window.innerWidth, h = window.innerHeight - 22;
+  if (w > h * 3) w = h * 3;
+  if (w < h) h = w;
+  c.style.width = Math.floor(w) + 'px'; c.style.height = Math.floor(h) + 'px';
+}
+fitCanvas();
+window.addEventListener('resize', fitCanvas);
 </script>
 {{{ SCRIPT }}}
 </body>
