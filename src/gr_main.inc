@@ -184,7 +184,7 @@ static void game_frame(float dt) {
         float gas = kdown(K_UP) || kdown(K_W) ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
         if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
-        ufo_update(dt, brake, st);
+        ufo_update(dt, gas, brake, st, kdown(K_LSHIFT));
         if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER)) fire_rocket();
         spot_timer += dt;
         if (spot_timer > 60 && !pc.air) spot_save();
@@ -227,7 +227,7 @@ static void game_frame(float dt) {
         if (eye.y < gy) eye.y = gy;
         v3 tgt = vadd(pc.p, V3(f.x * 4, 1.0f, f.z * 4));
         v3 d = vsub(tgt, eye);
-        cam_set(eye, atan2f(d.x, d.z) + sx, atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) + sy, 0);
+        cam_set(eye, atan2f(d.x, d.z) + sx, atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) + sy + (ufo_holds() ? pc.pitch : 0), 0);   // carried: the view tips with the car
         own = 2;
     } else {
         v3 eye = vadd(pc.p, mat_v(pc.W, V3(cdim.eye_x, cdim.eye_y, cdim.eye_z)));

@@ -1069,9 +1069,9 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
 }
 
 // The saucer. Now and then a hovering saucer near the car wakes up, chases it and beams it up, then wanders the land carrying it.
-// Tap Brake fast to break free, or hit it with a rocket. While carried, steering turns the car to look around.
+// Press Handbrake to break free, or hit it with a rocket. While carried, steering turns the car, Gas and Brake tip it up and down, rockets fire where it points.
 enum { UF_OFF, UF_CHASE, UF_BEAM, UF_CARRY, UF_LEAVE };
-static struct { int st, var, taps; v3 p, v, goal; float t, tap_t, cool, soft; bool was_brake; } ufo = {.cool = 25};
+static struct { int st, var; v3 p, v, goal; float t, cool, soft; bool was_hand; } ufo = {.cool = 25};
 static bool ufo_holds(void) { return ufo.st == UF_CARRY; }
 static void ufo_release(void) {   // the car drops, falling gently so the landing never hurts
     pc.air = true; pc.vy = 0; ufo.soft = 1;
@@ -1088,7 +1088,7 @@ static void ufo_wake(void) {
             float ex = o->x - pc.p.x, ez = o->z - pc.p.z;
             if (ex * ex + ez * ez > 140 * 140) continue;
             o->alive = 0;   // it leaves its spot and comes back next time the land is made
-            ufo.st = UF_CHASE; ufo.var = o->var; ufo.p = V3(o->x, o->y, o->z); ufo.v = V3(0, 0, 0); ufo.t = 0; ufo.taps = 0;
+            ufo.st = UF_CHASE; ufo.var = o->var; ufo.p = V3(o->x, o->y, o->z); ufo.v = V3(0, 0, 0); ufo.t = 0;
             return;
         }
     }
@@ -1105,7 +1105,7 @@ static void ufo_steer_to(v3 goal, float top, float acc, float dt) {
     float g = ground_h(ufo.p.x, ufo.p.z);
     if (ufo.p.y < g + 8) ufo.p.y = g + 8;
 }
-static void ufo_update(float dt, float brake, float steer) {
+static void ufo_update(float dt, float gas, float brake, float steer, bool hand) {
     if (ufo.soft > 0) { if (pc.air) pc.vy = fmaxf(pc.vy, -11); else ufo.soft = 0; }
     if (ufo.st == UF_OFF) {
         ufo.cool -= dt;
@@ -1113,11 +1113,9 @@ static void ufo_update(float dt, float brake, float steer) {
         return;
     }
     ufo.t += dt;
-    // break free: taps of Brake close together
-    bool b = brake > 0;
-    if (b && !ufo.was_brake && (ufo.st == UF_BEAM || ufo.st == UF_CARRY)) { ufo.taps = ufo.tap_t > 0 ? ufo.taps + 1 : 1; ufo.tap_t = 0.6f; }
-    ufo.was_brake = b;
-    if (ufo.tap_t > 0) ufo.tap_t -= dt; else ufo.taps = 0;
+    // break free: a press of Handbrake
+    bool freed = hand && !ufo.was_hand && (ufo.st == UF_BEAM || ufo.st == UF_CARRY);
+    ufo.was_hand = hand;
     // a rocket that comes close brings it down
     for (int i = 0; i < MAXRKT; i++) if (rkt[i].on && ufo.st != UF_LEAVE) {
         v3 d = vsub(rkt[i].p, ufo.p);
@@ -1135,15 +1133,15 @@ static void ufo_update(float dt, float brake, float steer) {
     case UF_CHASE:
         ufo_steer_to(vadd(vadd(pc.p, V3(0, 12, 0)), vmul(pc.vel, 0.6f)), 34, 14, dt);
         if (pc.dead || ph > 450 || ufo.t > 50) { ufo.st = UF_LEAVE; ufo.t = 0; }
-        else if (ph < 5 && ufo.p.y - pc.p.y < 18) { ufo.st = UF_BEAM; ufo.t = 0; ufo.taps = 0; }
+        else if (ph < 5 && ufo.p.y - pc.p.y < 18) { ufo.st = UF_BEAM; ufo.t = 0; }
         break;
     case UF_BEAM: {   // the car rises into the beam, and can still be torn loose
         ufo_steer_to(vadd(pc.p, V3(0, 12, 0)), 12, 10, dt);
         pc.air = true;
         pc.vy = fminf(pc.vy + 9 * dt + GRAV * dt, 5);
         pc.vel = vadd(pc.vel, vmul(vsub(V3(ufo.v.x, 0, ufo.v.z), pc.vel), fminf(1, dt * 2)));
-        snprintf(msg2, sizeof msg2, "Tap Brake to Break Free"); msg2_t = 0.5f;
-        if (ufo.taps >= 3 || ph > 14) { ufo_release(); break; }
+        snprintf(msg2, sizeof msg2, "Handbrake Breaks Free"); msg2_t = 0.5f;
+        if (freed || ph > 14) { ufo_release(); break; }
         if (pc.p.y > ufo.p.y - 5) { ufo.st = UF_CARRY; ufo.t = 0; ufo.goal = pc.p; }
         break;
     }
@@ -1155,10 +1153,11 @@ static void ufo_update(float dt, float brake, float steer) {
         pc.yaw += steer * 1.4f * dt;
         pc.p = vadd(ufo.p, V3(sinf(ufo.t * 0.9f) * 0.4f, -5, cosf(ufo.t * 0.7f) * 0.4f));
         pc.vel = V3(ufo.v.x, 0, ufo.v.z); pc.vy = 0; pc.air = true; pc.spd = 0;
-        pc.pitch += (0 - pc.pitch) * dt; pc.roll += (sinf(ufo.t * 0.8f) * 0.06f - pc.roll) * dt;
+        pc.pitch = clampf(pc.pitch + (gas - brake) * 1.1f * dt, -1.2f, 0.45f);   // look up and down, rockets follow
+        pc.roll += (sinf(ufo.t * 0.8f) * 0.06f - pc.roll) * dt;
         player_W(pc.W);
-        snprintf(msg2, sizeof msg2, "Tap Brake to Break Free"); msg2_t = 0.5f;
-        if (ufo.taps >= 5 || ufo.t > 75) ufo_release();
+        snprintf(msg2, sizeof msg2, "Handbrake Breaks Free"); msg2_t = 0.5f;
+        if (freed || ufo.t > 75) ufo_release();
         break;
     }
     case UF_LEAVE:
