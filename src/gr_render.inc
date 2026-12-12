@@ -692,7 +692,7 @@ static void draw_objects(void) {
             float r = md->rad * o->sc + md->hgt * o->sc * 0.5f, z;
             v3 mid = vadd(p, V3(0, md->hgt * o->sc * 0.5f, 0));
             if (!sphere_visible(mid, r, &z)) continue;
-            if (z > PT[o->type].lod * lod_mul) continue;
+            if (z > PT[o->type].lod * lod_mul * (o->sc > 2 ? o->sc * 0.6f : 1)) continue;   // a giant animal is seen from far off
             if (o->flash > 0) o->flash -= 0.03f;
             if (o->type == P_LAMP && z < 150 && n_lamps < 24) { v3 lp = vadd(p, mat_v(W, V3(0, 0, 1.6f * o->sc))); lp.y += 0.3f; lamp_hue[n_lamps] = (uint8_t)(o->id & 1); lamp_at[n_lamps++] = lp; }
             if (lamp_f > 0.5f) {

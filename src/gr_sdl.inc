@@ -1066,7 +1066,10 @@ static void save_shot(const char *path) {
     if (getenv("GR_COUNT")) {   // test: how many of each kind are in the land made so far
         int n[P_COUNT] = {0};
         for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) n[chunks[i].o[k].type]++;
-        SDL_Log("count: cow %d sheep %d horse %d goat %d pig %d deer %d rabbit %d ffence %d prize %d barn %d silo %d garage %d bldg %d", n[P_COW], n[P_SHEEP], n[P_HORSE], n[P_GOAT], n[P_PIG], n[P_DEER], n[P_RABBIT], n[P_FFENCE], n[P_PRIZE], n[P_BARN], n[P_SILO], n[P_GARAGE], n[P_BLDG]);
+        SDL_Log("parts %d of %d, count: cow %d sheep %d horse %d goat %d pig %d deer %d rabbit %d ffence %d prize %d barn %d silo %d garage %d bldg %d", lib_used, LIB_CAP, n[P_COW], n[P_SHEEP], n[P_HORSE], n[P_GOAT], n[P_PIG], n[P_DEER], n[P_RABBIT], n[P_FFENCE], n[P_PRIZE], n[P_BARN], n[P_SILO], n[P_GARAGE], n[P_BLDG]);
+        int gn = 0; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) gn += chunks[i].o[k].alive && chunks[i].o[k].sc > 3 && is_animal(chunks[i].o[k].type);
+        SDL_Log("giants %d", gn);
+        SDL_Log("dog %d cat %d lizard %d ostrich %d camel %d llama %d bear %d zebra %d giraffe %d elephant %d acacia %d", n[P_DOG], n[P_CAT], n[P_LIZARD], n[P_OSTRICH], n[P_CAMEL], n[P_LLAMA], n[P_BEAR], n[P_ZEBRA], n[P_GIRAFFE], n[P_ELEPHANT], n[P_ACACIA]);
     }
     uint8_t *px = malloc((size_t)scr_w * scr_h * 4);
     glReadPixels(0, 0, scr_w, scr_h, GL_RGBA, GL_UNSIGNED_BYTE, px);
@@ -1145,6 +1148,9 @@ int main(int argc, char **argv) {
 #ifndef __APPLE__
     SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
 #endif
+#ifdef __APPLE__
+    if (getenv("GR_SHOT")) SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");   // test pictures: a background app, so it never takes the focus
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
 #ifndef __APPLE__   // the Mac test build uses the Mac's own OpenGL 2.1, which runs the same shaders
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -1163,14 +1169,14 @@ int main(int argc, char **argv) {
     int ww = 640, wh = 480;
     if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0) { ww = dm.w; wh = dm.h; }
     if (getenv("GR_WINDOW")) { ww = 640; wh = 480; if (getenv("GR_SIZE")) sscanf(getenv("GR_SIZE"), "%dx%d", &ww, &wh); }
-    win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN));
+    win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN) | (getenv("GR_HIDE") ? SDL_WINDOW_HIDDEN : 0));
 #endif
     if (!win && settings_get("gr_g3", 1)) {   // no smooth edges on this screen: try again without
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0); SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
 #ifdef __EMSCRIPTEN__
         win = SDL_CreateWindow("Grode Road", 0, 0, 960, 720, SDL_WINDOW_OPENGL);
 #else
-        win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN));
+        win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN) | (getenv("GR_HIDE") ? SDL_WINDOW_HIDDEN : 0));
 #endif
     }
     if (!win) { SDL_Log("window: %s", SDL_GetError()); return 1; }
@@ -1203,12 +1209,13 @@ int main(int argc, char **argv) {
         if (getenv("GR_NOHUD")) { gx[GX_HUD] = 0; gx[GX_METER] = 0; }   // test: a clean picture
         if (getenv("GR_UFO")) { ufo.st = UF_CHASE; ufo.var = 0; ufo.p = vadd(pc.p, V3(30, 15, 0)); ufo.t = 0; }   // test: a saucer starts chasing at once
         if (getenv("GR_BIOME")) {   // test: drive in the land given, 0 city to 5 forest
-            int want = atoi(getenv("GR_BIOME")), woods = want == 6;   // 6: the autumn woods
+            int want = atoi(getenv("GR_BIOME")), woods = want == 6, sav = want == 7;   // 6: the autumn woods, 7: the savanna
             if (woods) want = B_FOREST;
+            if (sav) want = B_DESERT;
             for (int k = -6, done = 0; k <= 6 && !done; k++) for (int zz = -8000; zz <= 8000 && !done; zz += 100) {
                 float x = ns_x(k, (float)zz);
                 BMix bm; biome_mix(x, (float)zz, &bm);
-                if (bm.dom == want && bm.w[want] > (getenv("GR_DEEP") ? 0.99f : 0.85f) && (!woods || woods_at(x, (float)zz))) { place_on_road(x, (float)zz, 0); chunks_update(pc.p.x, pc.p.z, 1000); place_on_road(x, (float)zz, 0); new_map(); done = 1; }
+                if (bm.dom == want && bm.w[want] > (getenv("GR_DEEP") ? 0.99f : 0.85f) && (!woods || woods_at(x, (float)zz)) && (!sav || savanna_at(x, (float)zz))) { place_on_road(x, (float)zz, 0); chunks_update(pc.p.x, pc.p.z, 1000); place_on_road(x, (float)zz, 0); new_map(); done = 1; }
             }
         }
         if (getenv("GR_PAGE")) { page_back = ST_TITLE; state = (state_t)atoi(getenv("GR_PAGE")); }
@@ -1247,14 +1254,15 @@ int main(int argc, char **argv) {
             if (!done) SDL_Log("test: none found");
         }
         if (getenv("GR_NEAR")) {   // test: park facing the nearest thing of a kind, by name
-            static const char *const NM[] = {"cow", "sheep", "horse", "goat", "pig", "deer", "rabbit", "ffence", "prize", "barn", "silo", "wtower", "windmill"};
-            static const int TY[] = {P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_FFENCE, P_PRIZE, P_BARN, P_SILO, P_WTOWER, P_WINDMILL};
+            static const char *const NM[] = {"cow", "sheep", "horse", "goat", "pig", "deer", "rabbit", "ffence", "prize", "barn", "silo", "wtower", "windmill", "dog", "cat", "lizard", "ostrich", "camel", "llama", "bear", "zebra", "giraffe", "elephant", "acacia"};
+            static const int TY[] = {P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_FFENCE, P_PRIZE, P_BARN, P_SILO, P_WTOWER, P_WINDMILL, P_DOG, P_CAT, P_LIZARD, P_OSTRICH, P_CAMEL, P_LLAMA, P_BEAR, P_ZEBRA, P_GIRAFFE, P_ELEPHANT, P_ACACIA};
             int want = -1;
-            for (int i = 0; i < 13; i++) if (!strcmp(getenv("GR_NEAR"), NM[i])) want = TY[i];
+            for (int i = 0; i < 24; i++) if (!strcmp(getenv("GR_NEAR"), NM[i])) want = TY[i];
+            if (!strcmp(getenv("GR_NEAR"), "giant")) want = -2;
             float best = 1e9f; Obj *bo = NULL;
             for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) {
                 Obj *o = &chunks[i].o[k];
-                if (o->type != want || !o->alive) continue;
+                if ((want == -2 ? !(is_animal(o->type) && o->sc > 3) : o->type != want) || !o->alive) continue;
                 float d = (o->x - pc.p.x) * (o->x - pc.p.x) + (o->z - pc.p.z) * (o->z - pc.p.z);
                 if (d < best) { best = d; bo = o; }
             }
@@ -1263,6 +1271,7 @@ int main(int argc, char **argv) {
                 pc.p = V3(bo->x - sinf(a) * back, 0, bo->z - cosf(a) * back);
                 pc.p.y = floor_at(pc.p.x, pc.p.z, bo->y + 30) + 0.5f;
                 if (bo->type == P_PRIZE) pc.p.y = bo->y + 4;
+                SDL_Log("near: type %d sc %.1f y %.1f ground %.1f", bo->type, bo->sc, bo->y, ground_h(bo->x, bo->z));
                 pc.yaw = a; pc.vel = V3(0, 0, 0); pc.spd = 0;
                 player_W(pc.W);
                 chunks_update(pc.p.x, pc.p.z, 1000);
