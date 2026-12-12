@@ -1284,7 +1284,7 @@ int main(int argc, char **argv) {
                 if (bm.dom == want && bm.w[want] > (getenv("GR_DEEP") ? 0.99f : 0.85f) && (!woods || woods_at(x, (float)zz)) && (!sav || savanna_at(x, (float)zz))) { place_on_road(x, (float)zz, 0); chunks_update(pc.p.x, pc.p.z, 1000); place_on_road(x, (float)zz, 0); new_map(); done = 1; }
             }
         }
-        if (getenv("GR_PAGE")) { page_back = ST_TITLE; state = (state_t)atoi(getenv("GR_PAGE")); }
+        if (getenv("GR_PAGE")) { page_back = ST_TITLE; state = (state_t)atoi(getenv("GR_PAGE")); if (state == ST_MAP) map_open(); }
         if (getenv("GR_WIZ")) { wz_start(); wz_i = 2; }   // test: Learn Buttons at its third step
         if (getenv("GR_CARRY")) { ufo.st = UF_CARRY; ufo.var = 0; ufo.p = vadd(pc.p, V3(0, 25, 0)); pc.p = vadd(ufo.p, V3(0, -5, 0)); ufo.goal = pc.p; ufo.t = 0; }   // test: a saucer already carrying the car
         if (getenv("GR_BRIDGE")) {   // test: on the lower road, facing the nearest bridge from GR_BRIDGE meters away
@@ -1334,6 +1334,25 @@ int main(int argc, char **argv) {
                 v->p.y = floor_at(v->p.x, v->p.z, pc.p.y + 3);
             }
             spawn_t = 1e9f;
+        }
+        if (getenv("GR_FACECHEST") && chest.on) { pc.yaw = atan2f(chest.p.x - pc.p.x, chest.p.z - pc.p.z); player_W(pc.W); }   // test: look toward the treasure
+        if (getenv("GR_STORE")) {   // test: stand in front of the nearest store of a zone, by number, -1 for any
+            int zw = atoi(getenv("GR_STORE"));
+            static Site ss[200];
+            int n = store_near(pc.p.x, pc.p.z, 9000, ss, 200), bi = -1;
+            float best = 1e18f;
+            for (int i = 0; i < n; i++) { if (zw >= 0 && ss[i].zone != zw) continue; float d = (ss[i].x - pc.p.x) * (ss[i].x - pc.p.x) + (ss[i].z - pc.p.z) * (ss[i].z - pc.p.z); if (d < best) { best = d; bi = i; } }
+            SDL_Log("stores found %d, zone %d pick %d", n, zw, bi);
+            if (bi >= 0) {
+                Site *st = &ss[bi];
+                float back = getenv("GR_BACK") ? (float)atof(getenv("GR_BACK")) : 30, a = st->yaw + 0.5f;
+                pc.p = V3(st->x + sinf(a) * back, 0, st->z + cosf(a) * back);
+                chunks_update(pc.p.x, pc.p.z, 1000);
+                pc.p.y = floor_at(pc.p.x, pc.p.z, 200) + 0.5f;
+                pc.yaw = a + PI_F; pc.vel = V3(0, 0, 0); pc.spd = 0;
+                player_W(pc.W);
+                SDL_Log("store zone %d var %d at %.0f %.0f", st->zone, st->var, st->x, st->z);
+            }
         }
         if (getenv("GR_NEAR")) {   // test: park facing the nearest thing of a kind, by name
             static const char *const NM[] = {"board", "busstop", "cow", "sheep", "horse", "goat", "pig", "deer", "rabbit", "ffence", "prize", "barn", "silo", "wtower", "windmill", "dog", "cat", "lizard", "ostrich", "camel", "llama", "bear", "zebra", "giraffe", "elephant", "acacia"};

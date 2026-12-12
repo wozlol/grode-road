@@ -308,6 +308,10 @@ static void game_init(void) {
     lib_store = xalloc(sizeof(MPart) * LIB_CAP);
     build_props();
     chest_model = lib[P_LOOT][0];
+    mset(star_parts, 6);   // the gold star high over the treasure: three crossed spikes and a bright middle
+    for (int k = 0; k < 3; k++) { MPart *q = PR(M_BOX, k == 0 ? 3.2f : 0.5f, k == 1 ? 3.2f : 0.5f, k == 2 ? 3.2f : 0.5f, 0, 0, 0, 0, 0, 0.785f, C3(255, 214, 70)); q->f |= PF_GLOW; }
+    { MPart *q = P(M_ICO, 1.3f, 1.3f, 1.3f, 0, 0, 0, C3(255, 246, 200)); q->f |= PF_GLOW; }
+    star_n = cmn;
     chunks = xalloc(sizeof(Chunk) * CHN * CHN);
     tcache[0] = xalloc(sizeof(TCell) * TC_N * TC_N);
     tcache[1] = xalloc(sizeof(TCell) * TC_N * TC_N);

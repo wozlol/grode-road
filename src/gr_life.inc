@@ -663,3 +663,88 @@ static void build_birds(void) {
         lib_end(P_BIRD);
     }
 }
+
+// ---------- stores: 8 zones of 4 each, the walls and roof in the zone's own style, a neon sign in the zone's color in one of six shapes, bulbs along the front
+static float sg_yaw, sg_x, sg_y, sg_z;   // where the sign being drawn stands and the way it faces
+static void sg_seg(float u1, float v1, float u2, float v2, float th, rgb_t col) {   // one neon tube on the sign, from one point to another on its face
+    float du = u2 - u1, dv = v2 - v1, L = sqrtf(du * du + dv * dv), um = (u1 + u2) * 0.5f, vm = (v1 + v2) * 0.5f;
+    MPart *p = PR(M_BOX, L + th * 0.6f, th, th, sg_x + cosf(sg_yaw) * um, sg_y + vm, sg_z - sinf(sg_yaw) * um, sg_yaw, 0, atan2f(-dv, du), col);
+    p->f |= PF_GLOW;
+}
+static void sg_ring(int n, float ru, float rv, float a0, float th, rgb_t col) {
+    for (int i = 0; i < n; i++) { float a = a0 + 6.2832f * i / n, b = a0 + 6.2832f * (i + 1) / n; sg_seg(cosf(a) * ru, sinf(a) * rv, cosf(b) * ru, sinf(b) * rv, th, col); }
+}
+static void build_stores(void) {
+    for (int zn = 0; zn < ZN_N; zn++) for (int v = 0; v < 4; v++) {
+        lib_begin();
+        rgb_t nc = ZONE_COL[zn], white = C3(250, 246, 236), dark = C3(34, 34, 40), glass = C3(60, 80, 100);
+        float w = frange(12, 15), d = frange(9, 11), h = frange(4.4f, 5.4f), top = h;
+        bool gable = zn == ZN_MOUNT || zn == ZN_FARM || zn == ZN_PINE || zn == ZN_AUTUMN;
+        static const rgb_t WALL[ZN_N] = {C3(74, 78, 90), C3(120, 82, 52), C3(240, 200, 210), C3(172, 42, 38), C3(214, 172, 122), C3(112, 72, 42), C3(238, 224, 192), C3(204, 164, 104)};
+        static const rgb_t ROOF[ZN_N] = {C3(50, 52, 58), C3(70, 74, 80), C3(240, 240, 236), C3(120, 124, 130), C3(190, 150, 104), C3(52, 92, 54), C3(168, 62, 42), C3(196, 166, 86)};
+        rgb_t wc = WALL[zn];
+        if (zn == ZN_BEACH) { static const rgb_t BC[3] = {C3(240, 200, 210), C3(190, 230, 246), C3(250, 236, 180)}; wc = BC[v % 3]; }
+        if (zn == ZN_SAVANNA) {   // a round hut with a tall grass roof
+            float r = w * 0.5f;
+            P(M_CYL8, w, h, w, 0, h * 0.5f, 0, wc);
+            P(M_CONE6, w * 1.35f, h * 1.1f, w * 1.35f, 0, h + h * 0.55f, 0, ROOF[zn]);
+            top = h * 2.1f; d = w;
+            (void)r;
+        } else {
+            P(M_BOX, w, h, d, 0, h * 0.5f, 0, wc);
+            if (gable) {
+                float a = zn == ZN_MOUNT || zn == ZN_PINE ? 0.62f : 0.48f, half = w * 0.5f + 0.5f, sl = half / cosf(a);
+                for (int s = -1; s <= 1; s += 2) PR(M_BOX, sl, 0.28f, d + 0.8f, s * half * 0.5f, h + tanf(a) * half * 0.5f, 0, 0, 0, s * a, ROOF[zn]);
+                P(M_WEDGE, w * 0.98f, tanf(a) * w * 0.5f, 0.2f, 0, h + tanf(a) * w * 0.25f, d * 0.5f - 0.1f, wc);   // the gable end
+                top = h + tanf(a) * half;
+                if (zn == ZN_MOUNT || zn == ZN_PINE) P(M_BOX, 1.0f, top - h + 1.6f, 1.0f, w * 0.3f, h + (top - h + 1.6f) * 0.5f, -d * 0.2f, C3(130, 128, 124));   // a stone chimney
+            } else {
+                P(M_BOX, w + 0.3f, 0.6f, d + 0.3f, 0, h + 0.3f, 0, ROOF[zn]);   // a flat roof with a lip
+                top = h + 0.6f;
+                if (zn == ZN_DESERT) for (int i = -2; i <= 2; i++) P(M_BOX, 0.3f, 0.3f, 1.2f, i * w * 0.2f, h - 0.4f, d * 0.5f + 0.5f, C3(110, 72, 42));   // log ends poking out
+            }
+            // the shop front: a door, big windows, an awning
+            PD(M_BOX, 1.7f, 2.5f, 0.1f, 0, 1.25f, d * 0.5f + 0.05f, dark);
+            for (int s = -1; s <= 1; s += 2) PD(M_BOX, w * 0.3f, 1.7f, 0.1f, s * w * 0.27f, 1.9f, d * 0.5f + 0.05f, glass)->f |= PF_WIN;
+            int na = 8;
+            for (int i = 0; i < na; i++) {   // striped awning
+                rgb_t ac = (i & 1) ? white : (zn == ZN_CITY || zn == ZN_BEACH ? nc : cscale(wc, 0.7f));
+                PR(M_BOX, w / na, 0.08f, 1.6f, -w * 0.5f + (i + 0.5f) * w / na, 3.15f, d * 0.5f + 0.7f, 0, -0.35f, 0, ac);
+            }
+        }
+        // a neon line and bulbs along the front edge
+        float fz = d * 0.5f + 0.08f;
+        if (zn != ZN_SAVANNA) {
+            MPart *t = P(M_BOX, w, 0.14f, 0.1f, 0, h - 0.15f, fz, nc); t->f |= PF_GLOW;
+            for (int i = 0; i < 12; i++) { MPart *b = PD(M_ICO, 0.22f, 0.22f, 0.22f, -w * 0.48f + i * w * 0.96f / 11, h - 0.5f, fz + 0.05f, (i & 1) ? C3(255, 230, 160) : white); b->f |= PF_GLOW; }
+        } else {
+            for (int i = 0; i < 12; i++) { float a = 6.2832f * i / 12; MPart *b = PD(M_ICO, 0.24f, 0.24f, 0.24f, sinf(a) * w * 0.53f, h + 0.15f, cosf(a) * w * 0.53f, (i & 1) ? C3(255, 230, 160) : nc); b->f |= PF_GLOW; }
+        }
+        // the sign: on the roof, or high on a pole by the road turned to face the drivers
+        int shape = (zn * 3 + v * 5) % 6;
+        float R = frange(2.0f, 2.7f);
+        bool pylon = (v & 1) || zn == ZN_SAVANNA;
+        if (pylon) {
+            float px = w * 0.5f + 2.5f, pz = d * 0.5f + 4, ph = top + 3;
+            P(M_BOX, 0.35f, ph, 0.35f, px, ph * 0.5f, pz, C3(120, 122, 128));
+            sg_yaw = PI_F / 2; sg_x = px; sg_y = ph + R; sg_z = pz;
+        } else {
+            sg_yaw = 0; sg_x = 0; sg_y = top + R + 0.7f; sg_z = gable ? 0 : d * 0.3f;
+            for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.2f, R + 0.9f, 0.2f, s * R * 0.7f, top + (R + 0.9f) * 0.5f - 0.2f, sg_z, C3(90, 92, 98));
+        }
+        float bw = shape == 0 ? R * 3.4f : R * 2.4f, bh = shape == 0 ? R * 2.2f : R * 2.4f;
+        PR(M_BOX, bw, bh, 0.12f, sg_x, sg_y, sg_z, sg_yaw, 0, 0, dark);   // the board behind the tubes
+        float th = 0.16f;
+        switch (shape) {
+        case 0: sg_seg(-R * 1.6f, -R, R * 1.6f, -R, th, nc); sg_seg(R * 1.6f, -R, R * 1.6f, R, th, nc); sg_seg(R * 1.6f, R, -R * 1.6f, R, th, nc); sg_seg(-R * 1.6f, R, -R * 1.6f, -R, th, nc); break;
+        case 1: sg_ring(14, R, R, 0, th, nc); break;
+        case 2: for (int i = 0; i < 10; i++) { float a = 1.5708f + 6.2832f * i / 10, b = 1.5708f + 6.2832f * (i + 1) / 10, ra = i & 1 ? R * 0.45f : R, rb = i & 1 ? R : R * 0.45f; sg_seg(cosf(a) * ra, sinf(a) * ra, cosf(b) * rb, sinf(b) * rb, th, nc); } break;
+        case 3: sg_ring(4, R * 1.15f, R, 0, th, nc); break;
+        case 4: sg_seg(0, R, 0, -R, th, nc); sg_seg(-R * 0.7f, -R * 0.3f, 0, -R, th, nc); sg_seg(R * 0.7f, -R * 0.3f, 0, -R, th, nc); break;   // an arrow pointing down at the door
+        default: sg_ring(8, R, R, 0.3927f, th, nc); break;
+        }
+        rgb_t tc = cmix(nc, white, 0.55f);   // lettering, as short bright bars
+        if (shape != 4) for (int i = 0; i < 3; i++) { float y = (1 - i) * R * 0.32f, l = (i == 1 ? 0.75f : 0.5f) * R * (shape == 0 ? 1.4f : 0.9f); sg_seg(-l, y, l, y, 0.12f, tc); }
+        lib_end(P_STORE);
+    }
+}

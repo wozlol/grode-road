@@ -12,7 +12,9 @@ Billboards along the roads, on rooftops and walls and at bus stops show photos o
 
 ## How to Play
 
-Follow the arrow at the top of the screen to the treasure. The number under it is the distance. Driving into the treasure opens it and gives you coins, and a new one appears somewhere else. Smash things on the way for mayhem points, shown at the top right.
+Somewhere near you is a treasure. Nothing points to it, you have to find it. It glows gold, a faint pillar of light rises from it, and a gold star turns high in the sky above it, so look for the star. On the map it is a big pulsing gold star. Driving into the treasure opens it and gives you coins, and a new one appears somewhere else. Smash things on the way for mayhem points, shown at the top right.
+
+The guide at the top of the screen points to the four nearest stores, nearest first, with the distance to each. Each arrow is in the color of the store's zone. Stores stand beside the roads with a neon sign in their zone's color, and each one is built in the style of its land. On the map they are small houses in the same colors.
 
 The bar at the bottom left is your car's health. It refills slowly when you stay out of trouble. A badly beaten car smokes, and the screen edges flash red on a hard hit. If the car is wrecked you are back on the road in a few seconds.
 
@@ -23,6 +25,19 @@ The farms have fenced fields, barns, silos and grain bins, water towers and wind
 Traffic has drivers of every kind: calm, in a hurry, timid, distracted, show offs and truckers. They pass slow cars when the other lane is clear, signal when they move over, brake with their lights, dodge you when you come at them, pull over for a rest now and then, and put on their hazard lights after a crash before getting back on the road. Every vehicle rides on springs, and heavy ones lean and sway with their weight. Out on the roads are sedans, hatchbacks, wagons, coupes, SUVs, pickups, open top off roaders, tiny bubble cars, vans, box trucks, RVs, buses, sports cars, limos, tow trucks, forties classics and ice cream trucks.
 
 If a treasure ever lands somewhere you cannot reach, open the menu and choose Skip This Treasure.
+
+## Store Zones
+
+| Zone | Color |
+|--|--|
+| City | Pink |
+| Mountain | Sky blue |
+| Beach | Aqua |
+| Farm | Yellow |
+| Desert | Orange |
+| Pine Forest | Green |
+| Autumn Woods | Red |
+| Savanna | Purple |
 
 ## Controls
 
