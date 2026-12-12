@@ -82,7 +82,7 @@ static bool gl_load(void) {
 // ---------- batches of 3D faces
 typedef struct { float x, y, z; uint8_t r, g, b, a; } GV;
 typedef struct { GV *v; int n, cap; } Batch;
-enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_N };   // BT_HUD: sharp shapes over everything, at the full screen resolution
+enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_N };   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
 static Batch bat[BT_N];
 static int scr_w = 640, scr_h = 480;   // the screen in pixels
 static GLuint prog_c, prog_t, vbo, tex_bg, tex_ov;
@@ -127,6 +127,38 @@ static void gl_poly_add(const float *sx, const float *sy, const float *sw, int n
 static void gl_hud_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t col) {
     GV *v = bat_room(&bat[BT_HUD], 3);
     gv_set(v, x0, y0, 0, col, 255); gv_set(v + 1, x1, y1, 0, col, 255); gv_set(v + 2, x2, y2, 0, col, 255);
+}
+// A HUD panel of glass like an old Windows Vista window: chamfered corners, a dark rim, a top to bottom gradient,
+// a bright shine over the upper half, a thin light line along the top and a soft glow at the foot. Style 0 black, 1 gray, 2 beige.
+static void gvc(GV *v, float x, float y, int r, int g, int b, int a) { v->x = x; v->y = y; v->z = 0; v->r = (uint8_t)r; v->g = (uint8_t)g; v->b = (uint8_t)b; v->a = (uint8_t)a; }
+static void glass_oct(float x0, float y0, float x1, float y1, float c, const int *top, const int *bot) {
+    float px[8] = {x0 + c, x1 - c, x1, x1, x1 - c, x0 + c, x0, x0}, py[8] = {y0, y0, y0 + c, y1 - c, y1, y1, y1 - c, y0 + c};
+    float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+    GV *v = bat_room(&bat[BT_GLASS], 24);
+    for (int i = 0; i < 8; i++) {
+        int j = (i + 1) & 7;
+        float ys[3] = {cy, py[i], py[j]}, xs[3] = {cx, px[i], px[j]};
+        for (int k = 0; k < 3; k++) {
+            float t = (ys[k] - y0) / (y1 - y0 + 1e-3f);
+            gvc(v++, xs[k], ys[k], (int)(top[0] + (bot[0] - top[0]) * t), (int)(top[1] + (bot[1] - top[1]) * t), (int)(top[2] + (bot[2] - top[2]) * t), (int)(top[3] + (bot[3] - top[3]) * t));
+        }
+    }
+}
+static void glass_quad(float x0, float y0, float x1, float y1, const int *top, const int *bot) {
+    GV *v = bat_room(&bat[BT_GLASS], 6);
+    gvc(v, x0, y0, top[0], top[1], top[2], top[3]); gvc(v + 1, x1, y0, top[0], top[1], top[2], top[3]); gvc(v + 2, x1, y1, bot[0], bot[1], bot[2], bot[3]);
+    gvc(v + 3, x0, y0, top[0], top[1], top[2], top[3]); gvc(v + 4, x1, y1, bot[0], bot[1], bot[2], bot[3]); gvc(v + 5, x0, y1, bot[0], bot[1], bot[2], bot[3]);
+}
+static void gl_glass(float x0, float y0, float x1, float y1, int style) {
+    static const int TOP[3][4] = {{58, 62, 74, 190}, {158, 162, 172, 180}, {230, 216, 188, 190}}, BOT[3][4] = {{4, 4, 8, 205}, {66, 68, 78, 200}, {146, 128, 100, 210}};
+    static const int RIM[4] = {0, 0, 0, 200}, SH0[4] = {255, 255, 255, 105}, SH1[4] = {255, 255, 255, 18}, LN[4] = {255, 255, 255, 150}, GL0[4] = {255, 255, 255, 0};
+    int GL1[4] = {style == 2 ? 255 : 150, style == 2 ? 240 : 200, style == 2 ? 200 : 255, 60};
+    float h = y1 - y0;
+    glass_oct(x0, y0, x1, y1, 2.2f, RIM, RIM);
+    glass_oct(x0 + 0.6f, y0 + 0.6f, x1 - 0.6f, y1 - 0.6f, 1.8f, TOP[style], BOT[style]);
+    glass_quad(x0 + 1.4f, y0 + 1.0f, x1 - 1.4f, y0 + h * 0.48f, SH0, SH1);   // the shine on the upper half
+    glass_quad(x0 + 2.2f, y0 + 0.7f, x1 - 2.2f, y0 + 1.2f, LN, LN);           // the light line along the top
+    glass_quad(x0 + 2.0f, y1 - h * 0.35f, x1 - 2.0f, y1 - 0.8f, GL0, GL1);    // the glow at the foot
 }
 static void gl_line(float x0, float y0, float w0, float x1, float y1, float w1, uint16_t col, int bias) {
     GV *v = bat_room(&bat[BT_LINE], 2);
@@ -342,6 +374,13 @@ static void gl_present(void) {
         draw_batch(q, GL_TRIANGLES);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (bat[BT_GLASS].n) {   // the glass panels go under the canvas, so the text sits on them
+        glUseProgram(prog_c);
+        glUniform2f(u_sc_c, 2.0f / RW, 2.0f / RH);
+        draw_batch(&bat[BT_GLASS], GL_TRIANGLES);
+        glDisableVertexAttribArray(1);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
     if (!(dbg & 2)) draw_canvas(tex_ov, fb, false);
     draw_title_gl();
     if (bat[BT_HUD].n) {   // the guide arrow, sharp at the full resolution
@@ -717,6 +756,7 @@ static void main_step(void) {
         if (gx[GX_METER] == 1) snprintf(s, sizeof s, "%.0f fps", meter_fps);
         else if (gx[GX_METER] == 2) snprintf(s, sizeof s, "%.1f ms", meter_ms);
         else snprintf(s, sizeof s, "%.0f fps %.1f ms", meter_fps, meter_ms);
+        if (gx[GX_GLASS]) gl_glass(1, RH - 25, 6 + text_w(F0, s), RH - 12, 0);
         text(F0, s, 4, RH - 22, rgb565(200, 230, 200));   // just above the health bar
     }
     work_ms += (double)(SDL_GetPerformanceCounter() - now) * 1000.0 / fq;

@@ -5,14 +5,14 @@
 #define NEAR_Z 0.12f
 static float fog0 = 140, fog1 = 470;   // the haze starts and is complete, nearer in rain and fog
 // ---------- the Graphics page: how far and how detailed the view is
-enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_N };
-static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text"};
-static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}};
-static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2};
+enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_N };
+static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD"};
+static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}};
+static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2};
 #ifdef SDLGL
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1};
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1};
 #else
-static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0};   // the cyberdeck: Medium, as it always was
+static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0};   // the cyberdeck: Medium, as it always was
 #endif
 static bool neon_text(void) { return gx[GX_NEON] != 0; }
 static int gx_smooth_start;   // Smooth Edges as it was at start, it changes on the next start
