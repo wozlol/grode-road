@@ -520,7 +520,7 @@ static void farmstead(Chunk *c, float x0, float z0) {   // a barn facing the roa
     if (road_dist(cx, cz, &rh) > 50) return;
     float tx, tz;
     v3 p;
-    road_point(rh.axis, rh.idx, (rh.axis == 0 ? cz : cx) + (gf() - 0.5f) * 30, &p, &tx, &tz);
+    road_point(rh.axis, rh.idx, (!(rh.axis & 1) ? cz : cx) + (gf() - 0.5f) * 30, &p, &tx, &tz);
     float nx = tz * rh.side, nz = -tx * rh.side, face = atan2f(-nx, -nz);
 #define AT(a, o) p.x + tx * (a) + nx * (o), p.z + tz * (a) + nz * (o)
     life_add(c, P_BARN, AT(0, 26), face, 1, -1);
@@ -604,7 +604,7 @@ static void life_spawn(Chunk *c, int dom, float x0, float z0, bool woods, float 
             RoadHit rh;
             if (road_dist(mx, mz, &rh) < 40) {
                 float tx, tz; v3 p;
-                road_point(rh.axis, rh.idx, (rh.axis == 0 ? mz : mx) + (gf() - 0.5f) * 50, &p, &tx, &tz);
+                road_point(rh.axis, rh.idx, (!(rh.axis & 1) ? mz : mx) + (gf() - 0.5f) * 50, &p, &tx, &tz);
                 float o = (road_hw(rh.axis, rh.idx) + 3 + gf() * 6) * (gf() < 0.5f ? -1 : 1);
                 bool cat = dom == B_CITY && gf() < 0.45f;
                 life_add(c, cat ? P_CAT : P_DOG, p.x + tz * o, p.z - tx * o, gf() * 6.28f, cat ? 1.6f + gf() * 0.8f : 0.8f + gf() * 0.45f, -1);

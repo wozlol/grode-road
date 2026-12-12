@@ -678,7 +678,7 @@ static void new_map(void) {
         if (rd > 70) {   // pull it toward the nearest road so it can be reached
             float tx, tz;
             v3 rp;
-            road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &rp, &tx, &tz);
+            road_point(rh.axis, rh.idx, !(rh.axis & 1) ? z : x, &rp, &tx, &tz);
             float off = frange(25, 60);
             x = rp.x + tz * off * rh.side; z = rp.z - tx * off * rh.side;
         } else if (rd < 22) continue;
@@ -718,7 +718,7 @@ static void place_on_road(float x, float z, float yaw_pref) {
     road_dist(x, z, &rh);
     float tx, tz;
     v3 p;
-    road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &p, &tx, &tz);
+    road_point(rh.axis, rh.idx, !(rh.axis & 1) ? z : x, &p, &tx, &tz);
     float hy = atan2f(tx, tz);
     if (fabsf(wrap_pi(hy - yaw_pref)) > PI_F / 2) { hy = wrap_pi(hy + PI_F); tx = -tx; tz = -tz; }
     pc.p = V3(p.x + tz * 1.8f, 0, p.z - tx * 1.8f);
@@ -781,7 +781,7 @@ static void veh_spawn(void) {
     for (int i = 0; i < MAXVEH; i++) if (!veh[i].on) { v = &veh[i]; break; }
     if (!v) return;
     RoadHit rh;
-    road_dist(pc.p.x, pc.p.z, &rh);
+    road_dist_main(pc.p.x, pc.p.z, &rh);   // traffic keeps to the main roads
     int axis = rh.axis, idx = rh.idx;
     if (frand() < 0.3f) {   // sometimes on the nearest road that crosses
         axis = 1 - rh.axis;
@@ -1006,7 +1006,7 @@ static void veh_update(float dt) {
                 float d = road_dist(v->p.x, v->p.z, &rh);
                 if (d < ROAD_HW + 6) {
                     v3 rp; float tx, tz;
-                    float s2 = rh.axis == 0 ? v->p.z : v->p.x;
+                    float s2 = !(rh.axis & 1) ? v->p.z : v->p.x;
                     road_point(rh.axis, rh.idx, s2, &rp, &tx, &tz);
                     v3 fy = V3(sinf(v->yaw), 0, cosf(v->yaw));
                     int dir = fy.x * tx + fy.z * tz >= 0 ? 1 : -1;
@@ -1359,7 +1359,7 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
                 road_dist(chest.p.x, chest.p.z, &rh);
                 float tx, tz;
                 v3 rp;
-                road_point(rh.axis, rh.idx, (rh.axis == 0 ? chest.p.z : chest.p.x) + frange(-40, 40), &rp, &tx, &tz);
+                road_point(rh.axis, rh.idx, (!(rh.axis & 1) ? chest.p.z : chest.p.x) + frange(-40, 40), &rp, &tx, &tz);
                 float off = frange(14, 30) * (frand() < 0.5f ? -1 : 1);
                 float x = rp.x + tz * off, z = rp.z - tx * off;
                 chest.p = V3(x, ground_h(x, z), z);

@@ -550,10 +550,10 @@ static void autopilot(int axis, int idx) {   // test only: steers along a road, 
     if (axis >= 0) { rh.axis = axis; rh.idx = idx; }
     v3 p;
     float tx, tz;
-    float s0 = rh.axis == 0 ? pc.p.z : pc.p.x;
+    float s0 = !(rh.axis & 1) ? pc.p.z : pc.p.x;
     road_point(rh.axis, rh.idx, s0, &p, &tx, &tz);
     float dir = sinf(pc.yaw) * tx + cosf(pc.yaw) * tz >= 0 ? 1 : -1;
-    road_point(rh.axis, rh.idx, s0 + dir * 25 * (rh.axis == 0 ? tz : tx), &p, &tx, &tz);
+    road_point(rh.axis, rh.idx, s0 + dir * 25 * (!(rh.axis & 1) ? tz : tx), &p, &tx, &tz);
     v3 tgt = V3(p.x + tz * 1.8f * dir, 0, p.z - tx * 1.8f * dir);
     float a = wrap_pi(atan2f(tgt.x - pc.p.x, tgt.z - pc.p.z) - pc.yaw);
     host_keys[K_RIGHT] = a > 0.03f; host_keys[K_LEFT] = a < -0.03f;

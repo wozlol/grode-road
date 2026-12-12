@@ -1586,6 +1586,17 @@ int main(int argc, char **argv) {
             for (int k = -8; k <= 8; k++) for (int j = -12; j <= 12; j++) { float xc, zc; if (tl_at(k, j, &xc, &zc) && xc * xc + zc * zc < bd) { bd = xc * xc + zc * zc; bx = xc; bz = zc; bk = k; } }
             if (bd < 1e18f) { float z = bz - (getenv("GR_TL")[0] == '2' ? 22 : 50); place_on_road(ns_x(bk, z), z, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000); for (int k = 0; k < 60; k++) veh_spawn(); SDL_Log("lights at %.0f %.0f", bx, bz); }
         }
+        if (getenv("GR_STREETS") && getenv("GR_STREETS")[0] == '2') {   // test: onto a street in the middle of the nearest city
+            float bd = 1e18f; int bx = 0, bz = 0;
+            for (int i = -6; i <= 6; i++) for (int j = -6; j <= 6; j++) if (biome_cell(i, j) == B_CITY && i * i + j * j < bd) { bd = (float)(i * i + j * j); bx = i; bz = j; }
+            place_on_road(bx * BCELL + ST_NS, bz * BCELL - ST_EW * 1.5f, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000);
+        }
+        if (getenv("GR_STREETS")) {   // test: how much of the land near the start has city streets
+            int on = 0, tot = 0;
+            for (int i = -20; i <= 20; i++) for (int j = -20; j <= 20; j++) { tot++; on += street_on(pc.p.x + i * 100, pc.p.z + j * 100); }
+            RoadHit rh; float d = road_dist(pc.p.x + 200, pc.p.z, &rh);
+            SDL_Log("streets: BCELL %.0f, %d of %d points, here %d, near road axis %d idx %d d %.1f", (double)BCELL, on, tot, street_on(pc.p.x, pc.p.z), rh.axis, rh.idx, d);
+        }
         if (getenv("GR_HWY")) { place_on_road(ns_x(1, 300), 300, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000); for (int k = 0; k < 60; k++) veh_spawn(); }   // test: on the first highway, with traffic
         if (getenv("GR_OWN")) {   // test: own a car of a kind, kind,var,paint,pattern,lights, and drive it
             int k = 0, vr = 5, pt = 0, pa = 0, li = 1;

@@ -144,6 +144,7 @@ static int nitem, ndrop;
 static int pview_first = -1;   // test GR_PVIEW=n: prizes n to n+15 in a 4 by 4 grid in front of a camera high in the sky
 static void cam_set(v3 p, float yaw, float pitch, float roll) {
     if (pview_first >= 0) { p.y += 400; pitch = 0; roll = 0; }
+    { static int top = -1; if (top < 0) top = getenv("GR_TOPCAM") ? atoi(getenv("GR_TOPCAM")) : 0; if (top > 0) { p.y += top; pitch = -1.1f; roll = 0; } }   // test: high up looking down
     float W[9];
     rot_ypr(yaw, pitch, roll, W);
     for (int i = 0; i < 3; i++) { camR[i] = W[i * 3]; camR[3 + i] = W[i * 3 + 1]; camR[6 + i] = W[i * 3 + 2]; }
@@ -488,18 +489,19 @@ static void draw_ground(void) {
 }
 
 // ---------- roads, as strips laid over the ground
+static float strip_lo = -1e9f, strip_hi = 1e9f;   // a city street is drawn only along its city
 static void road_strip(int axis, int idx) {
     const float hw = road_hw(axis, idx);
     const bool hwy = road_is_hwy(axis, idx);
     rgb_t asphalt = cmix(C3(66, 68, 72), C3(44, 48, 58), fminf(1, wx.rain));   // darker when wet
     rgb_t gravel = C3(120, 112, 100);
-    float s0 = axis == 0 ? cam_p.z : cam_p.x;
+    float s0 = !(axis & 1) ? cam_p.z : cam_p.x;
     v3 pp = V3(0, 0, 0), pl = pp, pr = pp, pol = pp, por = pp;
     float ptx = 0, ptz = 0, ps = 0;
     bool have = false, pland = false;
     float reach = fmaxf(440, fog1 + 60), dm = det_mul();
-    float s = floorf((s0 - reach) / 64) * 64;   // points sit on a fixed grid along the road, so nothing slides as the camera moves
-    while (s < s0 + reach) {
+    float s = floorf(fmaxf(s0 - reach, strip_lo) / 64) * 64;   // points sit on a fixed grid along the road, so nothing slides as the camera moves
+    while (s < fminf(s0 + reach, strip_hi + 64)) {
         float d = fabsf(s - s0);
         float step = d < 100 * dm ? 8 : d < 220 * dm ? 16 : d < 500 ? 32 : 64;
         v3 p;
@@ -580,7 +582,7 @@ static void road_strip(int axis, int idx) {
                 }
             }
         }
-        pp = p; pl = l; pr = r; pol = ol; por = orr; pland = land; ptx = tx; ptz = tz; ps = s; have = true;
+        pp = p; pl = l; pr = r; pol = ol; por = orr; pland = land; ptx = tx; ptz = tz; ps = s; have = axis < 2 || street_on(p.x, p.z);   // a city street stops where the city does
         float ns = s + step;
         float d2 = fabsf(ns - s0), st2 = d2 < 100 * dm ? 8 : d2 < 220 * dm ? 16 : d2 < 500 ? 32 : 64;
         s = ceilf(ns / st2 - 0.001f) * st2;   // stay on the grid of the next step size
@@ -593,6 +595,19 @@ static void draw_roads(void) {
     for (int k = k0; k <= k1; k++) if (fabsf(ns_x(k, cam_p.z) - cam_p.x) < near) road_strip(0, k);
     int j0 = (int)floorf((cam_p.z - wide) / EW_SP + 0.5f), j1 = (int)floorf((cam_p.z + wide) / EW_SP + 0.5f);
     for (int j = j0; j <= j1; j++) if (fabsf(ew_z(j, cam_p.x) - cam_p.z) < near) road_strip(1, j);
+    float sn = fminf(near, 700);   // city streets, nearer only, inside each city square close by
+    int ic = (int)floorf(cam_p.x / BCELL + 0.5f), jc = (int)floorf(cam_p.z / BCELL + 0.5f);
+    for (int ix = ic - 1; ix <= ic + 1; ix++) for (int iz = jc - 1; iz <= jc + 1; iz++) {
+        if (biome_cell(ix, iz) != B_CITY) continue;
+        float x0 = (ix - ST_EXT) * BCELL, x1 = (ix + ST_EXT) * BCELL, z0 = (iz - ST_EXT) * BCELL, z1 = (iz + ST_EXT) * BCELL;
+        float lx0 = fmaxf(x0, cam_p.x - sn), lx1 = fminf(x1, cam_p.x + sn), lz0 = fmaxf(z0, cam_p.z - sn), lz1 = fminf(z1, cam_p.z + sn);
+        if (lx0 >= lx1 || lz0 >= lz1) continue;
+        strip_lo = z0; strip_hi = z1;
+        for (int m = (int)ceilf(lx0 / ST_NS); m * ST_NS <= lx1; m++) if (street_num_ns(m)) road_strip(2, m);
+        strip_lo = x0; strip_hi = x1;
+        for (int n = (int)ceilf(lz0 / ST_EW); n * ST_EW <= lz1; n++) if (street_num_ew(n)) road_strip(3, n);
+    }
+    strip_lo = -1e9f; strip_hi = 1e9f;
 }
 
 // ---------- models

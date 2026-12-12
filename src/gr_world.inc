@@ -61,12 +61,27 @@ static void biome_mix(float x, float z, BMix *m) {
 #define ROAD_HW 4.4f
 #define HWY_HW 8.2f   // a highway: two lanes each way
 static inline bool road_is_hwy(int axis, int idx) { return axis == 0 && ((idx % 3) + 3) % 3 == 1; }   // every third north to south road
-static inline float road_hw(int axis, int idx) { return road_is_hwy(axis, idx) ? HWY_HW : ROAD_HW; }
+// City streets: inside a city, straight streets fill in between the main roads, north to south every 219 m and east to
+// west every 205 m. They are road kinds 2 and 3, and the numbers that fall on a main road are left out.
+#define ST_NDIV 7
+#define ST_EDIV 5
+#define ST_NS (NS_SP / ST_NDIV)
+#define ST_EW (EW_SP / ST_EDIV)
+#define ST_EXT 0.42f   // how far from a city's middle the streets reach, in city squares
+#define STREET_HW 3.6f
+static inline bool street_on(float x, float z) {   // the middle of a city, where the streets are
+    float fx = x / BCELL, fz = z / BCELL;
+    int ix = (int)floorf(fx + 0.5f), iz = (int)floorf(fz + 0.5f);
+    return fabsf(fx - ix) < ST_EXT && fabsf(fz - iz) < ST_EXT && biome_cell(ix, iz) == B_CITY;
+}
+static inline bool street_num_ns(int m) { return ((m % ST_NDIV) + ST_NDIV) % ST_NDIV != 0; }
+static inline bool street_num_ew(int n) { return ((n % ST_EDIV) + ST_EDIV) % ST_EDIV != 0; }
+static inline float road_hw(int axis, int idx) { return axis >= 2 ? STREET_HW : road_is_hwy(axis, idx) ? HWY_HW : ROAD_HW; }
 static inline float road_extra(int axis, int idx) { return road_hw(axis, idx) - ROAD_HW; }   // how much wider than a plain road
 static float ns_x(int k, float z) { return k * NS_SP + WOV(WO_CURVES) * 230 * fbm1(z * (1 / 900.0f) + k * 17.31f, 3, 0.42f, wseed + 51) + WOV(WO_CURVES) * 46 * vnoise(z * (1 / 170.0f) + k * 5.17f, wseed + 52); }
 static float ew_z(int j, float x) { return j * EW_SP + WOV(WO_CURVES) * 160 * fbm1(x * (1 / 820.0f) + j * 11.73f, 3, 0.42f, wseed + 61) + WOV(WO_CURVES) * 34 * vnoise(x * (1 / 150.0f) + j * 3.31f, wseed + 62); }
 typedef struct { float d; int axis, idx; float side; } RoadHit;   // axis 0 runs north to south, 1 east to west. side 1 is to the right of the road's direction
-static float road_dist(float x, float z, RoadHit *rh) {
+static float road_dist_ex(float x, float z, RoadHit *rh, bool streets) {
     float best = 1e9f;
     int ba = 0, bi = 0;
     float bs = 1;
@@ -87,9 +102,17 @@ static float road_dist(float x, float z, RoadHit *rh) {
         float d = fabsf(z - zc) / sqrtf(1 + sl * sl);
         if (d < best) { best = d; ba = 1; bi = j; bs = z > zc ? -1 : 1; }
     }
+    if (streets && street_on(x, z)) {   // a city street counts as narrower than a plain road
+        float ex = STREET_HW - ROAD_HW;
+        int m = (int)floorf(x / ST_NS + 0.5f), n = (int)floorf(z / ST_EW + 0.5f);
+        if (street_num_ns(m)) { float d = fabsf(x - m * ST_NS) - ex; if (d < best) { best = d; ba = 2; bi = m; bs = x > m * ST_NS ? 1 : -1; } }
+        if (street_num_ew(n)) { float d = fabsf(z - n * ST_EW) - ex; if (d < best) { best = d; ba = 3; bi = n; bs = z > n * ST_EW ? -1 : 1; } }
+    }
     if (rh) { rh->d = best; rh->axis = ba; rh->idx = bi; rh->side = bs; }
     return best;
 }
+static float road_dist(float x, float z, RoadHit *rh) { return road_dist_ex(x, z, rh, true); }
+static float road_dist_main(float x, float z, RoadHit *rh) { return road_dist_ex(x, z, rh, false); }   // main roads only, where traffic drives
 // A point on a road and its direction of travel, from the road and the distance along it (z for north to south roads, x for the others).
 static void road_point(int axis, int idx, float s, v3 *p, float *tx, float *tz);
 
@@ -192,6 +215,8 @@ static float road_h(float x, float z) { BMix m; biome_mix(x, z, &m); return road
 // What the car stands on, water counts as a floor just under the surface
 
 static void road_point(int axis, int idx, float s, v3 *p, float *tx, float *tz) {
+    if (axis == 2) { float x = idx * ST_NS; *p = V3(x, road_h(x, s), s); *tx = 0; *tz = 1; return; }
+    if (axis == 3) { float z = idx * ST_EW; *p = V3(s, road_h(s, z), z); *tx = 1; *tz = 0; return; }
     if (axis == 0) {
         float x = ns_x(idx, s), d = (ns_x(idx, s + 1) - ns_x(idx, s - 1)) * 0.5f, l = sqrtf(1 + d * d);
         *p = V3(x, road_h(x, s), s); *tx = d / l; *tz = 1 / l;
@@ -204,7 +229,7 @@ static void road_point(int axis, int idx, float s, v3 *p, float *tx, float *tz) 
 // Roads sit a little above the land on a low bank, with gravel shoulders sloping down, so the land never cuts through them.
 #define ROAD_LIFT 0.3f
 static float road_top_one(int axis, int idx, float x, float z, float yref) {
-    float s = axis == 0 ? z : x, tx, tz;
+    float s = !(axis & 1) ? z : x, tx, tz;
     v3 p;
     road_point(axis, idx, s, &p, &tx, &tz);
     float d = fabsf((x - p.x) * tz - (z - p.z) * tx), hw = road_hw(axis, idx);   // across the road
@@ -216,7 +241,13 @@ static float road_top(float x, float z, float yref) {   // the highest road surf
     int k = (int)floorf(x / NS_SP + 0.5f), j = (int)floorf(z / EW_SP + 0.5f);
     float a = fabsf(x - ns_x(k, z)) < road_hw(0, k) + 4 ? road_top_one(0, k, x, z, yref) : -1e9f;
     float b = fabsf(z - ew_z(j, x)) < ROAD_HW + 4 ? road_top_one(1, j, x, z, yref) : -1e9f;
-    return a > b ? a : b;
+    float r = a > b ? a : b;
+    if (street_on(x, z)) {
+        int m = (int)floorf(x / ST_NS + 0.5f), n = (int)floorf(z / ST_EW + 0.5f);
+        if (street_num_ns(m) && fabsf(x - m * ST_NS) < STREET_HW + 4) { float h = road_top_one(2, m, x, z, yref); if (h > r) r = h; }
+        if (street_num_ew(n) && fabsf(z - n * ST_EW) < STREET_HW + 4) { float h = road_top_one(3, n, x, z, yref); if (h > r) r = h; }
+    }
+    return r;
 }
 // The top of a raised road at a point, or a very low number where there is none.
 static float deck_h(float x, float z) {
@@ -1124,7 +1155,7 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
     float rd = road_dist(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f, &rh);
     bool start = abs(cx) <= 2 && abs(cz) <= 2;   // nothing in the way right at the start
     if (rd < 30 && gf() < WOV(WO_RAMPS) && !start) {   // a ramp on the shoulder, off the road, facing along it either way
-        float s = rh.axis == 0 ? z0 + gf() * CHUNK : x0 + gf() * CHUNK, tx, tz;
+        float s = !(rh.axis & 1) ? z0 + gf() * CHUNK : x0 + gf() * CHUNK, tx, tz;
         v3 p;
         road_point(rh.axis, rh.idx, s, &p, &tx, &tz);
         if (deck_h(p.x, p.z) < -1e8f && bank_lift(p.x, p.z) <= 0) {
@@ -1147,7 +1178,7 @@ no_ramp:
         if (d > 12 && d < 50 && ground_h(x, z) > 0.6f) { force_var = ramp_pick(); chunk_add(c, P_RAMP, x, z, gf() * 6.28f, 0.75f + gf() * 0.4f, 0); }
     }
     if (rd < 30 && gf() < WOV(WO_OBST) && !start) {
-        float s = rh.axis == 0 ? z0 + gf() * CHUNK : x0 + gf() * CHUNK, tx, tz;
+        float s = !(rh.axis & 1) ? z0 + gf() * CHUNK : x0 + gf() * CHUNK, tx, tz;
         v3 p;
         road_point(rh.axis, rh.idx, s, &p, &tx, &tz);
         if (deck_h(p.x, p.z) > -1e8f) goto no_obst;   // not on a raised road
@@ -1173,7 +1204,7 @@ no_obst:;
             if (d > 40) continue;
             float tx, tz;
             v3 p;
-            road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &p, &tx, &tz);
+            road_point(rh.axis, rh.idx, !(rh.axis & 1) ? z : x, &p, &tx, &tz);
             float off = s->dmin + gf() * 0.6f + road_extra(rh.axis, rh.idx);
             x = p.x + tz * off * rh.side; z = p.z - tx * off * rh.side;
             yaw = atan2f(tx, tz) + (s->type == P_PARKED || s->type == P_PARKBOAT ? (rh.side > 0 ? 0 : PI_F) : (rh.side > 0 ? -PI_F / 2 : PI_F / 2));
@@ -1186,7 +1217,7 @@ no_obst:;
             if (s->type == P_BLDG || s->type == P_HOUSE || s->type == P_SHACK || s->type == P_CABIN || s->type == P_BARN || s->type == P_GARAGE) {   // face the road
                 float tx, tz;
                 v3 p;
-                road_point(rh.axis, rh.idx, rh.axis == 0 ? z : x, &p, &tx, &tz);
+                road_point(rh.axis, rh.idx, !(rh.axis & 1) ? z : x, &p, &tx, &tz);
                 yaw = atan2f(tx, tz) + (rh.side > 0 ? -PI_F / 2 : PI_F / 2);
             }
         }
