@@ -403,7 +403,15 @@ static void build_sports(const CarSpec *c) {
 }
 
 // ---------- traffic vehicles, with random parts and colors
-enum { V_SEDAN, V_HATCH, V_WAGON, V_PICKUP, V_VAN, V_BOXTRUCK, V_RV, V_BUS, V_SPORT, V_SUV, V_COUPE, V_JEEP, V_MINI, V_LIMO, V_ICE, V_TOW, V_CLASSIC, V_KINDS };
+enum { V_SEDAN, V_HATCH, V_WAGON, V_PICKUP, V_VAN, V_BOXTRUCK, V_RV, V_BUS, V_SPORT, V_SUV, V_COUPE, V_JEEP, V_MINI, V_LIMO, V_ICE, V_TOW, V_CLASSIC, V_POLICE, V_AMBUL, V_FIRE, V_RESCUE, V_KINDS };
+#define V_EMERGENCY(k) ((k) >= V_POLICE && (k) <= V_RESCUE)
+// Emergency lights: glowing parts in these exact colors flash, bright and dim in turn
+static const rgb_t BEAC_R = C3(255, 36, 36), BEAC_RD = C3(96, 16, 16), BEAC_B = C3(40, 110, 255), BEAC_BD = C3(14, 34, 96), BEAC_W = C3(255, 255, 236), BEAC_WD = C3(96, 96, 88), BEAC_A = C3(255, 168, 24), BEAC_AD = C3(100, 64, 10);
+// A car from My Collection is built with the paint and wheels its owner chose, when this is set
+static bool veh_force_on;
+static rgb_t veh_paint_force;
+static int veh_rim_force = -1;
+
 enum { T_NONE, T_BOAT, T_CAMPER, T_UTIL };
 typedef struct { float hl, hw, hh; } Dims;
 
@@ -411,6 +419,8 @@ static void build_vehicle(int kind, Dims *d) {
     scheme_pick();
     int a0 = cmn;
     rgb_t col = rnd_paint(), col2 = frand() < 0.45f ? rnd_paint() : col, rim = RIM[rnd32() % 6], dark = C3(28, 28, 30), chrome = C3(190, 194, 200);
+    if (veh_force_on && veh_paint_force) col = col2 = veh_paint_force;
+    if (veh_force_on && veh_rim_force >= 0) rim = RIM[veh_rim_force % 6];
     float L, W, H;
     MPart *p;
     switch (kind) {
@@ -598,6 +608,101 @@ static void build_vehicle(int kind, Dims *d) {
         H = 1.62f;
         break;
     }
+    case V_POLICE: {   // a patrol car or a patrol SUV in one of four liveries, a light bar, a push bar
+        int liv = (int)(rnd32() % 4);
+        bool suv = frand() < 0.35f;
+        rgb_t K2 = C3(24, 24, 28), Wt = C3(240, 240, 236);
+        rgb_t body = liv == 0 ? K2 : liv == 1 ? Wt : liv == 2 ? C3(30, 70, 170) : C3(26, 34, 60);
+        rgb_t door = liv == 0 ? Wt : liv == 1 ? C3(30, 70, 170) : liv == 2 ? Wt : C3(220, 180, 60);
+        if (veh_force_on && veh_paint_force) body = veh_paint_force;
+        L = suv ? frange(4.7f, 5.0f) : frange(4.6f, 4.9f); W = suv ? 1.98f : 1.84f;
+        float ry;
+        if (suv) { P(BODY[BD_SEDAN], W, 0.8f, L, 0, 0.45f, 0, body); P(BODY[BD_CAB_WAGON], W * 0.92f, 0.62f, L * 0.68f, 0, 1.2f, -L * 0.13f, liv == 0 ? Wt : body); ry = 1.9f; }
+        else { P(BODY[BD_SEDAN], W, 0.62f, L, 0, 0.3f, 0, body); P(BODY[BD_CAB_SEDAN], W * 0.9f, 0.5f, L * 0.5f, 0, 0.86f, -L * 0.08f, liv == 0 ? Wt : body); ry = 1.43f; }
+        float rz = suv ? -L * 0.08f : -L * 0.06f;
+        for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.03f, liv == 0 ? 0.45f : 0.16f, L * 0.42f, s * (W * 0.5f + 0.01f), suv ? 0.9f : 0.62f, -0.05f, door)->f |= PF_DECAL;
+        P(M_BOX, W * 0.78f, 0.1f, 0.32f, 0, ry, rz, K2);
+        for (int k = 0; k < 4; k++) P(M_BOX, W * 0.17f, 0.13f, 0.26f, (k - 1.5f) * W * 0.19f, ry + 0.11f, rz, k < 2 ? BEAC_R : BEAC_B)->f |= PF_GLOW;
+        for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.14f, 0.08f, 0.04f, s * 0.22f, suv ? 0.75f : 0.55f, L * 0.5f + 0.13f, s < 0 ? BEAC_R : BEAC_B)->f |= PF_GLOW;   // grille lights
+        PD(M_BOX, W * 0.66f, 0.38f, 0.1f, 0, suv ? 0.75f : 0.55f, L * 0.5f + 0.09f, K2);   // push bar
+        PD(M_BOX, W + 0.04f, 0.16f, 0.18f, 0, 0.45f, -L * 0.5f, K2);
+        lamps(W * 0.5f, suv ? 0.95f : 0.68f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        rgb_t rm = veh_force_on && veh_rim_force >= 0 ? rim : frand() < 0.6f ? C3(40, 40, 44) : C3(200, 204, 210);
+        float wd = suv ? 0.8f : 0.66f;
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.12f), L * 0.32f, wd, 0.24f, rm); wheel(s * (W * 0.5f - 0.12f), -L * 0.32f, wd, 0.24f, rm); }
+        H = suv ? 2.05f : 1.6f;
+        break;
+    }
+    case V_AMBUL: {   // a box ambulance: white with a red or orange band, or bright yellow green with a blue check band
+        int liv = (int)(rnd32() % 3);
+        rgb_t base = liv == 2 ? C3(214, 230, 40) : C3(244, 244, 240), band = liv == 0 ? C3(210, 30, 30) : liv == 1 ? C3(245, 120, 30) : C3(30, 60, 170);
+        if (veh_force_on && veh_paint_force) base = veh_paint_force;
+        L = frange(6.2f, 6.8f); W = 2.2f;
+        float bz = L * 0.5f - 2.1f;   // the front of the box
+        P(BODY[BD_TRUCKCAB], W - 0.1f, 1.8f, 2.0f, 0, 0.55f, L * 0.5f - 1.0f, base);
+        P(M_BOX, W, 2.3f, L - 2.1f, 0, 2.05f, -1.05f, base);
+        P(M_BOX, W - 0.4f, 0.35f, L, 0, 0.6f, 0, dark);
+        if (liv == 2) { for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 4; k++) PD(M_BOX, 0.03f, 0.36f, (L - 2.2f) / 4, s * (W * 0.5f + 0.01f), 1.55f, bz - (L - 2.2f) * (k + 0.5f) / 4, k & 1 ? C3(250, 250, 250) : band)->f |= PF_DECAL; }
+        else for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.03f, 0.3f, L - 0.3f, s * (W * 0.5f + 0.01f), 1.4f, -0.15f, band)->f |= PF_DECAL;
+        PD(M_BOX, W + 0.02f, 0.3f, 0.03f, 0, 1.4f, -L * 0.5f - 0.01f, band)->f |= PF_DECAL;
+        PD(M_BOX, 0.8f, 1.0f, 0.03f, 0, 2.2f, -L * 0.5f - 0.02f, C3(40, 55, 75));   // back windows
+        for (int k = 0; k < 4; k++) P(M_BOX, 0.22f, 0.16f, 0.12f, (k & 1) ? W * 0.5f - 0.14f : -W * 0.5f + 0.14f, 3.15f, (k & 2) ? -L * 0.5f + 0.06f : bz - 0.06f, (k & 2) ? BEAC_R : (k & 1) ? BEAC_W : BEAC_R)->f |= PF_GLOW;
+        for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.4f, 0.12f, 0.2f, s * 0.3f, 2.5f, L * 0.5f - 1.2f, s < 0 ? BEAC_R : BEAC_W)->f |= PF_GLOW;
+        lamps(W * 0.5f - 0.05f, 0.95f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.15f), L * 0.5f - 1.1f, 0.9f, 0.3f, rim); wheel(s * (W * 0.5f - 0.15f), -L * 0.28f, 0.9f, 0.45f, rim); }
+        H = 3.3f;
+        break;
+    }
+    case V_FIRE: {   // a fire engine: red, red with a white cab roof, or yellow green, with a ladder or a hose reel and tank
+        int liv = (int)(rnd32() % 3);
+        bool ladder = frand() < 0.5f;
+        rgb_t base = liv == 2 ? C3(214, 230, 40) : C3(200, 28, 28), Wt = C3(244, 244, 240), metal = C3(200, 202, 208);
+        if (veh_force_on && veh_paint_force) base = veh_paint_force;
+        L = frange(8.5f, 9.4f); W = 2.5f;
+        float cz = L * 0.5f - 1.3f;
+        P(BODY[BD_TRUCKCAB], W, 2.1f, 2.6f, 0, 0.55f, cz, base);
+        if (liv == 1) PD(M_BOX, W * 0.96f, 0.1f, 2.3f, 0, 2.66f, cz - 0.1f, Wt);
+        P(M_BOX, W, 1.7f, L - 2.7f, 0, 1.75f, -1.35f, base);
+        P(M_BOX, W - 0.4f, 0.4f, L, 0, 0.62f, 0, dark);
+        for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; k++) PD(M_BOX, 0.03f, 1.15f, (L - 3.1f) / 2 - 0.15f, s * (W * 0.5f + 0.01f), 1.7f, L * 0.5f - 2.8f - (L - 3.1f) * (k + 0.5f) / 2, metal);
+        for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.03f, 0.12f, L - 0.4f, s * (W * 0.5f + 0.02f), 1.0f, -0.2f, liv == 2 ? C3(200, 30, 30) : Wt)->f |= PF_DECAL;
+        if (ladder) {
+            for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.08f, 0.1f, L - 1.4f, s * 0.42f, 2.75f, -0.4f, metal);
+            for (int k = 0; k < 4; k++) PD(M_BOX, 0.84f, 0.05f, 0.08f, 0, 2.75f, L * 0.5f - 1.6f - k * (L - 2.4f) / 4, metal);
+            P(M_CYL8, 1.0f, 0.3f, 1.0f, 0, 2.75f, -L * 0.5f + 0.9f, metal);
+        } else {
+            PR(M_CYL12, 0.9f, 1.2f, 0.9f, 0, 3.05f, -0.8f, 0, 0, PI_F / 2, metal);   // the hose reel
+            P(M_BOX, W - 0.5f, 0.35f, 2.4f, 0, 2.78f, -L * 0.5f + 1.6f, base);
+        }
+        P(M_BOX, W * 0.78f, 0.1f, 0.3f, 0, 2.72f, cz + 0.6f, dark);
+        for (int k = 0; k < 4; k++) P(M_BOX, W * 0.17f, 0.14f, 0.26f, (k - 1.5f) * W * 0.19f, 2.84f, cz + 0.6f, k == 0 || k == 3 ? BEAC_R : BEAC_W)->f |= PF_GLOW;
+        for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.2f, 0.16f, 0.12f, s * (W * 0.5f - 0.15f), 2.65f, -L * 0.5f + 0.06f, BEAC_R)->f |= PF_GLOW;
+        lamps(W * 0.5f - 0.05f, 0.95f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.15f), cz, 1.0f, 0.32f, rim); wheel(s * (W * 0.5f - 0.15f), -L * 0.2f, 1.0f, 0.5f, rim); wheel(s * (W * 0.5f - 0.15f), -L * 0.33f, 1.0f, 0.5f, rim); }
+        H = 3.4f;
+        break;
+    }
+    case V_RESCUE: {   // a rescue truck: a red and white fire chief, an orange road rescue with a roof box, or a green and white park ranger
+        int liv = (int)(rnd32() % 3);
+        rgb_t base = liv == 0 ? C3(200, 28, 28) : liv == 1 ? C3(245, 130, 30) : C3(40, 110, 60), Wt = C3(240, 240, 232);
+        if (veh_force_on && veh_paint_force) base = veh_paint_force;
+        rgb_t top = liv == 1 ? base : Wt, band = liv == 0 ? C3(230, 190, 60) : liv == 1 ? Wt : C3(210, 190, 140);
+        L = frange(4.8f, 5.2f); W = 2.0f;
+        P(BODY[BD_SEDAN], W, 0.85f, L, 0, 0.5f, 0, base);
+        P(BODY[BD_CAB_WAGON], W * 0.92f, 0.64f, L * 0.68f, 0, 1.3f, -L * 0.13f, top);
+        PD(M_BOX, W + 0.06f, 0.22f, L * 0.9f, 0, 0.55f, 0, dark);
+        for (int s = -1; s <= 1; s += 2) PD(M_BOX, 0.03f, 0.14f, L * 0.86f, s * (W * 0.5f + 0.02f), 1.05f, 0, band)->f |= PF_DECAL;
+        float ry = 2.0f, rz = -L * 0.02f;
+        if (liv == 1) P(M_BOX, W * 0.8f, 0.35f, L * 0.4f, 0, 2.15f, -L * 0.25f, C3(200, 202, 208));   // a roof box of tools
+        P(M_BOX, W * 0.78f, 0.1f, 0.3f, 0, ry, rz + (liv == 1 ? 0.6f : 0), C3(24, 24, 28));
+        rgb_t b1 = liv == 1 ? BEAC_A : BEAC_R, b2 = liv == 0 ? BEAC_W : liv == 1 ? BEAC_A : BEAC_B;
+        for (int k = 0; k < 4; k++) P(M_BOX, W * 0.17f, 0.13f, 0.26f, (k - 1.5f) * W * 0.19f, ry + 0.11f, rz + (liv == 1 ? 0.6f : 0), k < 2 ? b1 : b2)->f |= PF_GLOW;
+        PD(M_BOX, W * 0.7f, 0.4f, 0.1f, 0, 0.8f, L * 0.5f + 0.09f, C3(24, 24, 28));
+        lamps(W * 0.5f, 1.0f, L * 0.5f + 0.01f, -L * 0.5f - 0.01f, 0.3f);
+        for (int s = -1; s <= 1; s += 2) { wheel(s * (W * 0.5f - 0.12f), L * 0.31f, 0.84f, 0.28f, rim); wheel(s * (W * 0.5f - 0.12f), -L * 0.31f, 0.84f, 0.28f, rim); }
+        H = 2.15f;
+        break;
+    }
     default: {   // a bus
         L = 11.0f; W = 2.5f; H = 2.6f;
         rgb_t bc = frand() < 0.4f ? C3(245, 190, 20) : col;
@@ -611,7 +716,7 @@ static void build_vehicle(int kind, Dims *d) {
         break;
     }
     }
-    tag_roles(a0, col, col2);
+    if (!V_EMERGENCY(kind)) tag_roles(a0, col, col2);   // emergency liveries keep their colors when parked
     d->hl = L * 0.5f; d->hw = W * 0.5f; d->hh = H;
 }
 

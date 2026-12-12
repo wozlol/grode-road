@@ -70,7 +70,8 @@ static void start_drive(void) {
     state = ST_PLAY;
 }
 
-static void world_file_save(void);
+static void wlist_key(uint16_t c);
+static void draw_wlist(void);
 static void world_file_load(void);
 static void world_file_poll(void);
 static void handle_key(uint16_t c) {
@@ -82,7 +83,7 @@ static void handle_key(uint16_t c) {
             page_back = ST_TITLE;
             switch (g_row) {
             case GR_DRIVE: start_drive(); break;
-            case GR_CAR: c_row = 0; state = ST_CAR; break;
+            case GR_CAR: c_row = 0; car_back = ST_TITLE; state = ST_CAR; break;
             case GR_SHOP: s_row = 0; state = ST_SHOP; break;
             case GR_WORLD: w_row = 0; state = ST_WORLD; break;
             case GR_SKY: k_row = 0; state = ST_SKY; break;
@@ -100,7 +101,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_DOWN) c_row = (c_row + 1) % CARROW_N;
         else if (c == K_LEFT || c == K_A) garage_step(-1);
         else if (c == K_RIGHT || c == K_D || c == K_ENTER) garage_step(1);
-        else if (c == K_ESC || c == K_M) state = ST_TITLE;
+        else if (c == K_ESC || c == K_M) state = car_back;
         break;
     case ST_PLAY:
         if (c == K_ESC || c == K_M) { state = ST_MENU; m_sel = 0; spot_save(); }
@@ -171,7 +172,7 @@ static void handle_key(uint16_t c) {
         if (c == K_UP) w_row = (w_row + WR_N - 1) % WR_N;
         else if (c == K_DOWN) w_row = (w_row + 1) % WR_N;
         else if (w_row == WR_MAKE && c == K_ENTER) { new_seed(); world_remake = world_dirty = true; }
-        else if (w_row == WR_SAVE && c == K_ENTER) world_file_save();
+        else if (w_row == WR_SAVE && c == K_ENTER) rename_open_world();
         else if (w_row == WR_LOAD && c == K_ENTER) world_file_load();
         else if (c == K_LEFT || c == K_A) world_step(-1);
         else if (c == K_RIGHT || c == K_D || c == K_ENTER) world_step(1);
@@ -181,6 +182,7 @@ static void handle_key(uint16_t c) {
     case ST_STORE: store_key(c); break;
     case ST_COLL: coll_key(c); break;
     case ST_RENAME: rename_key(c); break;
+    case ST_WLIST: wlist_key(c); break;
     case ST_GFX:
         if (c == K_UP) x_row = (x_row + GX_N - 1) % GX_N;
         else if (c == K_DOWN) x_row = (x_row + 1) % GX_N;
@@ -263,7 +265,8 @@ static void game_frame(float dt) {
         if (fabsf(want - vz) < 0.002f) vz = want;
         // behind the car, between the two nearest distances
         float zc = fmaxf(vz, 0); int z0 = (int)zc; if (z0 > 3) z0 = 3;
-        float zt = zc - z0, zd = lerpf(ZD[z0], ZD[z0 + 1], zt), zh = lerpf(ZH[z0], ZH[z0 + 1], zt);
+        float csz = fmaxf(1, cdim.hl / 2.3f);   // a bus or a fire engine: the camera backs off to fit it
+        float zt = zc - z0, zd = lerpf(ZD[z0], ZD[z0 + 1], zt) * csz, zh = lerpf(ZH[z0], ZH[z0 + 1], zt) * (0.4f + 0.6f * csz);
         v3 f = V3(sinf(cyaw), 0, cosf(cyaw));
         v3 te = vadd(pc.p, V3(-f.x * zd, zh, -f.z * zd));
         float gy = floor_at(te.x, te.z, te.y) + 0.7f;
@@ -309,6 +312,7 @@ static void game_frame(float dt) {
     else if (state == ST_STORE) draw_store();
     else if (state == ST_COLL) draw_coll();
     else if (state == ST_RENAME) draw_rename();
+    else if (state == ST_WLIST) draw_wlist();
     else if (!bare) draw_hud();
     if (state == ST_MENU) draw_menu();
     if (state == ST_HELP) draw_help();
@@ -328,7 +332,7 @@ static void progress_load(void) {   // everything saved: the World page, tuning,
     best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); found_mask[0] = (uint32_t)settings_get("gr_found", 0); for (int i = 1; i < 8; i++) { char b[12]; snprintf(b, sizeof b, "gr_found%d", i); found_mask[i] = (uint32_t)settings_get(b, 0); }
     unlocked = settings_get("gr_unl", 0); chests = settings_get("gr_chests", 0);
     outlines = settings_get("gr_edges", 1) != 0;
-    spec.model = settings_get("gr_car", 0) % 4; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;
+    spec_pat = settings_get("gr_pat", 0); spec_patc = settings_get("gr_patc", 1) % 24; spec.model = settings_get("gr_car", 0) % 4; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;
     spec.wing = settings_get("gr_wing", 0) % 3; spec.stripe = settings_get("gr_stripe", 0) % 6;
     if (!opt_ok(1, spec.paint)) spec.paint = 2;
     if (!opt_ok(2, spec.rim)) spec.rim = 0;
