@@ -231,8 +231,17 @@ static void draw_car_page(void) {
 }
 
 // ---------- the menu while driving
-enum { MI_RESUME, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_HELP, MI_EXIT, MI_N };
+enum { MI_RESUME, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_HELP, MI_EXIT, MI_N };
 static int m_sel;
+static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
+    int n = 0;
+    for (int i = 0; i < MI_N; i++) {
+        if (i == MI_LAND && !(fly.on || ufo_holds() || ufo.st == UF_BEAM)) continue;
+        if (i == MI_EXIT && MI_SHOWN < MI_N) continue;
+        out[n++] = i;
+    }
+    return n;
+}
 static void draw_menu(void) {
     darken(0, 0, RW, RH);
     int y0 = 26;   // under the guide arrow
@@ -244,16 +253,18 @@ static void draw_menu(void) {
     text_c(F1, "Paused", RW / 2, 34, GOLD);
     y0 = 54;
 #endif
-    static const char *const MN[MI_N] = {"Resume", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "How to Play", "Exit"};
-    for (int i = 0; i < MI_SHOWN; i++) {
+    static const char *const MN[MI_N] = {"Resume", "Land (Stop Flying)", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "How to Play", "Exit"};
+    int mi[MI_N], mn = menu_items(mi);
+    for (int r = 0; r < mn; r++) {
+        int i = mi[r];
         char b[40];
         if (i == MI_OUTLINES) snprintf(b, sizeof b, "Outlines %s", outlines ? "On" : "Off");
         else if (i == MI_VIEW) { static const char *const VN[7] = {"Hood", "Bumper", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view ? 2 + zoom : hood ? 0 : 1]); }
         else snprintf(b, sizeof b, "%s", MN[i]);
-        int step = (RH - 4 - y0) / MI_SHOWN; if (step > 12) step = 12;
-        int y = y0 + i * step;
-        if (i == m_sel) { gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar()); }
-        text_c(F0, b, RW / 2, y, i == m_sel ? GOLD : WHITE);
+        int step = (RH - 4 - y0) / mn; if (step > 12) step = 12;
+        int y = y0 + r * step;
+        if (r == m_sel) { gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar()); }
+        text_c(F0, b, RW / 2, y, r == m_sel ? GOLD : WHITE);
     }
 }
 static void draw_help(void) {
