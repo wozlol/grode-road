@@ -1,0 +1,19 @@
+{
+    "version": 4,
+    "name": "groderoad.zip",
+    "items": ["GrodeRoad.sh", "groderoad"],
+    "items_opt": [],
+    "attr": {
+        "title": "Grode Road",
+        "porter": ["woz.lol"],
+        "desc": "Low poly driving and destruction in an endless world made as you drive. Cities, mountains, beaches, plains, desert and forest. Smash everything, find treasure, tune your car.",
+        "inst": "Ready to run. No files needed.",
+        "genres": ["racing", "action"],
+        "image": {},
+        "rtr": true,
+        "exp": false,
+        "runtime": [],
+        "reqs": [],
+        "arch": ["aarch64"]
+    }
+}

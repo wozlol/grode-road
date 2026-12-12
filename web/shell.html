@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grode Road</title>
+<meta name="description" content="Grode Road, a procedural driving and destruction game. Drive anywhere, find treasure, smash things. Plays in the browser and on Linux handhelds.">
+<link rel="canonical" href="https://woz.lol/groderoad/">
+<style>
+html, body { margin: 0; height: 100%; background: #000; color: #9a9; font: 13px system-ui, sans-serif; overflow: hidden; }
+#wrap { position: absolute; inset: 0 0 22px 0; display: flex; align-items: center; justify-content: center; }
+canvas { width: min(100vw, calc((100vh - 22px) * 4 / 3)); aspect-ratio: 4 / 3; image-rendering: auto; outline: none; }
+#keys { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="keys">Arrows or WASD drive, Space rocket, Shift handbrake, Caps cruise, V view, H HUD, Tab map, Esc menu. A game pad works too. Change any button in Controls.</div>
+<script>
+var Module = { canvas: document.getElementById('canvas') };
+window.addEventListener('keydown', function (e) { if ([32, 37, 38, 39, 40, 9].indexOf(e.keyCode) >= 0) e.preventDefault(); });
+document.getElementById('canvas').focus();
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

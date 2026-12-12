@@ -1,0 +1,391 @@
+// Text, the dashboard numbers, the garage, the menu, the map and How To Play. Included by groderoad.c.
+
+static const a11_font_t *F0, *F1, *F3;
+static void draw_glyph(const a11_font_t *f, uint16_t cp, int x, int y, uint16_t col) {
+    const uint8_t *g = a11_font_glyph(f, cp);
+    if (!g) return;
+    for (int r = 0; r < f->h; r++) {
+        int yy = y + r;
+        if ((unsigned)yy >= RH) continue;
+        uint16_t bits = f->row_bytes == 1 ? (uint16_t)(g[r] << 8) : (uint16_t)((g[r * 2] << 8) | g[r * 2 + 1]);
+        if (!bits) continue;
+        for (int c = 0; c < f->w; c++) if (bits & (0x8000 >> c)) { int xx = x + c; if ((unsigned)xx < RW) fb[yy * RW + xx] = col; }
+    }
+}
+static int text_w(const a11_font_t *f, const char *s) { return (int)strlen(s) * f->w; }
+static uint16_t mix565(uint16_t a, uint16_t b, float t) {
+    int ar = a >> 11, ag = (a >> 5) & 63, ab = a & 31, br = b >> 11, bg = (b >> 5) & 63, bb = b & 31;
+    return (uint16_t)(((int)(ar + (br - ar) * t) << 11) | ((int)(ag + (bg - ag) * t) << 5) | (int)(ab + (bb - ab) * t));
+}
+static bool neon_text(void);
+// Neon Text: each letter shines white at the top like glass, keeps its color below, with a thin shadow. The graphics chip adds the bloom.
+static void text(const a11_font_t *f, const char *s, int x, int y, uint16_t col) {
+    if (!neon_text()) {
+        for (int i = 0; s[i]; i++) { draw_glyph(f, (uint8_t)s[i], x + i * f->w + 1, y + 1, 0x0000); }
+        for (int i = 0; s[i]; i++) draw_glyph(f, (uint8_t)s[i], x + i * f->w, y, col);
+        return;
+    }
+    for (int i = 0; s[i]; i++) {
+        int gx = x + i * f->w;
+        draw_glyph(f, (uint8_t)s[i], gx + 1, y + 1, 0x0000);
+    }
+    const uint16_t white = 0xFFFF;
+    for (int i = 0; s[i]; i++) {
+        const uint8_t *g = a11_font_glyph(f, (uint8_t)s[i]);
+        if (!g) continue;
+        int gx = x + i * f->w;
+        for (int r = 0; r < f->h; r++) {
+            int yy = y + r;
+            if ((unsigned)yy >= (unsigned)RH) continue;
+            uint16_t bits = f->row_bytes == 1 ? (uint16_t)(g[r] << 8) : (uint16_t)((g[r * 2] << 8) | g[r * 2 + 1]);
+            if (!bits) continue;
+            float k = (float)r / f->h;
+            uint16_t c = k < 0.4f ? mix565(col, white, 0.55f - k) : k > 0.75f ? mix565(col, 0x0000, (k - 0.75f) * 0.8f) : col;   // glass shine on top, deeper at the foot
+            for (int cc = 0; cc < f->w; cc++) if (bits & (0x8000 >> cc)) { int xx = gx + cc; if ((unsigned)xx < (unsigned)RW) fb[yy * RW + xx] = c; }
+        }
+    }
+}
+// The bar behind the chosen row: deep violet with Neon Text so the gold row stands out, dark gold without.
+static uint16_t sel_bar(void) { return neon_text() ? rgb565(54, 16, 70) : rgb565(70, 60, 20); }
+// A glossy bar: a bright line on top, light upper half, the color below.
+static void gloss_rect(int x0, int y0, int x1, int y1, uint16_t col) {
+    if (!neon_text()) { fill_rect(x0, y0, x1, y1, col); return; }
+    int h = y1 - y0;
+    for (int y = y0; y < y1; y++) {
+        float k = h > 1 ? (float)(y - y0) / (h - 1) : 0.5f;
+        uint16_t c = y == y0 ? mix565(col, 0xFFFF, 0.3f) : k < 0.5f ? mix565(col, 0xFFFF, 0.14f - k * 0.2f) : mix565(col, 0x0000, (k - 0.5f) * 0.6f);
+        fill_rect(x0, y, x1, y + 1, c);
+    }
+}
+static void text_c(const a11_font_t *f, const char *s, int cx, int y, uint16_t col) { text(f, s, cx - text_w(f, s) / 2, y, col); }
+static void darken(int x0, int y0, int x1, int y1) {
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > RW) x1 = RW;
+    if (y1 > RH) y1 = RH;
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+        uint16_t p = fb[y * RW + x];
+#ifdef SDLGL
+        if (p == KEY_CLEAR) { fb[y * RW + x] = KEY_DIM; continue; }   // over the 3D view: the graphics chip darkens it
+        if (p == KEY_DIM) continue;
+#endif
+        fb[y * RW + x] = (uint16_t)(((p >> 1) & 0x7BEF) - ((p >> 3) & 0x18E3));   // about 40 percent as bright
+    }
+}
+#define WHITE 0xFFFF
+#define GOLD rgb565(255, 210, 70)
+#define DIM rgb565(160, 160, 160)
+
+// ---------- while driving
+static void draw_arrow(int cx, int cy, float ang, float len, uint16_t col) {
+    float s = sinf(ang), c = cosf(ang);
+    float tipx = cx + s * len, tipy = cy - c * len;
+    float bx = cx - s * len * 0.6f, by = cy + c * len * 0.6f;
+    float lx = bx - c * len * 0.55f, ly = by - s * len * 0.55f, rx = bx + c * len * 0.55f, ry = by + s * len * 0.55f;
+#ifdef SDLGL
+    // Sharp at the full screen resolution: a dark outline, then a notched arrowhead, light on the tip half so the point reads at a glance.
+    (void)lx; (void)ly; (void)rx; (void)ry;
+    float L = len * 1.25f, ox = s, oy = -c, px = c, py = s;   // forward and sideways
+    float tx = cx + ox * L, ty = cy + oy * L, nx = cx - ox * L * 0.25f, ny = cy - oy * L * 0.25f;
+    float wx0 = cx - ox * L * 0.75f - px * L * 0.75f, wy0 = cy - oy * L * 0.75f - py * L * 0.75f, wx1 = cx - ox * L * 0.75f + px * L * 0.75f, wy1 = cy - oy * L * 0.75f + py * L * 0.75f;
+    float k = 1.0f + 2.2f / L;   // the dark outline: the same arrow, 2 canvas pixels bigger, behind
+    #define OUT(X, Y) cx + ((X) - cx) * k, cy + ((Y) - cy) * k
+    gl_hud_tri(OUT(tx, ty), OUT(wx0, wy0), OUT(nx, ny), 0);
+    gl_hud_tri(OUT(tx, ty), OUT(nx, ny), OUT(wx1, wy1), 0);
+    #undef OUT
+    gl_hud_tri(tx, ty, wx0, wy0, nx, ny, col);
+    gl_hud_tri(tx, ty, nx, ny, wx1, wy1, mix565(col, 0x0000, 0.25f));
+    float mx = cx + ox * L * 0.2f, my = cy + oy * L * 0.2f;   // the tip half, bright
+    gl_hud_tri(tx, ty, mx - px * L * 0.42f, my - py * L * 0.42f, mx + px * L * 0.42f, my + py * L * 0.42f, mix565(col, 0xFFFF, 0.45f));
+#else
+    fill_tri_flat(tipx + 1, tipy + 1, lx + 1, ly + 1, rx + 1, ry + 1, 0);
+    fill_tri_flat(tipx, tipy, lx, ly, rx, ry, col);
+#endif
+}
+static void draw_hud(void) {
+    char b[48];
+    snprintf(b, sizeof b, "%d", (int)(fabsf(pc.spd) * 2.237f + 0.5f));
+    text(F1, b, 4, 3, WHITE);
+    text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
+    if (pc.cruise) { char cb[24]; snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); text(F0, cb, 6 + text_w(F1, b) + text_w(F0, "MPH ") + 2, 6, GOLD); }
+    snprintf(b, sizeof b, "%d", mayhem);
+    text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD);
+    snprintf(b, sizeof b, "$%d", coins);
+    text(F0, b, RW - 4 - text_w(F0, b), 15, rgb565(150, 230, 150));
+    if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), 27, msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // points just won, under the score
+    // the arrow to the treasure, with its distance
+    if (chest.on && !pc.dead) {
+        float dx = chest.p.x - pc.p.x, dz = chest.p.z - pc.p.z;
+        float ang = wrap_pi(atan2f(dx, dz) - pc.yaw);
+        draw_arrow(RW / 2, 11, ang, 7, GOLD);
+        int dist = (int)sqrtf(dx * dx + dz * dz);
+        if (dist >= 1000) snprintf(b, sizeof b, "%d.%d km", dist / 1000, dist % 1000 / 100);
+        else snprintf(b, sizeof b, "%d m", dist);
+        text_c(F0, b, RW / 2, 20, GOLD);
+    }
+    // a hit: the screen's edges flash red for a moment, stronger the more damage the car has
+    if (pc.hurt_t < 0.35f && !pc.dead && pc.hp < 100) {
+        uint16_t rc = rgb565(230, 30, 30);
+        int t = 2 + (int)((100 - pc.hp) / 25);
+        fill_rect(0, 0, RW, t, rc); fill_rect(0, RH - t, RW, RH, rc); fill_rect(0, 0, t, RH, rc); fill_rect(RW - t, 0, RW, RH, rc);
+    }
+    // the car's health
+    int w = 56, fill = (int)(pc.hp / 100 * w + 0.5f);
+    uint16_t hc = pc.hp > 55 ? rgb565(90, 220, 90) : pc.hp > 25 ? rgb565(240, 200, 50) : rgb565(240, 60, 50);
+    fill_rect(4, RH - 8, 4 + w + 2, RH - 3, 0);
+    gloss_rect(5, RH - 7, 5 + fill, RH - 4, hc);
+    if (msg_t > 0) text_c(F1, msg, RW / 2, 40, msg_t > 0.3f || ((int)(msg_t * 20) & 1) ? WHITE : DIM);
+    if (pc.dead) { snprintf(b, sizeof b, "Back on the road in %d", (int)(4.99f - pc.dead_t)); text_c(F0, b, RW / 2, RH - 30, WHITE); }
+}
+
+// ---------- the garage, which is also the start screen. The first list only opens things, the Car page holds the choices.
+enum { GR_DRIVE, GR_CAR, GR_SHOP, GR_WORLD, GR_SKY, GR_GFX, GR_CTRL, GR_HELP, GR_EXIT, GR_N };
+#ifdef __EMSCRIPTEN__
+#define MI_SHOWN (MI_N - 1)   // a web page has no Exit
+#define GR_SHOWN (GR_N - 1)
+#else
+#define MI_SHOWN MI_N
+#define GR_SHOWN GR_N
+#endif
+static int g_row, c_row;
+#define CROW_N 5   // Car, Paint, Wheels, Wing, Stripe
+static int opt_count(int row) { return row == 0 ? 3 : row == 1 ? 24 : row == 2 ? 6 : row == 3 ? 3 : 6; }
+static int *opt_ref(int row) { return row == 0 ? &spec.model : row == 1 ? &spec.paint : row == 2 ? &spec.rim : row == 3 ? &spec.wing : &spec.stripe; }
+static bool opt_ok(int row, int v) { return row == 0 ? true : is_unlocked(row == 1 ? 0 : row == 2 ? 1 : row == 3 ? 2 : 3, v); }
+static void spec_save(void) {
+    settings_set("gr_car", spec.model); settings_set("gr_paint", spec.paint); settings_set("gr_rim", spec.rim); settings_set("gr_wing", spec.wing); settings_set("gr_stripe", spec.stripe);
+}
+static void garage_step(int dir) {
+    int *v = opt_ref(c_row), n = opt_count(c_row);
+    for (int k = 0; k < n; k++) {
+        *v = (*v + dir + n) % n;
+        if (opt_ok(c_row, *v)) break;
+    }
+    build_player();
+    spec_save();
+}
+static void tune_save(void);
+static int locked_count(void) {
+    int n = 0;
+    for (int r = 1; r < CROW_N; r++) for (int v = 0; v < opt_count(r); v++) n += !opt_ok(r, v);
+    return n;
+}
+static void draw_garage(void) {
+    char b[64];
+    text_c(F3, "GRODE ROAD", RW / 2, 4, rgb565(255, 190, 60));
+    snprintf(b, sizeof b, "Chests %d   $%d   Best %d", chests, coins, best_mayhem);
+    text_c(F0, b, RW / 2, 30, WHITE);
+    darken(0, 66, RW, RH);
+    static const char *const ROWN[GR_N] = {"Drive", "Car", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "How to Play", "Exit"};
+    for (int r = 0; r < GR_SHOWN; r++) {
+        int y = 70 + r * 12;
+        if (r == g_row) gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar());
+        text_c(F0, r == GR_DRIVE && (driving || have_spot) ? "Back to Driving" : ROWN[r], RW / 2, y, r == g_row ? GOLD : WHITE);
+    }
+}
+static void draw_car_page(void) {
+    char b[64];
+    text_c(F1, "Car", RW / 2, 4, GOLD);
+    darken(0, 100, RW, RH);
+    static const char *const ROWN[CROW_N] = {"Car", "Paint", "Wheels", "Wing", "Stripe"};
+    for (int r = 0; r < CROW_N; r++) {
+        int y = 103 + r * 10;
+        int v = *opt_ref(r);
+        const char *name = r == 0 ? CAR_NAME[v] : r == 1 ? PAINT_NAME[v] : r == 2 ? RIM_NAME[v] : r == 3 ? WING_NAME[v] : STRIPE_NAME[v];
+        uint16_t col = r == c_row ? GOLD : WHITE;
+        text(F0, ROWN[r], 30, y, col);
+        snprintf(b, sizeof b, r == c_row ? "< %s >" : "  %s", name);
+        text(F0, b, 96, y, col);
+    }
+    int lk = locked_count();
+    if (lk) { snprintf(b, sizeof b, "%d more in treasure chests", lk); text_c(F0, b, RW / 2, RH - 10, DIM); }
+    else text_c(F0, "Everything unlocked", RW / 2, RH - 10, DIM);
+}
+
+// ---------- the menu while driving
+enum { MI_RESUME, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_HELP, MI_EXIT, MI_N };
+static int m_sel;
+static void draw_menu(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "Paused", RW / 2, 8, GOLD);
+    static const char *const MN[MI_N] = {"Resume", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "How to Play", "Exit"};
+    for (int i = 0; i < MI_SHOWN; i++) {
+        char b[40];
+        if (i == MI_OUTLINES) snprintf(b, sizeof b, "Outlines %s", outlines ? "On" : "Off");
+        else if (i == MI_VIEW) { static const char *const VN[7] = {"Hood", "Bumper", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view ? 2 + zoom : hood ? 0 : 1]); }
+        else snprintf(b, sizeof b, "%s", MN[i]);
+        int y = 26 + i * 12;
+        if (i == m_sel) { gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar()); }
+        text_c(F0, b, RW / 2, y, i == m_sel ? GOLD : WHITE);
+    }
+}
+static void draw_help(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "How to Play", RW / 2, 4, GOLD);
+    static const char *const K[][2] = {{"Up W", "Gas"}, {"Down S", "Brake, Then Reverse"}, {"Left Right", "Steer, Turn in Place"}, {"Shift", "Handbrake"},
+                                       {"Caps", "Cruise, Down Cancels"}, {"Space Ctrl / Enter", "Fire a Rocket"}, {"V", "Change the View"},
+                                       {"- =", "Hood or Distance"}, {"Tab", "Map"}, {"R", "Back on the Road"}, {"Esc M", "Menu"}};
+    for (int i = 0; i < 11; i++) { text(F0, K[i][0], 4, 22 + i * 12, GOLD); text(F0, K[i][1], 118, 22 + i * 12, WHITE); }
+}
+
+// ---------- the Free Shop: how the car drives, nothing to earn
+static int s_row, page_back;   // page_back: the screen Esc returns to
+static const char *const PRESET_NAME[NPRESET + 1] = {"Stock", "Supercar", "Muscle Car", "Tuner", "Rally", "Electric", "Hypercar", "Monster Truck", "Custom"};
+static const char *const CURVE_NAME[5] = {"Low End Torque", "Even Pull", "Turbo Rush", "Electric Instant", "Truck Steady"};
+static const char *const STEER_NAME[5] = {"Slow", "Easy", "Normal", "Quick", "Sharp"};
+static const char *const SLIDE_NAME[4] = {"Short", "Normal", "Long", "Endless"};
+static const char *const TOUGH_NAME[5] = {"Fragile", "Normal", "Tough", "Tank", "Unbreakable"};
+static const char *const AIR_NAME[3] = {"Off", "Some", "Full"};
+static const char *const ROCKET_NAME[4] = {"Slow", "Normal", "Fast", "Rapid"};
+#define SROW_N (TU_N + 1)   // Preset, then one row for each number
+static void tune_save(void) {
+    settings_set("gr_tp", tune_preset);
+    for (int i = 0; i < TU_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_t%d", i); settings_set(k, tune[i]); }
+}
+static void tune_load(void) {
+    tune_preset = settings_get("gr_tp", 0);
+    if (tune_preset < 0 || tune_preset > NPRESET) tune_preset = 0;
+    for (int i = 0; i < TU_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_t%d", i); int v = settings_get(k, tune[i]); tune[i] = v < 0 || v >= TU_COUNT[i] ? tune[i] : v; }
+}
+static void shop_step(int dir) {
+    if (s_row == 0) {
+        int p = tune_preset >= NPRESET ? (dir > 0 ? 0 : NPRESET - 1) : (tune_preset + dir + NPRESET) % NPRESET;
+        tune_preset = p;
+    } else {
+        int i = s_row - 1, n = TU_COUNT[i];
+        tune[i] = (tune[i] + dir + n) % n;
+        tune_preset = NPRESET;
+    }
+    tune_apply();
+    tune_save();
+}
+static void draw_shop(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "Free Shop", RW / 2, 4, GOLD);
+    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate"};
+    for (int r = 0; r < SROW_N; r++) {
+        char v[32], b[40];
+        int i = r - 1;
+        if (r == 0) snprintf(v, sizeof v, "%s", PRESET_NAME[tune_preset]);
+        else if (i == TU_TOP) snprintf(v, sizeof v, "%d mph", (int)TOP_MPH[tune[i]]);
+        else if (i == TU_ACC || i == TU_GRIP || i == TU_BRAKE) snprintf(v, sizeof v, "%d of %d", tune[i] + 1, TU_COUNT[i]);
+        else if (i == TU_CURVE) snprintf(v, sizeof v, "%s", CURVE_NAME[tune[i]]);
+        else if (i == TU_STEER) snprintf(v, sizeof v, "%s", STEER_NAME[tune[i]]);
+        else if (i == TU_SLIDE) snprintf(v, sizeof v, "%s", SLIDE_NAME[tune[i]]);
+        else if (i == TU_TOUGH) snprintf(v, sizeof v, "%s", TOUGH_NAME[tune[i]]);
+        else if (i == TU_AIR) snprintf(v, sizeof v, "%s", AIR_NAME[tune[i]]);
+        else snprintf(v, sizeof v, "%s", ROCKET_NAME[tune[i]]);
+        int y = 24 + r * 12;
+        uint16_t col = r == s_row ? GOLD : WHITE;
+        text(F0, RN[r], 10, y, col);
+        snprintf(b, sizeof b, r == s_row ? "< %s >" : "  %s", v);
+        text(F0, b, 106, y, col);
+    }
+}
+
+// ---------- the World page: how the land is made. Changes take effect on leaving the page.
+enum { WR_START, WR_FIRST, WR_MAKE = WR_FIRST + WO_N, WR_N };
+static int w_row;
+static bool world_dirty, world_remake;
+static const char *const WO_NAME[WO_N] = {"Hills", "Road Curves", "Ramps", "Bridges", "Road Obstacles", "Traffic", "Scenery", "Area Size", "Saucers"};
+static const char *const WO_STEP[WO_N][5] = {
+    {"Flat", "Low", "Normal", "High", "Huge"}, {"Straight", "Gentle", "Normal", "Twisty", "Wild"}, {"None", "Few", "Some", "Many", "Lots"},
+    {"None", "Few", "Some", "Many", "Every Crossing"}, {"None", "Few", "Some", "Many", "Lots"}, {"None", "Light", "Normal", "Busy", "Heavy"},
+    {"Sparse", "Light", "Normal", "Dense", "Packed"}, {"Tiny", "Small", "Normal", "Large", "Huge"}, {"None", "Rare", "Some", "Many", "Invasion"},
+};
+static void world_save(void) {
+    settings_set("gr_wany", wo_any_start);
+    for (int i = 0; i < WO_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_w%d", i); settings_set(k, wo[i]); }
+}
+static void world_load(void) {
+    wo_any_start = settings_get("gr_wany", 1) != 0;
+    for (int i = 0; i < WO_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_w%d", i); int v = settings_get(k, 2); wo[i] = v < 0 || v > 4 ? 2 : v; }
+}
+static void world_step(int dir) {
+    if (w_row == WR_START) { wo_any_start = !wo_any_start; world_dirty = true; }
+    else if (w_row < WR_MAKE) { int i = w_row - WR_FIRST; wo[i] = (wo[i] + dir + 5) % 5; world_dirty = true; }
+    world_save();
+}
+static void draw_world_page(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "World", RW / 2, 2, GOLD);
+    for (int r = 0; r < WR_N; r++) {
+        char v[32], b[40];
+        const char *name;
+        if (r == WR_START) { name = "Start Area"; snprintf(v, sizeof v, "%s", wo_any_start ? "Anywhere" : "City"); }
+        else if (r == WR_MAKE) { name = world_remake ? "New World Made" : "Make a New World"; v[0] = 0; }
+        else { name = WO_NAME[r - WR_FIRST]; snprintf(v, sizeof v, "%s", WO_STEP[r - WR_FIRST][wo[r - WR_FIRST]]); }
+        int y = 20 + r * 11;
+        uint16_t col = r == w_row ? GOLD : WHITE;
+        text(F0, name, 6, y, col);
+        if (v[0]) { snprintf(b, sizeof b, r == w_row ? "< %s >" : "  %s", v); text(F0, b, 124, y, col); }
+    }
+}
+
+// ---------- the map, drawn a few rows at a time so the screen answers at once
+static uint16_t *map_img;
+static float map_cx, map_cz, map_mpp = 8;
+static int map_row = 9999;   // past the last row: nothing left to draw
+static rgb_t map_color(float x, float z) {
+    static const rgb_t BC[NB] = {C3(150, 150, 146), C3(96, 126, 80), C3(222, 206, 154), C3(130, 176, 80), C3(222, 172, 112), C3(52, 98, 54)};
+    BMix m;
+    biome_mix(x, z, &m);
+    float b = base_h(x, z, &m);
+    if (b < -0.5f && road_dist(x, z, NULL) > 12) return b < -6 ? C3(30, 84, 140) : C3(46, 112, 168);
+    rgb_t c = BC[m.dom];
+    if (m.p.ridge > 20) { float e = clampf(m.p.ridge * 0.5f * (0.5f + 0.5f * fbm2(x * (1 / 300.0f), z * (1 / 300.0f), 2, wseed + 31)) / 60, 0, 1); c = cmix(c, C3(150, 140, 130), e); }
+    return c;
+}
+static void map_open(void) { map_cx = pc.p.x; map_cz = pc.p.z; map_row = 0; }
+static void map_work(int rows) {
+    for (int k = 0; k < rows && map_row < RH; k++, map_row += 2) {
+        for (int x = 0; x < RW; x += 2) {
+            float wx = map_cx + (x - RW / 2) * map_mpp, wz = map_cz - (map_row - RH / 2) * map_mpp;
+            uint16_t c = c565(map_color(wx, wz));
+            for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) map_img[(map_row + dy) * RW + x + dx] = c;
+        }
+    }
+}
+static inline void map_xy(float wx, float wz, float *sx, float *sy) { *sx = RW / 2 + (wx - map_cx) / map_mpp; *sy = RH / 2 - (wz - map_cz) / map_mpp; }
+static void draw_map(void) {
+    memcpy(fb, map_img, (size_t)RW * map_row * 2);
+    if (map_row < RH) fill_rect(0, map_row, RW, RH, rgb565(20, 24, 30));
+    // roads
+    float half = RW / 2 * map_mpp + 50;
+    uint16_t rc = rgb565(60, 60, 64);
+    int k0 = (int)floorf((map_cx - half) / NS_SP + 0.5f) - 1, k1 = (int)floorf((map_cx + half) / NS_SP + 0.5f) + 1;
+    for (int k = k0; k <= k1; k++) {
+        float px = 0, py = 0;
+        for (int i = 0; i <= 44; i++) {
+            float z = map_cz - RH / 2 * map_mpp - 40 + i * (RH * map_mpp + 80) / 44.0f, sx, sy;
+            map_xy(ns_x(k, z), z, &sx, &sy);
+            if (i) { draw_line(px, py, sx, sy, rc); draw_line(px + 1, py, sx + 1, sy, rc); }
+            px = sx; py = sy;
+        }
+    }
+    int j0 = (int)floorf((map_cz - half) / EW_SP + 0.5f) - 1, j1 = (int)floorf((map_cz + half) / EW_SP + 0.5f) + 1;
+    for (int j = j0; j <= j1; j++) {
+        float px = 0, py = 0;
+        for (int i = 0; i <= 56; i++) {
+            float x = map_cx - RW / 2 * map_mpp - 40 + i * (RW * map_mpp + 80) / 56.0f, sx, sy;
+            map_xy(x, ew_z(j, x), &sx, &sy);
+            if (i) { draw_line(px, py, sx, sy, rc); draw_line(px, py + 1, sx, sy + 1, rc); }
+            px = sx; py = sy;
+        }
+    }
+    char b[40];
+    if (chest.on) {
+        float sx, sy;
+        map_xy(chest.p.x, chest.p.z, &sx, &sy);
+        sx = clampf(sx, 4, RW - 5); sy = clampf(sy, 4, RH - 5);
+        uint16_t xc = rgb565(220, 30, 30);
+        for (int d = -1; d <= 1; d++) { draw_line(sx - 4, sy - 4 + d, sx + 4, sy + 4 + d, xc); draw_line(sx - 4, sy + 4 + d, sx + 4, sy - 4 + d, xc); }
+    }
+    float px, py;
+    map_xy(pc.p.x, pc.p.z, &px, &py);
+    draw_arrow((int)px, (int)py, pc.yaw, 5, WHITE);
+    text(F0, "Map", 4, 3, WHITE);
+    if (chest.on) { snprintf(b, sizeof b, "X is %d m away", (int)vlen(vsub(chest.p, pc.p))); text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD); }
+    snprintf(b, sizeof b, "Up Down Zoom   Esc Back");
+    text(F0, b, 4, RH - 14, WHITE);
+}
