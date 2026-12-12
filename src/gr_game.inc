@@ -1072,9 +1072,9 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
 }
 
 // The saucer. Now and then a hovering saucer near the car wakes up, chases it and beams it up, then wanders the land carrying it.
-// Press Handbrake to break free, or hit it with a rocket. While carried, steering turns the car, Gas and Brake tip it up and down, rockets fire where it points.
+// Press Handbrake or Fly to break free, or hit it with a rocket. While carried, steering turns the car, D-pad Up and Down tip it up and down, rockets fire where it points.
 enum { UF_OFF, UF_CHASE, UF_BEAM, UF_CARRY, UF_LEAVE };
-static struct { int st, var; v3 p, v, goal; float t, cool; bool was_hand; } ufo = {.cool = 25};
+static struct { int st, var; v3 p, v, goal; float t, cool, pull; bool was_hand; } ufo = {.cool = 25};   // pull: 0 to 1, how far the car has dragged it down
 static bool ufo_holds(void) { return ufo.st == UF_CARRY; }
 // the top of anything tall near a point, so a low flight passes over it
 static float top_near(float x, float z, float r) {
@@ -1125,7 +1125,7 @@ static void ufo_steer_to(v3 goal, float top, float acc, float dt) {
     float g = ground_h(ufo.p.x, ufo.p.z);
     if (ufo.p.y < g + 8) ufo.p.y = g + 8;
 }
-static void ufo_update(float dt, float gas, float brake, float steer, bool hand) {
+static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt: D-pad Up 1, Down -1
     if (ufo.st == UF_OFF) {
         ufo.cool -= dt;
         if (ufo.cool <= 0 && !pc.dead) { ufo.cool = 3; ufo_wake(); }
@@ -1152,14 +1152,14 @@ static void ufo_update(float dt, float gas, float brake, float steer, bool hand)
     case UF_CHASE:
         ufo_steer_to(vadd(vadd(pc.p, V3(0, 12, 0)), vmul(pc.vel, 0.6f)), 34, 14, dt);
         if (pc.dead || ph > 450 || ufo.t > 50) { ufo.st = UF_LEAVE; ufo.t = 0; }
-        else if (ph < 5 && ufo.p.y - pc.p.y < 18) { ufo.st = UF_BEAM; ufo.t = 0; fly.on = false; }
+        else if (ph < 5 && ufo.p.y - pc.p.y < 18) { ufo.st = UF_BEAM; ufo.t = 0; fly.on = false; ufo.pull = 0; }
         break;
     case UF_BEAM: {   // the car rises into the beam, and can still be torn loose
         ufo_steer_to(vadd(pc.p, V3(0, 12, 0)), 12, 10, dt);
         pc.air = true;
         pc.vy = fminf(pc.vy + 9 * dt + GRAV * dt, 5);
         pc.vel = vadd(pc.vel, vmul(vsub(V3(ufo.v.x, 0, ufo.v.z), pc.vel), fminf(1, dt * 2)));
-        snprintf(msg2, sizeof msg2, "Handbrake Breaks Free"); msg2_t = 0.5f;
+        snprintf(msg2, sizeof msg2, "Handbrake or Fly Breaks Free"); msg2_t = 0.5f;
         if (freed || ph > 14) { ufo_release(); break; }
         if (pc.p.y > ufo.p.y - 5) { ufo.st = UF_CARRY; ufo.t = 0; ufo.goal = pc.p; }
         break;
@@ -1167,18 +1167,23 @@ static void ufo_update(float dt, float gas, float brake, float steer, bool hand)
     case UF_CARRY: {   // it wanders far and high, the car hanging below, steering turns the car to look around
         float gx = ufo.goal.x - ufo.p.x, gz = ufo.goal.z - ufo.p.z;
         if (gx * gx + gz * gz < 40 * 40) { float a = frange(0, 6.28f), d = frange(300, 800); ufo.goal = V3(ufo.p.x + sinf(a) * d, 0, ufo.p.z + cosf(a) * d); }
-        {   // low, about 16 m over the land so the view shows what passes below, and over anything tall ahead
+        // Looking far down while holding Down drags it toward the land, slowly, like a fight. Let go and it drifts back up.
+        if (tilt < 0 && pc.pitch < -0.9f) ufo.pull = fminf(1, ufo.pull + 0.3f * dt);
+        else ufo.pull = fmaxf(0, ufo.pull - 0.2f * dt);
+        {   // about 30 m over the land, higher than flying usually goes but low enough to see what passes below, and over anything tall ahead
             v3 ah = vadd(ufo.p, vmul(V3(ufo.v.x, 0, ufo.v.z), 1.5f));
-            ufo.goal.y = fmaxf(ground_h(ufo.p.x, ufo.p.z) + 16 + 3 * sinf(ufo.t * 0.3f), fmaxf(top_near(ufo.p.x, ufo.p.z, 8), top_near(ah.x, ah.z, 8)) + 10);
+            float gh = ground_h(ufo.p.x, ufo.p.z), tall = fmaxf(top_near(ufo.p.x, ufo.p.z, 8), top_near(ah.x, ah.z, 8)) + 12;
+            float hi = fmaxf(gh + 30 + 3 * sinf(ufo.t * 0.3f), tall), lo = fmaxf(gh + 9, tall);
+            ufo.goal.y = hi - (hi - lo) * ufo.pull;
         }
         ufo_steer_to(ufo.goal, 20, 6, dt);
         pc.yaw += steer * 1.4f * dt;
         pc.p = vadd(ufo.p, V3(sinf(ufo.t * 0.9f) * 0.4f, -5, cosf(ufo.t * 0.7f) * 0.4f));
         pc.vel = V3(ufo.v.x, 0, ufo.v.z); pc.vy = 0; pc.air = true; pc.spd = 0;
-        pc.pitch = clampf(pc.pitch + (gas - brake) * 1.1f * dt, -1.2f, 0.45f);   // look up and down, rockets follow
+        pc.pitch = clampf(pc.pitch + tilt * 1.1f * dt, -1.3f, 0.45f);   // D-pad Up and Down look up and down, rockets follow
         pc.roll += (sinf(ufo.t * 0.8f) * 0.06f - pc.roll) * dt;
         player_W(pc.W);
-        snprintf(msg2, sizeof msg2, "Handbrake Breaks Free"); msg2_t = 0.5f;
+        snprintf(msg2, sizeof msg2, "Handbrake or Fly Breaks Free"); msg2_t = 0.5f;
         if (freed || ufo.t > 75) ufo_release();
         break;
     }

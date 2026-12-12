@@ -115,7 +115,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; } else hood = false; view_save(); }
         else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else hood = true; view_save(); }
         break;
-    case ST_MENU:
+    case ST_MENU: {
         int mi[MI_N], mn = menu_items(mi), it = mi[m_sel < mn ? m_sel : 0];
         if (c == K_UP) m_sel = (m_sel + mn - 1) % mn;
         else if (c == K_DOWN) m_sel = (m_sel + 1) % mn;
@@ -140,6 +140,7 @@ static void handle_key(uint16_t c) {
             }
         }
         break;
+    }
     case ST_MAP:
         if (c == K_UP && map_mpp > 2.5f) { map_mpp *= 0.5f; map_open(); }
         else if (c == K_DOWN && map_mpp < 60) { map_mpp *= 2; map_open(); }
@@ -192,7 +193,7 @@ static void game_frame(float dt) {
         } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
         if (pc.dead) fly.on = false;
         if (pc.cd > 0) pc.cd -= dt;   // rockets reload driving, flying and carried alike
-        ufo_update(dt, gas, brake, st, kdown(K_LSHIFT));
+        ufo_update(dt, (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0), st, kdown(K_LSHIFT));
         if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER)) fire_rocket();
         spot_timer += dt;
         if (spot_timer > 60 && !pc.air) spot_save();
