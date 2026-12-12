@@ -132,7 +132,8 @@ static void draw_hud(void) {
     // the car's health
     int w = 56, fill = (int)(pc.hp / 100 * w + 0.5f);
     uint16_t hc = pc.hp > 55 ? rgb565(90, 220, 90) : pc.hp > 25 ? rgb565(240, 200, 50) : rgb565(240, 60, 50);
-    fill_rect(4, RH - 8, 4 + w + 2, RH - 3, 0);
+    fill_rect(3, RH - 9, 4 + w + 3, RH - 2, rgb565(210, 214, 224));   // a light frame shows how long the bar is when full
+    fill_rect(4, RH - 8, 4 + w + 2, RH - 3, rgb565(34, 34, 42));      // the empty part, dark
     gloss_rect(5, RH - 7, 5 + fill, RH - 4, hc);
     if (msg_t > 0) text_c(F1, msg, RW / 2, 40, msg_t > 0.3f || ((int)(msg_t * 20) & 1) ? WHITE : DIM);
     if (pc.dead) { snprintf(b, sizeof b, "Back on the road in %d", (int)(4.99f - pc.dead_t)); text_c(F0, b, RW / 2, RH - 30, WHITE); }
@@ -172,7 +173,11 @@ static int locked_count(void) {
 }
 static void draw_garage(void) {
     char b[64];
+#ifdef SDLGL
+    gl_title(RW / 2, 8, RW * 0.88f);
+#else
     text_c(F3, "GRODE ROAD", RW / 2, 4, rgb565(255, 190, 60));
+#endif
     snprintf(b, sizeof b, "Chests %d   $%d   Best %d", chests, coins, best_mayhem);
     text_c(F0, b, RW / 2, 30, WHITE);
     darken(0, 66, RW, RH);
