@@ -58,6 +58,7 @@ static void gloss_rect(int x0, int y0, int x1, int y1, uint16_t col) {
     }
 }
 static void text_c(const a11_font_t *f, const char *s, int cx, int y, uint16_t col) { text(f, s, cx - text_w(f, s) / 2, y, col); }
+static int msg2_y(void) { return RW - 7 - text_w(F0, msg2) < RW / 2 + 32 ? 35 : 28; }   // under the score, or lower when a long message would run under the guide arrow box
 static bool dark_top;   // a page darkened the top of the view this frame, so the sharp guide arrow dims with it
 static void darken(int x0, int y0, int x1, int y1) {
     if (y0 <= 20 && x0 <= RW / 2 && x1 >= RW / 2) dark_top = true;
@@ -122,7 +123,7 @@ static void draw_hud(void) {
         snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "$%d", coins);
         int rw = (text_w(F0, m) > text_w(F0, c2) ? text_w(F0, m) : text_w(F0, c2)) + 8;
         gl_glass(RW - rw - 1, 1, RW - 1, 26, 0);
-        if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, 27, RW - 1, 38, 0);
+        if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y() - 1, RW - 1, msg2_y() + 10, 0);
     }
     text(F1, b, 4, 3, WHITE);
     text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
@@ -134,7 +135,7 @@ static void draw_hud(void) {
     text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD);
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 15, rgb565(150, 230, 150));
-    if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), 27, msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // points just won, under the score
+    if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // points just won, under the score
     // the arrow to the treasure, with its distance
     if (chest.on && !pc.dead) {
         float dx = chest.p.x - pc.p.x, dz = chest.p.z - pc.p.z;

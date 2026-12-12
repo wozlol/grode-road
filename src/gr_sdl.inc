@@ -89,6 +89,8 @@ typedef struct { GV *v; int n, cap; } Batch;
 enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_GLOW, BT_SOFT, BT_N };   // BT_SOFT: soft round puffs of smoke, dust and spray, blended over what is behind   // BT_GLOW: soft glows and flares, added to what is behind   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
 static Batch bat[BT_N];
 static int scr_w = 640, scr_h = 480;   // the screen in pixels
+#define RW_MIN 240
+#define RW_MAX 720   // the canvas is 240 tall and 240 to 720 wide, square to three times as wide
 static GLuint prog_c, prog_t, vbo, tex_bg, tex_ov;
 static GLint u_sc_c, u_tex;
 static bool bg_have;
@@ -1138,6 +1140,16 @@ static void main_step(void) {
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT: platform_exit(); break;
+        case SDL_WINDOWEVENT:   // the browser page changed shape: match the canvas to it
+            if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_RESIZED) {
+                SDL_GL_GetDrawableSize(win, &scr_w, &scr_h);
+                int nw = (int)lrintf(240.0f * scr_w / (scr_h > 0 ? scr_h : 1)) & ~1;
+                RW = nw < RW_MIN ? RW_MIN : nw > RW_MAX ? RW_MAX : nw;
+                foc = fminf(RW, RH * 4 / 3.0f) * 0.5f / tanf(36.0f * DEG);
+                midx = RW / 2.0f; midy = RH / 2.0f;
+                map_row = 0;   // redraw the map at the new width
+            }
+            break;
         case SDL_KEYDOWN:
             if (e.key.keysym.scancode == SDL_SCANCODE_F4 && (e.key.keysym.mod & KMOD_ALT)) { platform_exit(); break; }
             if (e.key.keysym.scancode < 512) {
@@ -1215,7 +1227,7 @@ int main(int argc, char **argv) {
     settings_load_all();
     if (settings_get("gr_g3", 1)) { SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1); SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4); }   // Smooth Edges
 #ifdef __EMSCRIPTEN__
-    win = SDL_CreateWindow("Grode Road", 0, 0, 960, 720, SDL_WINDOW_OPENGL);
+    win = SDL_CreateWindow("Grode Road", 0, 0, 960, 720, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);   // the page sets the canvas size
 #else
     SDL_DisplayMode dm;
     int ww = 640, wh = 480;
@@ -1226,7 +1238,7 @@ int main(int argc, char **argv) {
     if (!win && settings_get("gr_g3", 1)) {   // no smooth edges on this screen: try again without
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0); SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
 #ifdef __EMSCRIPTEN__
-        win = SDL_CreateWindow("Grode Road", 0, 0, 960, 720, SDL_WINDOW_OPENGL);
+        win = SDL_CreateWindow("Grode Road", 0, 0, 960, 720, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);   // the page sets the canvas size
 #else
         win = SDL_CreateWindow("Grode Road", 0, 0, ww, wh, SDL_WINDOW_OPENGL | (getenv("GR_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN) | (getenv("GR_HIDE") ? SDL_WINDOW_HIDDEN : 0));
 #endif
@@ -1241,11 +1253,13 @@ int main(int argc, char **argv) {
     SDL_GL_GetDrawableSize(win, &scr_w, &scr_h);
     RH = 240;
     RW = (int)lrintf(240.0f * scr_w / scr_h) & ~1;
+    if (RW < RW_MIN) RW = RW_MIN;
+    if (RW > RW_MAX) RW = RW_MAX;
     SDL_ShowCursor(SDL_DISABLE);
     gl_setup();
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
-    fb_a = calloc((size_t)RW * RH, 2);
-    bg_buf = calloc((size_t)RW * RH, 2);
+    fb_a = calloc((size_t)RW_MAX * RH, 2);   // room for the widest window, the browser page can change shape
+    bg_buf = calloc((size_t)RW_MAX * RH, 2);
     fb = fb_a;
     game_init();
     ctrl_load();
