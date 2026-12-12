@@ -58,7 +58,9 @@ static void gloss_rect(int x0, int y0, int x1, int y1, uint16_t col) {
     }
 }
 static void text_c(const a11_font_t *f, const char *s, int cx, int y, uint16_t col) { text(f, s, cx - text_w(f, s) / 2, y, col); }
+static bool dark_top;   // a page darkened the top of the view this frame, so the sharp guide arrow dims with it
 static void darken(int x0, int y0, int x1, int y1) {
+    if (y0 <= 20 && x0 <= RW / 2 && x1 >= RW / 2) dark_top = true;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if (x1 > RW) x1 = RW;
@@ -196,7 +198,11 @@ static void draw_garage(void) {
     text_c(F3, "GRODE ROAD", RW / 2, 4, rgb565(255, 190, 60));
 #endif
     snprintf(b, sizeof b, "Wins %d   $%d   Best %d", chests, coins, best_mayhem);
+#ifdef SDLGL
+    text_c(F0, b, RW / 2, 8 + (int)(RW * 0.88f * TITLE_H / TITLE_W) + 7, WHITE);   // a little room under the title
+#else
     text_c(F0, b, RW / 2, 30, WHITE);
+#endif
     darken(0, 66, RW, RH);
     static const char *const ROWN[GR_N] = {"Drive", "Car", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "How to Play", "Exit"};
     for (int r = 0; r < GR_SHOWN; r++) {
@@ -229,14 +235,23 @@ enum { MI_RESUME, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX,
 static int m_sel;
 static void draw_menu(void) {
     darken(0, 0, RW, RH);
-    text_c(F1, "Paused", RW / 2, 8, GOLD);
+    int y0 = 26;   // under the guide arrow
+#ifdef SDLGL
+    float th = RW * 0.88f * TITLE_H / TITLE_W;   // the same letter height as the title on the main menu
+    gl_paused(RW / 2, 34, th);   // below the guide arrow and its distance
+    y0 = 34 + (int)th + 9;
+#else
+    text_c(F1, "Paused", RW / 2, 34, GOLD);
+    y0 = 54;
+#endif
     static const char *const MN[MI_N] = {"Resume", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "How to Play", "Exit"};
     for (int i = 0; i < MI_SHOWN; i++) {
         char b[40];
         if (i == MI_OUTLINES) snprintf(b, sizeof b, "Outlines %s", outlines ? "On" : "Off");
         else if (i == MI_VIEW) { static const char *const VN[7] = {"Hood", "Bumper", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view ? 2 + zoom : hood ? 0 : 1]); }
         else snprintf(b, sizeof b, "%s", MN[i]);
-        int y = 26 + i * 12;
+        int step = (RH - 4 - y0) / MI_SHOWN; if (step > 12) step = 12;
+        int y = y0 + i * step;
         if (i == m_sel) { gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar()); }
         text_c(F0, b, RW / 2, y, i == m_sel ? GOLD : WHITE);
     }

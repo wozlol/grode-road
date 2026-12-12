@@ -334,7 +334,6 @@ static GLuint gl_program(const char *vs, const char *fs) {
     if (!ok) SDL_Log("program link failed");
     return p;
 }
-#include "gr_title.h"
 // The title in thin Montserrat, sharp at the full screen size with a soft glow. Asked for by the title screen each frame.
 static const char *VS_A =
     "attribute vec2 a_p; attribute vec2 a_c; uniform vec2 u_sc; varying vec2 v_t;\n"
@@ -342,13 +341,15 @@ static const char *VS_A =
 static const char *FS_A =
     "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec2 v_t; uniform sampler2D u_tex; uniform vec4 u_col;\n"
     "void main() { gl_FragColor = vec4(u_col.rgb, u_col.a * texture2D(u_tex, v_t).a); }\n";
-static GLuint prog_a, tex_title;
+static GLuint prog_a, tex_title, tex_paused;
 static GLint u_sc_a, u_tex_a, u_col_a;
 static float title_x, title_y, title_w;
 static bool title_want;
-static void gl_title(float cx, float y, float w) { title_x = cx; title_y = y; title_w = w; title_want = true; }
+static int title_which;   // 0 GRODE ROAD, 1 PAUSED
+static void gl_title(float cx, float y, float w) { title_x = cx; title_y = y; title_w = w; title_want = true; title_which = 0; }
+static void gl_paused(float cx, float y, float h) { title_x = cx; title_y = y; title_w = h * PAUSED_W / PAUSED_H; title_want = true; title_which = 1; }
 static void title_quad(float ox, float oy, float r, float g, float b, float a) {
-    float h = title_w * TITLE_H / TITLE_W, x0 = title_x - title_w * 0.5f + ox, y0 = title_y + oy, x1 = x0 + title_w, y1 = y0 + h;
+    float h = title_which ? title_w * PAUSED_H / PAUSED_W : title_w * TITLE_H / TITLE_W, x0 = title_x - title_w * 0.5f + ox, y0 = title_y + oy, x1 = x0 + title_w, y1 = y0 + h;
     const float Q[] = {x0, y0, 0, 0, x1, y0, 1, 0, x1, y1, 1, 1, x0, y0, 0, 0, x1, y1, 1, 1, x0, y1, 0, 1};
     glUniform4f(u_col_a, r, g, b, a);
     glBufferData(GL_ARRAY_BUFFER, sizeof Q, Q, GL_STREAM_DRAW);
@@ -362,7 +363,7 @@ static void draw_title_gl(void) {
     glUseProgram(prog_a);
     glUniform2f(u_sc_a, 2.0f / RW, 2.0f / RH);
     glUniform1i(u_tex_a, 0);
-    glBindTexture(GL_TEXTURE_2D, tex_title);
+    glBindTexture(GL_TEXTURE_2D, title_which ? tex_paused : tex_title);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // the glow: soft gold copies around it, added on
@@ -402,6 +403,10 @@ static void gl_setup(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, TITLE_W, TITLE_H, 0, GL_ALPHA, GL_UNSIGNED_BYTE, TITLE_PX);
+    tex_paused = gl_tex();
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, PAUSED_W, PAUSED_H, 0, GL_ALPHA, GL_UNSIGNED_BYTE, PAUSED_PX);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
     GLfloat lr[2] = {1, 1};
     glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, lr);
@@ -513,6 +518,7 @@ static void gl_present(void) {
         glUseProgram(prog_c);
         glUniform2f(u_sc_c, 2.0f / RW, 2.0f / RH);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (dark_top) for (int i = 0; i < bat[BT_HUD].n; i++) { GV *v = &bat[BT_HUD].v[i]; v->r = (uint8_t)(v->r * 2 / 5); v->g = (uint8_t)(v->g * 2 / 5); v->b = (uint8_t)(v->b * 2 / 5); }   // dimmed like the view under a page
         draw_batch(&bat[BT_HUD], GL_TRIANGLES);
         glDisableVertexAttribArray(1);
         glBindTexture(GL_TEXTURE_2D, tex_ov);
@@ -532,6 +538,7 @@ static void gl_present(void) {
 }
 static void gl_begin_frame(void) {
     for (int i = 0; i < BT_N; i++) bat[i].n = 0;
+    dark_top = false;
     txn = 0;
     bg_have = false;
     flash_a = 0;
@@ -610,7 +617,8 @@ static void settings_set(const char *k, int32_t v) {
 
 // ---------- buttons and keys
 // Keys are USB key numbers, the same numbers SDL uses for its scancodes. A handheld's buttons are turned into the same keys.
-// Driving: A gas, B brake, X rocket, Y view, L1 handbrake, R1 cruise, L2 and R2 nearer and farther, Select map, Start menu.
+// Driving: A gas, B brake, X rocket, Y view, L1 handbrake, L2 cruise, R2 nearer, R1 farther, Select map, Start menu, Menu HUD.
+// The shoulders are set for one hand: everything a left thumb and fingers need while the right hand drives.
 // Pages: A choose, B back, D-pad moves. Menu with Start quits from anywhere.
 static bool pad_k[512];
 static SDL_GameController *pad;
@@ -625,7 +633,10 @@ static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "V", 
 #define BT_R2 101
 #define BT_L1R1 102   // L1 and R1 pressed together
 static const int CA_DEF[CA_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
-                                 SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_L2, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSTICK, BT_L1R1};
+                                 BT_L2, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_GUIDE, BT_L1R1};
+// The first defaults, before the one hand layout. A saved button still on its first default moves to the new one, a changed one stays.
+static const int CA_DEF1[CA_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+                                  SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_L2, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSTICK, BT_L1R1};
 static int ca_btn[CA_N];
 // Keys: each action can also have a learned key, kept as gr_k0 on. 0 means only its usual keys. Learned keys count while driving.
 static const uint16_t CA_KDEF[CA_N] = {K_UP, K_DOWN, K_SPACE, K_V, K_LSHIFT, K_CAPS, K_TAB, K_ESC, K_MINUS, K_EQUAL, K_H, K_F};
@@ -655,6 +666,7 @@ static const char *btn_name(int b) {
     case SDL_CONTROLLER_BUTTON_X: return "Y";
     case SDL_CONTROLLER_BUTTON_BACK: return "Select";
     case SDL_CONTROLLER_BUTTON_START: return "Start";
+    case SDL_CONTROLLER_BUTTON_GUIDE: return "Menu";
     case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return "L1";
     case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return "R1";
     case SDL_CONTROLLER_BUTTON_LEFTSTICK: return "L3";
@@ -669,7 +681,17 @@ static const char *btn_name(int b) {
     default: return "None";
     }
 }
-static void ctrl_load(void) { for (int i = 0; i < CA_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_b%d", i); ca_btn[i] = settings_get(k, CA_DEF[i]); snprintf(k, sizeof k, "gr_k%d", i); ca_key[i] = settings_get(k, 0); } }
+static void ctrl_save(void);
+static void ctrl_load(void) {
+    bool old = settings_get("gr_bv", 1) < 2;
+    for (int i = 0; i < CA_N; i++) {
+        char k[8];
+        snprintf(k, sizeof k, "gr_b%d", i); ca_btn[i] = settings_get(k, CA_DEF[i]);
+        if (old && ca_btn[i] == CA_DEF1[i]) ca_btn[i] = CA_DEF[i];
+        snprintf(k, sizeof k, "gr_k%d", i); ca_key[i] = settings_get(k, 0);
+    }
+    if (old) { settings_set("gr_bv", 2); ctrl_save(); }
+}
 static void ctrl_save(void) { for (int i = 0; i < CA_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_b%d", i); settings_set(k, ca_btn[i]); snprintf(k, sizeof k, "gr_k%d", i); settings_set(k, ca_key[i]); } }
 static bool pbtn(int b) {
     if (!pad || b < 0) return false;
@@ -710,7 +732,7 @@ static void wz_cancel(void) { memcpy(ca_btn, wz_bak_b, sizeof ca_btn); memcpy(ca
 static void wz_next(void) { if (++wz_i >= CA_N) { wz_on = false; ctrl_save(); } }
 static void wz_refuse(const char *why) { snprintf(wz_note, sizeof wz_note, "%s", why); wz_note_t = 1.6f; }
 static void wz_button(int b) {
-    if (b == SDL_CONTROLLER_BUTTON_GUIDE) { wz_cancel(); return; }
+    if (b == SDL_CONTROLLER_BUTTON_GUIDE && ca_btn[wz_i] != SDL_CONTROLLER_BUTTON_GUIDE) { wz_cancel(); return; }   // Menu cancels, unless this action is on Menu: then it keeps it
     if (ca_btn[wz_i] == BT_L1R1 && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) && pbtn(BT_L1R1)) { wz_next(); return; }   // L1 and R1 together keep the pair
     if (ca_btn[wz_i] == BT_L1R1 && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) return;   // maybe the first of the pair, wait for the second
     if (b == SDL_CONTROLLER_BUTTON_DPAD_LEFT || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) { wz_refuse("Left and Right Steer, Press Another"); return; }
@@ -764,7 +786,6 @@ static void draw_ctrl_page(void) {
     text(F0, "Quit", 10, y + 36, DIM); text(F0, "Menu + Start", 118, y + 36, DIM); text(F0, "Alt F4", 214, y + 36, DIM);
 }
 static void ctrl_assign(int b) {   // the new button for the waiting row, swapped with any action that had it
-    if (b == SDL_CONTROLLER_BUTTON_GUIDE) return;   // Menu stays for quitting
     for (int i = 0; i < CA_N; i++) if (i != ct_row && ca_btn[i] == b) ca_btn[i] = ca_btn[ct_row];
     ca_btn[ct_row] = b;
     ct_wait = 0;
@@ -793,7 +814,12 @@ static void ctrl_key(uint16_t c) {
 
 static void play_press(int b) {   // a button pressed while driving: the actions that happen once per press
     if (ca_btn[CA_FLY] == BT_L1R1 && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) && pbtn(BT_L1R1)) {
-        if (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER && ca_btn[CA_CRUISE] == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) pc.cruise = false;   // R1 came first and set cruise, take it back
+        int first = b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? SDL_CONTROLLER_BUTTON_RIGHTSHOULDER : SDL_CONTROLLER_BUTTON_LEFTSHOULDER;   // the one pressed first already did its job, take it back
+        if (ca_btn[CA_CRUISE] == first) pc.cruise = false;
+        if (ca_btn[CA_FAR] == first) handle_key(K_MINUS);
+        if (ca_btn[CA_NEAR] == first) handle_key(K_EQUAL);
+        if (ca_btn[CA_VIEW] == first) { view_set(view_idx() + 6); view_save(); }
+        if (ca_btn[CA_HUD] == first) handle_key(K_H);
         handle_key(K_F);
         return;
     }
@@ -809,7 +835,7 @@ static void play_press(int b) {   // a button pressed while driving: the actions
     else if (b == SDL_CONTROLLER_BUTTON_DPAD_DOWN) handle_key(K_DOWN);
 }
 static void pad_button(int b) {
-    if (b == SDL_CONTROLLER_BUTTON_START && pbtn(SDL_CONTROLLER_BUTTON_GUIDE)) { platform_exit(); return; }
+    if (b == SDL_CONTROLLER_BUTTON_START && pbtn(SDL_CONTROLLER_BUTTON_GUIDE)) { if (state == ST_PLAY && ca_btn[CA_HUD] == SDL_CONTROLLER_BUTTON_GUIDE) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); } platform_exit(); return; }   // Menu came first and flipped the HUD, put it back
     if (b == SDL_CONTROLLER_BUTTON_GUIDE && pbtn(SDL_CONTROLLER_BUTTON_START)) { platform_exit(); return; }
     if (state == ST_CTRL && wz_on) { wz_button(b); return; }
     if (state == ST_CTRL && ct_wait) { ctrl_assign(b); return; }

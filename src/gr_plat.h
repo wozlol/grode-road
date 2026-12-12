@@ -26,6 +26,9 @@ static void gl_bg_take(void);
 static void gl_flash(int a);
 static void gl_glass(float x0, float y0, float x1, float y1, int style);
 static void gl_title(float cx, float y, float w);
+static void gl_paused(float cx, float y, float h);
+#include "gr_title.h"
+#include "gr_paused.h"
 static void gl_hud_tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t col);
 static void draw_ctrl_page(void);
 static void ctrl_key(uint16_t c);
