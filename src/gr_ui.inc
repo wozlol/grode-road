@@ -192,26 +192,18 @@ enum { GR_DRIVE, GR_CAR, GR_SHOP, GR_FOUND, GR_WORLD, GR_SKY, GR_GFX, GR_CTRL, G
 #define GR_SHOWN GR_N
 #endif
 static int g_row, c_row;
-#define CARROW_N 5   // Car, Paint, Wheels, Wing, Stripe
+#define CARROW_N 8   // Car, Paint, Wheels, Wing, Stripe, Pattern, Pattern Color, Lights
+static state_t car_back = ST_TITLE;   // where Esc on the Car page goes
 static int opt_count(int row) { return row == 0 ? 4 : row == 1 ? 24 : row == 2 ? 6 : row == 3 ? 3 : 6; }
 static int *opt_ref(int row) { return row == 0 ? &spec.model : row == 1 ? &spec.paint : row == 2 ? &spec.rim : row == 3 ? &spec.wing : &spec.stripe; }
 static bool opt_ok(int row, int v) { return row == 0 ? true : is_unlocked(row == 1 ? 0 : row == 2 ? 1 : row == 3 ? 2 : 3, v); }
 static void spec_save(void) {
     settings_set("gr_car", spec.model); settings_set("gr_paint", spec.paint); settings_set("gr_rim", spec.rim); settings_set("gr_wing", spec.wing); settings_set("gr_stripe", spec.stripe);
 }
-static void garage_step(int dir) {
-    int *v = opt_ref(c_row), n = opt_count(c_row);
-    for (int k = 0; k < n; k++) {
-        *v = (*v + dir + n) % n;
-        if (opt_ok(c_row, *v)) break;
-    }
-    build_player();
-    spec_save();
-}
 static void tune_save(void);
 static int locked_count(void) {
     int n = 0;
-    for (int r = 1; r < CARROW_N; r++) for (int v = 0; v < opt_count(r); v++) n += !opt_ok(r, v);
+    for (int r = 1; r < 5; r++) for (int v = 0; v < opt_count(r); v++) n += !opt_ok(r, v);
     return n;
 }
 static void draw_garage(void) {
@@ -235,25 +227,6 @@ static void draw_garage(void) {
         text_c(F0, r == GR_DRIVE && (driving || have_spot) ? "Back to Driving" : ROWN[r], RW / 2, y, r == g_row ? GOLD : WHITE);
     }
 }
-static void draw_car_page(void) {
-    char b[64];
-    text_c(F1, "Car", RW / 2, 4, GOLD);
-    darken(0, 100, RW, RH);
-    static const char *const ROWN[CARROW_N] = {"Car", "Paint", "Wheels", "Wing", "Stripe"};
-    for (int r = 0; r < CARROW_N; r++) {
-        int y = 103 + r * 10;
-        int v = *opt_ref(r);
-        const char *name = r == 0 ? CAR_NAME[v] : r == 1 ? PAINT_NAME[v] : r == 2 ? RIM_NAME[v] : r == 3 ? WING_NAME[v] : STRIPE_NAME[v];
-        uint16_t col = r == c_row ? GOLD : WHITE;
-        text(F0, ROWN[r], 30, y, col);
-        snprintf(b, sizeof b, r == c_row ? "< %s >" : "  %s", name);
-        text(F0, b, 96, y, col);
-    }
-    int lk = locked_count();
-    if (lk) { snprintf(b, sizeof b, "%d more in treasure chests", lk); text_c(F0, b, RW / 2, RH - 10, DIM); }
-    else text_c(F0, "Everything unlocked", RW / 2, RH - 10, DIM);
-}
-
 // ---------- the menu while driving
 enum { MI_RESUME, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_COLL, MI_HELP, MI_EXIT, MI_N };
 static int m_sel;

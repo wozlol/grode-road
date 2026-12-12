@@ -126,10 +126,15 @@ static float floor_at(float x, float z, float yref) {
 }
 
 // ---------- game state
-typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL, ST_RENAME } state_t;
+typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL, ST_RENAME, ST_WLIST } state_t;
 static state_t state = ST_TITLE;
 static bool driving;   // a drive has started since the program came up
 static CarSpec spec = {0, 2, 0, 0, 0};
+static int spec_pat, spec_patc;   // the garage car's pattern and its color, kept as gr_pat and gr_patc
+static uint8_t pl_pat;            // the pattern drawn on the player's car body now, 0 none
+static rgb_t pl_patc, pl_c1, pl_c2;   // the pattern color, and the two body colors it goes on
+static CarDims cdim_stock;        // the driven car's own numbers before the Shop changes them
+static bool pl_emerg;             // the driven car has emergency lights
 static MPart pcar[48];
 static int pcn;
 static CarDims cdim;
@@ -162,7 +167,7 @@ static const int PRESET[NPRESET][TU_N] = {
 };
 static int nearest(const float *v, int n, float x) { int b = 0; for (int i = 1; i < n; i++) if (fabsf(v[i] - x) < fabsf(v[b] - x)) b = i; return b; }
 static void stock_tune(int *t) {
-    const CarDims *d = &CDIM[spec.model % 4];
+    const CarDims *d = &cdim_stock;
     t[TU_TOP] = nearest(TOP_MPH, 9, d->top * 2.237f); t[TU_ACC] = nearest(ACC_V, 10, d->accel); t[TU_CURVE] = CV_EVEN; t[TU_GRIP] = nearest(GRIP_V, 10, d->grip);
     t[TU_BRAKE] = 3; t[TU_STEER] = 2; t[TU_SLIDE] = 1; t[TU_TOUGH] = 1; t[TU_AIR] = 1; t[TU_ROCKET] = 1;
 }
@@ -206,6 +211,7 @@ static bool hood = true;      // first person: the hood and dashboard are seen. 
 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
 static void store_check(void);
+static void seen_update(void);
 static Site near_st[4];   // the four nearest stores, nearest first, for the guide at the top
 static int near_n;
 static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; }
@@ -317,7 +323,9 @@ typedef struct {
     float tyaw, taxle;
     float bp, br, bz, vbp, vbr, vbz;   // the body on its springs: extra pitch, roll and bounce, and how fast each moves
     float pers, lat, pv, pyaw;   // its driver: 0 calm to 1 wobbly, where in the lane now, last speed and heading
-    uint8_t who, act, brk, sig_i, sig;   // sig_i: the first of its four amber corner lamps, sig: which are lit, 1 left, 2 right, 3 both   // who drives: DR_ below. act: what it is doing now. brk: brake lights on
+    uint32_t uid;   // a number of its own, so a store can sell this very one
+    uint8_t var;    // its look: the same kind and var build the same vehicle in a store
+    uint8_t who, act, brk, sig_i, sig, siren;   // siren: an emergency vehicle on a call, its lights flashing   // sig_i: the first of its four amber corner lamps, sig: which are lit, 1 left, 2 right, 3 both   // who drives: DR_ below. act: what it is doing now. brk: brake lights on
     float act_t, cur, vy, still_t, lat_want;   // time in this act, speed now, up and down speed when knocked loose, time sitting still, where in the lane it steers to
 } Veh;
 enum { DR_CALM, DR_HURRY, DR_TIMID, DR_DREAMY, DR_SHOW, DR_TRUCK };   // who drives: calm, in a hurry, timid, distracted, a show off, a trucker
@@ -397,6 +405,18 @@ static void veh_signal(Veh *v, int side, int i) {   // side: 0 off, -1 left, 1 r
         if (l) q->f |= PF_GLOW; else q->f &= (uint8_t)~PF_GLOW;
     }
 }
+// emergency lights: red, blue, white and amber lamps take turns, two flashes each, then the other side
+static void beacons(MPart *p, int n, float t, bool on) {
+    float ph = fmodf(t, 0.9f);
+    bool a = ph < 0.09f || (ph > 0.18f && ph < 0.27f), b = (ph > 0.45f && ph < 0.54f) || (ph > 0.63f && ph < 0.72f);
+    for (int i = 0; i < n; i++) {
+        rgb_t c = p[i].col;
+        if (c == BEAC_R || c == BEAC_RD) p[i].col = on && a ? BEAC_R : BEAC_RD;
+        else if (c == BEAC_B || c == BEAC_BD) p[i].col = on && b ? BEAC_B : BEAC_BD;
+        else if (c == BEAC_W || c == BEAC_WD) p[i].col = on && b ? BEAC_W : BEAC_WD;
+        else if (c == BEAC_A || c == BEAC_AD) p[i].col = on && (a || b) ? BEAC_A : BEAC_AD;
+    }
+}
 static void veh_loose(Veh *v, v3 push) {
     v->state = 1; v->still_t = 0;
     veh_brakes(v, true);
@@ -409,11 +429,19 @@ static void veh_loose(Veh *v, v3 push) {
 }
 
 // ---------- the player's car
+static bool pc_lights_on(void);
+static bool owned_car_build(void);
 static void build_player(void) {
-    mset(pcar, 48);
-    build_sports(&spec);
-    pcn = cmn;
-    cdim = CDIM[spec.model % 4];
+    pl_emerg = false;
+    if (!owned_car_build()) {
+        mset(pcar, 48);
+        build_sports(&spec);
+        pcn = cmn;
+        cdim = CDIM[spec.model % 4];
+        pl_c1 = pl_c2 = PAINT[spec.paint % 24];
+        pl_pat = (uint8_t)spec_pat; pl_patc = PAINT[spec_patc % 24];
+    }
+    cdim_stock = cdim;
     tune_apply();
 }
 
@@ -772,11 +800,19 @@ static void veh_spawn(void) {
     memset(v, 0, sizeof *v);
     float r = frand();
     bool city = bm.dom == B_CITY;
-    const float KW[V_KINDS] = {14, 8, 5, 14, 7, 7, 5, city ? 7.0f : 3.0f, 7, 10, 6, city ? 2.0f : 5.0f, city ? 5.0f : 2.0f, city ? 2.0f : 0.5f, city ? 2.0f : 0.6f, 2, 3};   // how common each kind is, by the land
+    const float KW[V_KINDS] = {14, 8, 5, 14, 7, 7, 5, city ? 7.0f : 3.0f, 7, 10, 6, city ? 2.0f : 5.0f, city ? 5.0f : 2.0f, city ? 2.0f : 0.5f, city ? 2.0f : 0.6f, 2, 3, city ? 1.4f : 0.8f, city ? 0.8f : 0.5f, city ? 0.6f : 0.35f, 0.6f};   // how common each kind is, by the land
     float tw = 0; for (int k = 0; k < V_KINDS; k++) tw += KW[k];
     int kind = 0; r *= tw; while (kind < V_KINDS - 1 && r >= KW[kind]) r -= KW[kind++];
     mset(v->parts, 34);
-    build_vehicle(kind, &v->d);
+    {   // its look comes from its kind and var alone, so a store can show and sell this same vehicle
+        static uint32_t next_uid = 1;
+        v->uid = next_uid++;
+        v->var = (uint8_t)(rnd32() & 255);
+        uint32_t keep = rng;
+        rng = hash3((uint32_t)kind, v->var, 7771u) | 1u;
+        build_vehicle(kind, &v->d);
+        rng = keep;
+    }
     v->np = (uint8_t)cmn;
     v->kind = (uint8_t)kind;
     if (kind == V_PICKUP && frand() < 0.5f) {
@@ -795,7 +831,8 @@ static void veh_spawn(void) {
     v->axis = (int8_t)axis; v->idx = idx; v->s = s;
     v->dir = (int8_t)(frand() < 0.5f ? 1 : -1);
     bool big = kind == V_BOXTRUCK || kind == V_RV || kind == V_BUS || v->trailer;
-    v->want = v->speed = big || kind == V_ICE || kind == V_TOW ? frange(16, 22) : kind == V_SPORT ? frange(26, 34) : kind == V_MINI || kind == V_CLASSIC ? frange(17, 23) : frange(20, 27);
+    if (V_EMERGENCY(kind)) v->siren = frand() < 0.6f;
+    v->want = v->speed = V_EMERGENCY(kind) ? (v->siren ? (kind == V_FIRE ? frange(22, 26) : frange(27, 33)) : frange(18, 24)) : big || kind == V_ICE || kind == V_TOW ? frange(16, 22) : kind == V_SPORT ? frange(26, 34) : kind == V_MINI || kind == V_CLASSIC ? frange(17, 23) : frange(20, 27);
     v->hp = big ? 160 : 100;
     v->on = 1;
     float lane = 1.8f * v->dir;
@@ -805,6 +842,7 @@ static void veh_spawn(void) {
 }
 
 static void veh_update(float dt) {
+    if (pl_emerg) beacons(pcar, pcn, game_t, pc_lights_on());
     spawn_t -= dt;
     if (spawn_t <= 0) { spawn_t = 0.35f; veh_spawn(); }
     for (int i = 0; i < MAXVEH; i++) {
@@ -817,7 +855,7 @@ static void veh_update(float dt) {
             if (v->pers <= 0) {   // a new driver: who they are, from the kind of vehicle and chance
                 v->pers = 0.01f + frand();
                 float q = frand();
-                v->who = veh_heavy(v) ? DR_TRUCK : v->kind == V_SPORT || v->kind == V_COUPE ? (q < 0.6f ? DR_SHOW : DR_HURRY) : v->kind == V_LIMO || v->kind == V_CLASSIC ? (q < 0.7f ? DR_CALM : DR_TIMID) : q < 0.4f ? DR_CALM : q < 0.62f ? DR_HURRY : q < 0.8f ? DR_TIMID : DR_DREAMY;
+                v->who = V_EMERGENCY(v->kind) && v->siren ? DR_HURRY : veh_heavy(v) ? DR_TRUCK : v->kind == V_SPORT || v->kind == V_COUPE ? (q < 0.6f ? DR_SHOW : DR_HURRY) : v->kind == V_LIMO || v->kind == V_CLASSIC ? (q < 0.7f ? DR_CALM : DR_TIMID) : q < 0.4f ? DR_CALM : q < 0.62f ? DR_HURRY : q < 0.8f ? DR_TIMID : DR_DREAMY;
                 v->speed *= DR_SPD[v->who] * (0.94f + v->pers * 0.12f);
                 v->cur = v->speed; v->pv = v->cur; v->pyaw = v->yaw;
             }
@@ -845,6 +883,11 @@ static void veh_update(float dt) {
                 v->lat_want = (v->who == DR_DREAMY || v->pers > 0.8f ? 0.45f : 0.15f) * sinf(game_t * (0.25f + v->pers * 0.35f) + i * 2.3f);   // drifting a little, the dreamy ones more
                 if (v->who == DR_DREAMY && frand() < dt * 0.05f) { v->act = AC_STARTLE; v->act_t = 0; }   // looks up, brakes for nothing
                 if ((v->who == DR_CALM || v->who == DR_TIMID) && !ahead && frand() < dt * 0.006f) { v->act = AC_PULL; v->act_t = 0; }   // stops by the road a while
+                if (!v->siren) {   // lights flashing behind: move over and let it by, for traffic and for the player
+                    bool yield = pc_lights_on() && !pc.dead && fw < -3 && fw > -50 && fabsf(lt) < 2.6f;
+                    for (int k = 0; k < MAXVEH && !yield; k++) { Veh *o = &veh[k]; if (k == i || !o->on || !o->siren || o->state) continue; v3 d = vsub(o->p, v->p); float ofw = vdot(d, f), olt = vdot(d, r); if (ofw < -3 && ofw > -50 && fabsf(olt) < 2.6f) yield = true; }
+                    if (yield) { v->act = AC_PULL; v->act_t = 0; }
+                }
                 if ((v->who == DR_HURRY || v->who == DR_SHOW) && ahead && !ahead->state && ahead->cur < v->speed - 3 && ad < gap + 20) {   // stuck behind a slow one: pass when the other lane is clear
                     bool clear = !(fw > 0 && fw < 120 && lt < -1 && lt > -6);
                     for (int k = 0; k < MAXVEH && clear; k++) { Veh *o = &veh[k]; if (k == i || !o->on || o == ahead) continue; v3 d = vsub(o->p, v->p); float ofw = vdot(d, f), olt = vdot(d, r); if (ofw > -10 && ofw < 130 && olt < -1 && olt > -6) clear = false; }
@@ -881,6 +924,7 @@ static void veh_update(float dt) {
             v->cur += (want - v->cur) * (1 - expf(-rate * 0.5f * dt));
             veh_brakes(v, v->cur < before - dt * 1.5f || (v->cur < 1 && want < 1));
             float dl = v->lat_want - v->lat;
+            if (V_EMERGENCY(v->kind)) beacons(v->parts, v->np, game_t + i * 0.31f, v->siren);
             veh_signal(v, (v->act == AC_PASS || v->act == AC_PULL || v->act == AC_BACK || v->act == AC_DODGE) && fabsf(dl) > 0.35f ? (dl > 0 ? 1 : -1) : 0, i);   // signals before and while it moves over
             float sp = v->cur * (1 + (v->act == AC_CRUISE ? 0.06f * v->pers * sinf(game_t * 0.3f + i * 1.7f) : 0));   // some ease on and off the gas
             v3 p;
@@ -1576,6 +1620,7 @@ static void world_update(float dt) {
             else if (dx * dx + dz * dz > 60 * 60 && at_key == near_st[0].key) at_key = 0;
         }
         store_check();
+        seen_update();
     }
     if (chest.on && frand() < dt * 6) prt_add(PK_GLINT, vadd(chest.p, V3(frange(-0.6f, 0.6f), 1.2f, frange(-0.6f, 0.6f))), V3(0, frange(1, 3), 0), 0.25f, 0.7f);
     // a banner when the land changes

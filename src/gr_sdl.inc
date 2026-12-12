@@ -7,6 +7,10 @@
 #include <GLES2/gl2.h>
 #else
 #define SDL_USE_BUILTIN_OPENGL_DEFINITIONS 1
+#include <dirent.h>
+#include <sys/stat.h>
+#include <strings.h>
+#include <ctype.h>
 #include <SDL2/SDL_opengles2.h>
 // Every GL function is looked up at start, so the game needs no GL library at build time and runs on any GL ES 2 driver.
 #define GLFUNCS \
@@ -940,7 +944,7 @@ static char *world_file_text(void) {
     o += (size_t)snprintf(b + o, cap - o, "%s\n[settings]\n", WF_HEAD);
     for (int i = 0; i < set_n && o < cap - 64; i++) o += (size_t)snprintf(b + o, cap - o, "%s=%ld\n", set_k[i], (long)set_v[i]);
     o += (size_t)snprintf(b + o, cap - o, "[items]\n");
-    for (int i = 0; i < ncoll && o < cap - 80; i++) o += (size_t)snprintf(b + o, cap - o, "%d %d %d %d %.0f %.0f %s\n", coll[i].cat, coll[i].type, coll[i].var, coll[i].zone, coll[i].ox, coll[i].oz, coll[i].name);
+    for (int i = 0; i < ncoll && o < cap - 80; i++) o += item_line(b + o, cap - o, &coll[i]);
     return b;
 }
 static void progress_load(void);
@@ -960,15 +964,80 @@ static bool world_file_apply(char *t) {   // replaces everything with what the f
     world_remake = true; world_rebuild(); world_remake = false; world_dirty = false;
     return true;
 }
-static void world_file_save(void) {
+// Each save gets a name. The web page downloads it as that name. A handheld or computer keeps it in a worlds folder
+// beside the settings file, and Load lists them all.
+#ifndef __EMSCRIPTEN__
+#define NWL 96
+static char wl_name[NWL][28];
+static int wl_n, wl_sel;
+static void worlds_dir(char *out, size_t n) {
+    const char *home = getenv("GR_HOME");
+    if (home && home[0]) snprintf(out, n, "%s/worlds", home); else snprintf(out, n, "worlds");
+}
+static void world_path(const char *name, char *out, size_t n) {   // only plain letters, digits, spaces, dashes and apostrophes reach the file name
+    char d[1024], clean[28];
+    worlds_dir(d, sizeof d);
+    int k = 0;
+    for (const char *c = name; *c && k < 27; c++) clean[k++] = (isalnum((unsigned char)*c) || *c == ' ' || *c == '-' || *c == '\'') ? *c : '_';
+    clean[k] = 0;
+    snprintf(out, n, "%s/%s.txt", d, clean);
+}
+static int wl_cmp(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
+static void world_list_scan(void) {
+    char d[1024];
+    worlds_dir(d, sizeof d);
+    wl_n = 0;
+    DIR *dir = opendir(d);
+    if (dir) {
+        struct dirent *e;
+        while ((e = readdir(dir)) && wl_n < NWL) {
+            size_t l = strlen(e->d_name);
+            if (e->d_name[0] == '.' || l < 5 || l > 31 || strcasecmp(e->d_name + l - 4, ".txt")) continue;
+            snprintf(wl_name[wl_n], 28, "%.*s", (int)(l - 4), e->d_name);
+            wl_n++;
+        }
+        closedir(dir);
+    }
+    qsort(wl_name, (size_t)wl_n, sizeof wl_name[0], wl_cmp);
+}
+#endif
+static void world_name_next(char *out, size_t n) {   // World 1, World 2, the first name not used yet
+#ifdef __EMSCRIPTEN__
+    snprintf(out, n, "Grode Road World");
+#else
+    for (int k = 1; k < 1000; k++) {
+        char p[1100];
+        snprintf(out, n, "World %d", k);
+        world_path(out, p, sizeof p);
+        FILE *f = fopen(p, "rb");
+        if (!f) return;
+        fclose(f);
+    }
+#endif
+}
+static void world_file_save_as(const char *name) {
     char *b = world_file_text();
     if (!b) return;
 #ifdef __EMSCRIPTEN__
-    web_download("grode-road-world.txt", b);
-    snprintf(wf_msg, sizeof wf_msg, "Saved, Look in Downloads");
+    char fn[40];
+    snprintf(fn, sizeof fn, "%s.txt", name);
+    web_download(fn, b);
+    snprintf(wf_msg, sizeof wf_msg, "Saved %s, Look in Downloads", name);
 #else
-    blob_save("world", b);
-    snprintf(wf_msg, sizeof wf_msg, "Saved as groderoad_world.txt");
+    char d[1024], p[1100], tmp[1110];
+    worlds_dir(d, sizeof d);
+    mkdir(d, 0755);
+    world_path(name, p, sizeof p);
+    FILE *old = fopen(p, "rb");
+    bool was = old != NULL;
+    if (old) fclose(old);
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) { snprintf(wf_msg, sizeof wf_msg, "Could Not Save %s", name); free(b); return; }
+    fwrite(b, 1, strlen(b), f);
+    fclose(f);
+    rename(tmp, p);
+    snprintf(wf_msg, sizeof wf_msg, was ? "Saved Over %s" : "Saved %s", name);
 #endif
     free(b);
 }
@@ -977,10 +1046,55 @@ static void world_file_load(void) {
     web_pick_file();
     snprintf(wf_msg, sizeof wf_msg, "Pick a World File");
 #else
-    char *t = blob_load("world");
-    if (!t) { snprintf(wf_msg, sizeof wf_msg, "No groderoad_world.txt Found"); return; }
-    snprintf(wf_msg, sizeof wf_msg, world_file_apply(t) ? "World File Loaded" : "That File Is Not a World File");
-    free(t);
+    world_list_scan();
+    char *old = blob_load("world");   // the one file the first version kept, shown at the end of the list
+    if (old) { free(old); if (wl_n < NWL) snprintf(wl_name[wl_n++], 28, "%s", "\x01"); }
+    if (!wl_n) { snprintf(wf_msg, sizeof wf_msg, "No Saved Worlds Yet"); return; }
+    if (wl_sel >= wl_n) wl_sel = 0;
+    state = ST_WLIST;
+#endif
+}
+static void wlist_key(uint16_t c) {
+#ifndef __EMSCRIPTEN__
+    if (c == K_UP) wl_sel = (wl_sel + wl_n - 1) % wl_n;
+    else if (c == K_DOWN) wl_sel = (wl_sel + 1) % wl_n;
+    else if (c == K_ENTER) {
+        char *t = NULL;
+        bool first = wl_name[wl_sel][0] == 1;
+        if (first) t = blob_load("world");
+        else {
+            char p[1100];
+            world_path(wl_name[wl_sel], p, sizeof p);
+            FILE *f = fopen(p, "rb");
+            if (f) {
+                fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+                t = malloc((size_t)n + 1);
+                if (t) { size_t got = fread(t, 1, (size_t)n, f); t[got] = 0; }
+                fclose(f);
+            }
+        }
+        state = ST_WORLD;
+        if (!t) { snprintf(wf_msg, sizeof wf_msg, "Could Not Open That World"); return; }
+        if (world_file_apply(t)) snprintf(wf_msg, sizeof wf_msg, "Loaded %s", first ? "Old World File" : wl_name[wl_sel]);
+        else snprintf(wf_msg, sizeof wf_msg, "That File Is Not a World File");
+        free(t);
+    } else if (c == K_ESC || c == K_M || c == K_LEFT) state = ST_WORLD;
+#else
+    (void)c;
+#endif
+}
+#ifndef __EMSCRIPTEN__
+static void row_world(int i, int x0, int x1, int y, bool on) { (void)x1; text(F0, wl_name[i][0] == 1 ? "Old World File" : wl_name[i], x0, y + 1, on ? GOLD : WHITE); }
+#endif
+static void draw_wlist(void) {
+#ifndef __EMSCRIPTEN__
+    darken(0, 0, RW, RH);
+    text_c(F1, "Load World File", RW / 2, 4, GOLD);
+    char b[48];
+    snprintf(b, sizeof b, wl_n == 1 ? "1 saved world" : "%d saved worlds", wl_n);
+    text_c(F0, b, RW / 2, 20, DIM);
+    list_rows(wl_n, wl_sel, 20, RW - 20, 34, (RH - 34 - 26) / 12, row_world);
+    text(F0, "Enter Loads   Esc Back", 10, RH - 12, DIM);
 #endif
 }
 static void world_file_poll(void) {   // a file picked in the browser arrives a moment later
@@ -1467,8 +1581,21 @@ int main(int argc, char **argv) {
             spawn_t = 1e9f;
         }
         if (getenv("GR_FACECHEST") && chest.on) { pc.yaw = atan2f(chest.p.x - pc.p.x, chest.p.z - pc.p.z); player_W(pc.W); }   // test: look toward the treasure
+        if (getenv("GR_OWN")) {   // test: own a car of a kind, kind,var,paint,pattern,lights, and drive it
+            int k = 0, vr = 5, pt = 0, pa = 0, li = 1;
+            sscanf(getenv("GR_OWN"), "%d,%d,%d,%d,%d", &k, &vr, &pt, &pa, &li);
+            Item it; memset(&it, 0, sizeof it);
+            it.type = (uint8_t)(IT_CAR + k % V_KINDS); it.var = (uint8_t)vr; it.cat = CT_CARS; it.paint = (uint8_t)pt; it.pat = (uint8_t)pa; it.patc = 4; it.lights = (uint8_t)li;
+            item_name(&it);
+            if (ncoll < NCOLL) { coll[ncoll++] = it; drive_set(ncoll - 1); }
+        }
         if (getenv("GR_WF")) {   // test: save or load the world file
-            if (!strcmp(getenv("GR_WF"), "save")) world_file_save(); else world_file_load();
+            const char *w = getenv("GR_WF");
+            if (!strncmp(w, "save:", 5)) world_file_save_as(w + 5);
+#ifndef __EMSCRIPTEN__
+            else if (!strncmp(w, "load:", 5)) { world_file_load(); for (int i = 0; i < wl_n; i++) if (!strcmp(wl_name[i], w + 5)) { wl_sel = i; wlist_key(K_ENTER); } }
+#endif
+            else world_file_load();
             SDL_Log("world file: %s, coins %d, collection %d, seed %u", wf_msg, coins, ncoll, wseed);
         }
         if (getenv("GR_STORE")) {   // test: stand in front of the nearest store of a zone, by number, -1 for any
@@ -1489,6 +1616,8 @@ int main(int argc, char **argv) {
                 SDL_Log("store zone %d var %d at %.0f %.0f", st->zone, st->var, st->x, st->z);
                 if (getenv("GR_COINS")) coins = atoi(getenv("GR_COINS"));
                 if (getenv("GR_INSTORE")) {   // test: open the store and press keys: E Enter, D Down, U Up, B Back
+                    for (int k = 0; k < 80; k++) veh_spawn();   // the traffic that would have passed on the way in
+                    seen_update();
                     store_open(st);
                     for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : K_ESC); }
                     SDL_Log("catalog %d things, collection %d, coins %d", ncat, ncoll, coins);
