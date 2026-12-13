@@ -85,6 +85,7 @@ static int RW = 320, RH = 240;   // the canvas for text, menus and the sky. The 
 #define K_MINUS 45
 #define K_EQUAL 46
 #define K_SLASH 56
+#define K_BSLASH 49
 #define K_CAPS 57
 #define K_RIGHT 79
 #define K_LEFT 80
