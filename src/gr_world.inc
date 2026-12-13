@@ -986,8 +986,10 @@ static Chunk *chunks;
 #define NDEAD 1024
 static uint32_t dead_ids[NDEAD];
 static int dead_n, dead_pos;
-static void mark_dead(uint32_t id) { dead_ids[dead_pos] = id; dead_pos = (dead_pos + 1) % NDEAD; if (dead_n < NDEAD) dead_n++; }
-static bool is_dead(uint32_t id) { for (int i = 0; i < dead_n; i++) if (dead_ids[i] == id) return true; return false; }
+static uint32_t dead_seed;   // the world the list belongs to: another world starts with nothing destroyed
+static void dead_check(void) { if (dead_seed != wseed) { dead_seed = wseed; dead_n = dead_pos = 0; } }
+static void mark_dead(uint32_t id) { dead_check(); dead_ids[dead_pos] = id; dead_pos = (dead_pos + 1) % NDEAD; if (dead_n < NDEAD) dead_n++; }
+static bool is_dead(uint32_t id) { dead_check(); for (int i = 0; i < dead_n; i++) if (dead_ids[i] == id) return true; return false; }
 static inline Chunk *chunk_slot(int cx, int cz) { return &chunks[(cz & (CHN - 1)) * CHN + (cx & (CHN - 1))]; }
 
 typedef struct { uint8_t type, w, dmin, dmax, band; } Spawn;   // band: placed at dmin from the road, facing it
