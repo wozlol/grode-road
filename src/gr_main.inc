@@ -59,9 +59,9 @@ static void world_rebuild(void) {
     cur_biome = -1;
     world_dirty = world_remake = false;
 }
-// The View button steps through: first person with the hood, first person from the bumper, then the five chase distances.
-static int view_idx(void) { return view ? 2 + zoom : hood ? 0 : 1; }
-static void view_set(int i) { i = (i % 7 + 7) % 7; view = i >= 2; hood = i == 0; if (view) zoom = i - 2; }
+// Every view in one line, nearest first: the bumper with no car showing, the driver seat with the hood, then five chase distances.
+static int view_idx(void) { return view ? 2 + zoom : hood ? 1 : 0; }
+static void view_set(int i) { i = (i % 7 + 7) % 7; view = i >= 2; hood = i == 1; if (view) zoom = i - 2; }
 static void view_save(void) { settings_set("gr_view", view); settings_set("gr_hood", hood); settings_set("gr_zoom", zoom); }
 static void start_drive(void) {
     build_player();
@@ -114,7 +114,6 @@ static void handle_key(uint16_t c) {
             else say("Cruise Starts at 10 mph");
         }
         else if (c == K_DOWN || (c == K_S && !fly.on)) pc.cruise = false;   // a tap on the brake ends cruise, like a real car. Flying, Brake sinks and Down tips back, so only Down ends it
-        else if (c == K_V) { view_set(view_idx() + 1); view_save(); }
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
         else if (c == K_F || c == K_Y) fly_toggle();
         else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = true; } } else hood = false; view_save(); }   // nearer, all the way into the car

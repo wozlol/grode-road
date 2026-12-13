@@ -55,7 +55,6 @@ What you buy goes into My Collection, in the store and the pause menu, along wit
 | Gas | A | Up or W |
 | Brake and reverse | B | Down or S |
 | Rocket | X | Space |
-| Change view | None | V |
 | Handbrake | L1 | Either Shift |
 | Cruise | L2 | Caps Lock |
 | Camera nearer and farther | R2 and R1 | Minus and Equals |
@@ -65,7 +64,7 @@ What you buy goes into My Collection, in the store and the pause menu, along wit
 | Fly or land | Y | F or Y |
 | Quit | Menu and Start together | Alt F4 |
 
-Change View steps through hood, bumper and five chase distances. Camera Nearer and Farther glide the camera along one line, from far behind the car all the way into the driver seat and back out. Cruise works flying too: it holds your forward speed, Up and Down still take over, and a tap on Down ends it. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
+Camera Nearer and Farther move through every view in one line. Nearest is down at the bumper with no car showing, then the driver seat with the hood in view, then five chase distances out to far behind the car. The View item in the menu steps through the same list. Cruise works flying too: it holds your forward speed, Up and Down still take over, and a tap on Down ends it. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
 
 Every button and key can be changed on the Controls page, in the garage or the menu. Choose a row and press the new button or key. Learn Buttons asks for each action in turn: press the button you want, or the current one to keep it. D-Pad Down leaves an action with no button. Esc or Menu cancels and puts every button back, Backspace goes back a step. Reset to Defaults restores everything.
 
