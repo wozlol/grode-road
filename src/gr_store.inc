@@ -242,12 +242,14 @@ static void store_key(uint16_t c) {
     if (*s >= n) *s = n ? n - 1 : 0;
     if (c == K_UP) list_move(-1, n);
     else if (c == K_DOWN) list_move(1, n);
-    else if (c == K_ESC || c == K_M || c == K_LEFT) {
+    bool showing = (st_lv == 3 && n > 0) || (st_lv == 4 && ncoll > 0);   // an item is shown on these pages: Left and Right turn it instead
+    if (c == K_UP || c == K_DOWN) {}
+    else if (c == K_ESC || c == K_M || (c == K_LEFT && !showing)) {
         if (st_lv == 0) store_close();
         else if (st_lv == 4) st_lv = 0;
         else st_lv--;
         st_sel[3] = st_lv == 4 ? st_sel[3] : st_sel[3];
-    } else if (c == K_ENTER || c == K_RIGHT || c == K_SPACE) {
+    } else if (c == K_ENTER || (c == K_RIGHT && !showing) || c == K_SPACE) {
         if (st_lv == 0) {
             if (*s == 0) { st_lv = 1; st_sel[1] = 0; }
             else if (*s == 1) { st_lv = 4; st_sel[3] = 0; }
@@ -473,7 +475,7 @@ static void coll_key(uint16_t c) {
     if (c == K_ENTER) { if (ncoll && coll[cl_sel].type >= IT_CAR) cl_menu = 0; else rename_open(); return; }
     if (c == K_UP && ncoll) cl_sel = (cl_sel + ncoll - 1) % ncoll;
     else if (c == K_DOWN && ncoll) cl_sel = (cl_sel + 1) % ncoll;
-    else if (c == K_ESC || c == K_M || c == K_LEFT) state = (state_t)page_back;
+    else if (c == K_ESC || c == K_M || (c == K_LEFT && !ncoll)) state = (state_t)page_back;   // with an item showing, Left and Right turn it instead
 }
 // the chosen item, turning in the clear part of the screen
 static void draw_pview(void) {
@@ -511,8 +513,18 @@ static void draw_preview(void) {
     }
     float sc = fminf(1.9f / ex, 3.5f / top);
     v3 pos = vadd(cam_p, vadd(vmul(f, 10), vadd(vmul(r, 3.9f), vmul(u, -2.0f))));
+    // it turns by itself until Left or Right is held, then they turn it, until another item is shown
+    static const Item *pv_last;
+    static float pv_ang, pv_t;
+    static bool pv_hand;
+    float dtt = clampf(game_t - pv_t, 0, 0.1f);
+    pv_t = game_t;
+    if (prev_it != pv_last) { pv_last = prev_it; pv_hand = false; }
+    float turn = (kdown(K_RIGHT) ? 1.0f : 0) - (kdown(K_LEFT) ? 1.0f : 0);
+    if (turn != 0) pv_hand = true;
+    pv_ang += pv_hand ? turn * 2.4f * dtt : 0.8f * dtt;
     float W[9];
-    rot_ypr(game_t * 0.8f, 0, 0, W);
+    rot_ypr(pv_ang, 0, 0, W);
 #ifdef SDLGL
     bias_add = 2048 * 19;   // drawn as if 20 times nearer, so a wall or building between the camera and the preview never hides it
 #endif
