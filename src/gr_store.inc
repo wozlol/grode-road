@@ -211,7 +211,8 @@ static void store_open(const Site *st) {
     pc.spd = 0; pc.vel = V3(0, 0, 0); pc.cruise = false;
     state = ST_STORE;
 }
-static void store_close(void) { st_left = true; st_leave_x = st_cur.x; st_leave_z = st_cur.z; prev_it = NULL; state = ST_PLAY; }
+static void store_close(void) { st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z;   // measured from where the car is when it comes out
+    prev_it = NULL; state = ST_PLAY; }
 static const Site *store_by_door(void) {   // the nearest store when the car is on the ground within 40 m of its front, for Go Into Store in the menu
     if (!near_n || fly.on || pc.dead) return NULL;
     const Site *st = &near_st[0];
