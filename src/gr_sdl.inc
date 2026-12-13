@@ -1727,7 +1727,8 @@ int main(int argc, char **argv) {
             }
         }
         if (getenv("GR_BIRDS")) for (int k = 0; k < 3; k++) birds_flock(pc.p.x + sinf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6), pc.p.z + cosf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6));   // test: flocks just ahead
-        if (getenv("GR_FLY") && !fly.on) fly_toggle();   // test: start flying, after the place is picked
+        if (getenv("GR_FLY") && !fly.on) fly_toggle();
+        if (getenv("GR_MENU")) { static Site ss[160]; int nn = store_near(pc.p.x, pc.p.z, 4200, ss, 160); near_n = 0; for (int i = 0; i < nn; i++) { float d = (ss[i].x - pc.p.x) * (ss[i].x - pc.p.x) + (ss[i].z - pc.p.z) * (ss[i].z - pc.p.z), d0 = near_n ? (near_st[0].x - pc.p.x) * (near_st[0].x - pc.p.x) + (near_st[0].z - pc.p.z) * (near_st[0].z - pc.p.z) : 1e18f; if (d < d0) { near_st[0] = ss[i]; near_n = 1; } } st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z; state = ST_MENU; m_sel = 0; }   // test: the pause menu, as if just out of the store   // test: start flying, after the place is picked
         if (getenv("GR_FACE")) { pc.yaw = atan2f(-0.9f, 0.42f) + atof(getenv("GR_FACE")) - 1; player_W(pc.W); }   // test: face the evening sun, plus an angle
     }
     t_last = t_meter = SDL_GetPerformanceCounter();

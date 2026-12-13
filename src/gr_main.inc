@@ -129,6 +129,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_ENTER) {
             switch (it) {
             case MI_RESUME: state = ST_PLAY; break;
+            case MI_STORE: { const Site *st = store_by_door(); if (st) store_open(st); else state = ST_PLAY; break; }
             case MI_LAND: if (ufo_holds() || ufo.st == UF_BEAM) ufo_release(); else if (fly.on) fly_toggle(); state = ST_PLAY; break;
             case MI_MAP: map_open(); state = ST_MAP; break;
             case MI_GARAGE: state = ST_TITLE; g_row = 0; break;
@@ -202,6 +203,8 @@ static void handle_key(uint16_t c) {
 // One frame: rules, camera, picture. dt is in seconds.
 static void game_frame(float dt) {
     world_file_poll();
+    static bool fire_armed;   // a fire key held from a menu, or pressed while the drive was starting, never fires: it must be let go first
+    if (state != ST_PLAY) fire_armed = false;
     if (state == ST_PLAY) {
         static int test_gas = -1;
         if (test_gas < 0) test_gas = getenv("GR_GAS") ? atoi(getenv("GR_GAS")) : 0;   // test: hold the gas for this many frames
@@ -221,7 +224,9 @@ static void game_frame(float dt) {
         birds_update(dt);
         static int test_fire = -1;
         if (test_fire < 0) test_fire = getenv("GR_FIRE") != NULL;   // test: a rocket every 2 seconds
-        if (kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER) || (test_fire && fmodf(game_t, 2.0f) < 0.02f)) fire_rocket();
+        bool fk = kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER);
+        if (!fk) fire_armed = true;
+        if ((fk && fire_armed) || (test_fire && fmodf(game_t, 2.0f) < 0.02f)) fire_rocket();
         spot_timer += dt;
         if (spot_timer > 60 && !pc.air) spot_save();
     }

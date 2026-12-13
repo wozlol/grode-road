@@ -212,6 +212,12 @@ static void store_open(const Site *st) {
     state = ST_STORE;
 }
 static void store_close(void) { st_left = true; st_leave_x = st_cur.x; st_leave_z = st_cur.z; prev_it = NULL; state = ST_PLAY; }
+static const Site *store_by_door(void) {   // the nearest store when the car is on the ground within 40 m of its front, for Go Into Store in the menu
+    if (!near_n || fly.on || pc.dead) return NULL;
+    const Site *st = &near_st[0];
+    float fx = st->x + sinf(st->yaw) * 10, fz = st->z + cosf(st->yaw) * 10, dx = pc.p.x - fx, dz = pc.p.z - fz;
+    return dx * dx + dz * dz < 40 * 40 ? st : NULL;
+}
 static void store_check(void) {   // stopping in front of a store goes in
     if (!near_n || fly.on || pc.dead) return;
     const Site *st = &near_st[0];

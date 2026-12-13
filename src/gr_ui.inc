@@ -229,12 +229,14 @@ static void draw_garage(void) {
 }
 // ---------- the menu while driving
 static int view_idx(void);
-enum { MI_RESUME, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_COLL, MI_HELP, MI_EXIT, MI_N };
+enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_COLL, MI_HELP, MI_EXIT, MI_N };
 static int m_sel;
+static const Site *store_by_door(void);
 static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
     int n = 0;
     for (int i = 0; i < MI_N; i++) {
         if (i == MI_LAND && !(fly.on || ufo_holds() || ufo.st == UF_BEAM)) continue;
+        if (i == MI_STORE && !store_by_door()) continue;   // only beside a store
         if (i == MI_EXIT && MI_SHOWN < MI_N) continue;
         out[n++] = i;
     }
@@ -251,7 +253,7 @@ static void draw_menu(void) {
     text_c(F1, "Paused", RW / 2, 34, GOLD);
     y0 = 54;
 #endif
-    static const char *const MN[MI_N] = {"Resume", "Land (Stop Flying)", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "Found List", "My Collection", "How to Play", "Exit"};
+    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "Found List", "My Collection", "How to Play", "Exit"};
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
         int i = mi[r];
