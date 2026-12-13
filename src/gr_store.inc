@@ -500,11 +500,50 @@ static void draw_preview(void) {
     }
     else { const Model *m = &lib[prev_it->type][prev_it->var % (lib_nv[prev_it->type] ? lib_nv[prev_it->type] : 1)]; p = m->p; n = m->n; rad = m->rad; hgt = m->hgt; }
     v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
-    float sc = 2.0f / fmaxf(0.3f, fmaxf(rad, hgt * 0.62f));
-    v3 pos = vadd(cam_p, vadd(vmul(f, 10), vadd(vmul(r, 3.9f), vmul(u, -0.4f - hgt * sc * 0.5f))));
+    float ex = 0.3f, top = 0.3f;   // how far it really reaches from its middle and how tall it is, from its parts, so it always fits the box as it turns
+    for (int i = 0; i < n; i++) {
+        float hx = fmaxf(fabsf(p[i].s[0]), fabsf(p[i].s[2])) * 0.5f, hy = fabsf(p[i].s[1]) * 0.5f;
+        float big = fmaxf(hx * 1.42f, hy);   // a turned part may reach a little further
+        float e = sqrtf(p[i].o[0] * p[i].o[0] + p[i].o[2] * p[i].o[2]) + (p[i].R[1] != 0 || p[i].R[3] != 0 ? big : hx * 1.42f);
+        float t = p[i].o[1] + fmaxf(hy, hx);
+        if (e > ex) ex = e;
+        if (t > top) top = t;
+    }
+    float sc = fminf(1.9f / ex, 3.5f / top);
+    v3 pos = vadd(cam_p, vadd(vmul(f, 10), vadd(vmul(r, 3.9f), vmul(u, -2.0f))));
     float W[9];
     rot_ypr(game_t * 0.8f, 0, 0, W);
+#ifdef SDLGL
+    bias_add = 2048 * 19;   // drawn as if 20 times nearer, so a wall or building between the camera and the preview never hides it
+#endif
+    float klr = lt_r, klg = lt_g, klb = lt_b, kne = neon_f, kla = lamp_f;
+    lt_r = lt_g = lt_b = 1.05f; neon_f = 0; lamp_f = 0;   // steady display light, the same by day and night
+    {   // a lightbox around it: a soft floor, back, sides and top, open toward the camera, standing upright and facing it
+        static MPart lbx[6];
+        static int lbn;
+        if (!lbn) {
+            MPart *keep = cm; int kn = cmn, kc = cmcap;
+            mset(lbx, 6);
+            const float B = 2.1f, H = 3.9f, T = 0.06f, Z0 = -1.0f, Z1 = 2.2f, D = Z1 - Z0, ZC = (Z0 + Z1) * 0.5f;
+            P(M_BOX, B * 2, T, D, 0, -T * 0.5f, ZC, C3(84, 88, 100));                    // floor
+            P(M_BOX, B * 2, T * 0.7f, 0.1f, 0, 0.012f, Z0 + 0.05f, C3(200, 168, 100));   // a thin gold edge along the front of the floor
+            P(M_BOX, B * 2, H, T, 0, H * 0.5f, Z1, C3(138, 146, 164));                   // back
+            P(M_BOX, T, H, D, -B, H * 0.5f, ZC, C3(122, 130, 148));                      // sides
+            P(M_BOX, T, H, D, B, H * 0.5f, ZC, C3(122, 130, 148));
+            P(M_BOX, B * 2, T, D, 0, H + T * 0.5f, ZC, C3(148, 154, 170));               // top
+            lbn = cmn;
+            cm = keep; cmn = kn; cmcap = kc;
+        }
+        float LW[9];
+        rot_ypr(atan2f(f.x, f.z), 0, 0, LW);
+        bool ks = tx_skip;
+        tx_skip = true;
+        draw_model(lbx, lbn, LW, pos, 1, 9, 0, false, lbn);
+        tx_skip = ks;
+    }
     draw_model(p, n, W, pos, sc, 9, 0, false, n);
+    bias_add = 0;
+    lt_r = klr; lt_g = klg; lt_b = klb; neon_f = kne; lamp_f = kla;
 }
 
 // ---------- driving a car from My Collection

@@ -303,7 +303,9 @@ static inline uint16_t shade_glow(rgb_t c, float fg) {   // lamps and fire: thei
 }
 
 // A face in camera space, cut at the near plane, then filled. bias moves it nearer in depth steps, for road paint and stripes.
+static int bias_add;   // added to every face's depth bias, the store preview uses it to stay in front of the world
 static void put_tri(v3 a, v3 b, v3 c, uint16_t col, uint16_t ecol, uint8_t ef, int bias) {
+    bias += bias_add;
     v3 P[4];
     float U[4], Vt[4], S[4];
     int n = 0;
