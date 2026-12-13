@@ -116,7 +116,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_DOWN || (c == K_S && !fly.on)) pc.cruise = false;   // a tap on the brake ends cruise, like a real car. Flying, Brake sinks and Down tips back, so only Down ends it
         else if (c == K_V) { view_set(view_idx() + 1); view_save(); }
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
-        else if (c == K_F) fly_toggle();
+        else if (c == K_F || c == K_Y) fly_toggle();
         else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = true; } } else hood = false; view_save(); }   // nearer, all the way into the car
         else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else if (!hood) hood = true; else { view = 1; zoom = 0; } view_save(); }   // farther, out of the car to behind it
         break;

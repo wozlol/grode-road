@@ -55,19 +55,19 @@ What you buy goes into My Collection, in the store and the pause menu, along wit
 | Gas | A | Up or W |
 | Brake and reverse | B | Down or S |
 | Rocket | X | Space |
-| Change view | Y | V |
+| Change view | None | V |
 | Handbrake | L1 | Either Shift |
 | Cruise | L2 | Caps Lock |
 | Camera nearer and farther | R2 and R1 | Minus and Equals |
 | Map | Select | Tab |
 | Menu | Start | Esc |
 | HUD on or off | Menu | H |
-| Fly or land | L1 and R1 together | F |
+| Fly or land | Y | F or Y |
 | Quit | Menu and Start together | Alt F4 |
 
 Change View steps through hood, bumper and five chase distances. Camera Nearer and Farther glide the camera along one line, from far behind the car all the way into the driver seat and back out. Cruise works flying too: it holds your forward speed, Up and Down still take over, and a tap on Down ends it. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
 
-Every button and key can be changed on the Controls page, in the garage or the menu. Choose a row and press the new button or key. Learn Buttons asks for each action in turn: press the button you want, or the current one to keep it. Esc or Menu cancels and puts every button back, Backspace goes back a step. Reset to Defaults restores everything.
+Every button and key can be changed on the Controls page, in the garage or the menu. Choose a row and press the new button or key. Learn Buttons asks for each action in turn: press the button you want, or the current one to keep it. D-Pad Down leaves an action with no button. Esc or Menu cancels and puts every button back, Backspace goes back a step. Reset to Defaults restores everything.
 
 ## Cars
 
@@ -75,7 +75,7 @@ Pick a car in the garage: Steel Wedge, Low Wedge, Wide Strakes, or The Fin, a lo
 
 ## Flying
 
-Press L1 and R1 together, or F, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Press the same buttons again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer.
+Press Y, or F or Y on a keyboard, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Press it again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer.
 
 Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
