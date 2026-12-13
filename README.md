@@ -82,6 +82,18 @@ Cities sometimes have a parking garage with two to four open decks. The ramps ru
 
 Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. The HUD says Saucer Has You while it carries you. It carries you about 30 m up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.
 
+## Little Things
+
+- Things you blow up stay gone while you play, even if you drive away and come back. The game remembers the last 1,024. The next time you start the game, everything is back, and a new world starts with nothing destroyed.
+- Each world is made from one world number. The same number always makes the same roads, towns, buildings and animals, which is how a world file brings back your world exactly.
+- Every building, tree and plant is one of 32 shapes for its kind, then stretched and tinted on its own, so no two look quite alike.
+- Colors come from 28 hand picked color schemes, and a thing with two colors never gets the same one twice.
+- Each traffic light crossing runs its own 24 second cycle, 9 seconds green and 3 yellow each way, starting at its own time so the next crossing is never in step.
+- Upscale and run-down parts of a city come from a slow pattern laid over the land, so a city shifts from one to the other over a few blocks.
+- The cars a store sells are the very cars seen driving near it. Buy one and it leaves the road.
+- Each animal look has its own old fashioned name, so the same cow is always Mabel.
+- Highway traffic drives a quarter faster than on the other roads.
+
 ## Settings
 
 The Graphics page sets Draw Distance, Detail, Auto Quality (eases off when frames run late), Smooth Edges, HUD, the Frame Meter, Neon Text, Glass HUD, Art Texture, Realism and Screen Shake. Art Texture puts patterns on everything: Fabric (the default) is woven, quilted, dotted, striped, tartan, honeycomb, wavy, starry, hearts, rainbow, tie-dye, animal markings like leopard spots, giraffe and cow patches, tiger stripes, snake scales and feathers, fins, leaves, and sometimes wild cloth with satin, sequin and patent shine, and now and then a pattern that slowly breathes, ripples or pulses, Realistic is asphalt, grass, brick, bark, glass and paint, and None is plain flat color. Realism adds a smooth glow around bright lights, a wet lens in waves of heavy rain, a filmic color curve, soft edged light pools and headlight beams, misty smoke and spray, and darker corners: Off 0/3 is the plain look, Soft 1/3 is the handheld default, Rich 2/3 goes further and Max 3/3 is the default on the web. Screen Shake is Off, Low (the default), Medium or Max: Low and Medium keep small knocks nearly still and shake hard only on the worst hits, Max shakes on every hit. Roads sit on a low bank with gravel shoulders. The World page can Save World File and Load World File: one text file with every setting, your world, coins, finds and collection. Save asks for a name, so you can keep as many worlds as you like. On the web it saves to your Downloads under that name and Load asks for the file. On a handheld each world is a file in the `worlds` folder inside the `groderoad` folder, and Load lists them all to pick from. Sky and Weather sets time of day, weather and the night look. World sets how hilly, curvy and busy the land is. Settings are saved on the handheld, or in your browser on the web.
