@@ -116,6 +116,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_DOWN || (c == K_S && !fly.on)) pc.cruise = false;   // a tap on the brake ends cruise, like a real car. Flying, Brake sinks and Down tips back, so only Down ends it
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
         else if (c == K_F || c == K_Y) fly_toggle();
+        else if (c == K_ENTER && !fly.on) fly_toggle();   // Enter takes off, then climbs while held. It never lands, Backslash does
         else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = true; } } else hood = false; view_save(); }   // nearer, all the way into the car
         else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else if (!hood) hood = true; else { view = 1; zoom = 0; } view_save(); }   // farther, out of the car to behind it
         break;
@@ -213,7 +214,9 @@ static void game_frame(float dt) {
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
         if (fly.on) {   // flying: arrows or D-pad tip the nose, Gas climbs and Brake sinks
             float pin = (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);
-            fly_update(dt, pin, st, kdown(K_W) ? 1.0f : 0, kdown(K_S) ? 1.0f : 0);
+            bool up = kdown(K_W) || kdown(K_ENTER), down = kdown(K_S) || kdown(K_BSLASH);   // Enter and Backslash climb and sink too, for one hand on the right of the keyboard
+            fly_update(dt, pin, st, up ? 1.0f : 0, down ? 1.0f : 0);
+            if (kdown(K_BSLASH) && !kdown(K_ENTER) && pc.p.y < floor_at(pc.p.x, pc.p.z, pc.p.y + 1) + 2.4f) fly_toggle();   // Backslash held all the way down lands
         } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
         static int test_hand = -1;
         if (test_hand < 0) test_hand = getenv("GR_HAND") != NULL;   // test: show the handbrake as held
@@ -224,7 +227,7 @@ static void game_frame(float dt) {
         birds_update(dt);
         static int test_fire = -1;
         if (test_fire < 0) test_fire = getenv("GR_FIRE") != NULL;   // test: a rocket every 2 seconds
-        bool fk = kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH) || kdown(K_ENTER);
+        bool fk = kdown(K_SPACE) || kdown(K_LCTRL) || kdown(K_SLASH);
         if (!fk) fire_armed = true;
         if ((fk && fire_armed) || (test_fire && fmodf(game_t, 2.0f) < 0.02f)) fire_rocket();
         spot_timer += dt;

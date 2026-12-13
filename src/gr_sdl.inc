@@ -1131,7 +1131,7 @@ static bool kdown(uint16_t c);
 // Button numbers are SDL's, 100 and 101 are the L2 and R2 triggers. SDL's B is the right button, marked A on Nintendo style handhelds.
 enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_FLY, CA_N };
 static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off", "Fly or Land"};
-static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "Either Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F or Y"};
+static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "Either Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F, Y or Enter"};
 #define BT_L2 100
 #define BT_R2 101
 #define BT_L1R1 102   // L1 and R1 pressed together
@@ -1141,7 +1141,7 @@ static int ca_btn[CA_N];
 // Keys: each action can also have a learned key, kept as gr_k0 on. 0 means only its usual keys. Learned keys count while driving.
 static const uint16_t CA_KDEF[CA_N] = {K_UP, K_DOWN, K_SPACE, K_LSHIFT, K_CAPS, K_TAB, K_ESC, K_MINUS, K_EQUAL, K_H, K_F};
 static int ca_key[CA_N];
-static bool ka_match(int a, uint16_t c) { return c == CA_KDEF[a] || (a == CA_FLY && c == K_Y) || (a == CA_GAS && c == K_W) || (a == CA_BRAKE && c == K_S) || (a == CA_ROCKET && (c == K_LCTRL || c == K_SLASH || c == K_ENTER)); }
+static bool ka_match(int a, uint16_t c) { return c == CA_KDEF[a] || (a == CA_FLY && c == K_Y) || (a == CA_GAS && c == K_W) || (a == CA_BRAKE && c == K_S) || (a == CA_ROCKET && (c == K_LCTRL || c == K_SLASH)); }
 static int key_owner(int sc) { for (int a = 0; a < CA_N; a++) if (ca_key[a] && ca_key[a] == sc) return a; return -1; }
 static bool kdown(uint16_t c) {
     if (c >= 512) return false;
@@ -1423,6 +1423,7 @@ static void main_step(void) {
             if (e.key.keysym.scancode < 512) {
                 int sc = e.key.keysym.scancode, o = state == ST_PLAY ? key_owner(sc) : -1;
                 if (e.key.repeat && state == ST_CTRL) break;
+                if (e.key.repeat && state == ST_PLAY && sc == K_ENTER) break;   // Enter held from a menu never takes off by itself
                 handle_key((uint16_t)(o >= 0 ? CA_KDEF[o] : sc));   // a learned key does its action's job while driving
             }
             break;

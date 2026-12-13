@@ -222,7 +222,7 @@ static void store_check(void) {   // stopping in front of a store goes in
     if (!near_n || fly.on || pc.dead) return;
     const Site *st = &near_st[0];
     float fx = st->x + sinf(st->yaw) * 10, fz = st->z + cosf(st->yaw) * 10, dx = pc.p.x - fx, dz = pc.p.z - fz;
-    if (st_left) { float lx = pc.p.x - st_leave_x, lz = pc.p.z - st_leave_z; if (lx * lx + lz * lz > 40 * 40) st_left = false; return; }
+    if (st_left) { float lx = pc.p.x - st_leave_x, lz = pc.p.z - st_leave_z; if (lx * lx + lz * lz > 12 * 12) st_left = false; return; }   // a few car lengths away and back in front goes in again
     if (dx * dx + dz * dz < 9 * 9 && fabsf(pc.spd) < 3) store_open(st);
 }
 static int sub_items(Item **out) {   // the items of the chosen kind
