@@ -228,6 +228,7 @@ static void draw_garage(void) {
     }
 }
 // ---------- the menu while driving
+static int view_idx(void);
 enum { MI_RESUME, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_COLL, MI_HELP, MI_EXIT, MI_N };
 static int m_sel;
 static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
@@ -256,7 +257,7 @@ static void draw_menu(void) {
         int i = mi[r];
         char b[40];
         if (i == MI_OUTLINES) snprintf(b, sizeof b, "Outlines %s", outlines ? "On" : "Off");
-        else if (i == MI_VIEW) { static const char *const VN[7] = {"Hood", "Bumper", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view ? 2 + zoom : hood ? 0 : 1]); }
+        else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else snprintf(b, sizeof b, "%s", MN[i]);
         int step = (RH - 4 - y0) / mn; if (step > 12) step = 12;
         int y = y0 + r * step;
@@ -288,8 +289,8 @@ static void draw_help(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "How to Play", RW / 2, 4, GOLD);
     static const char *const K[][2] = {{"Up W", "Gas"}, {"Down S", "Brake, Then Reverse"}, {"Left Right", "Steer, Turn in Place"}, {"Shift", "Handbrake"},
-                                       {"Caps", "Cruise, Down Cancels"}, {"Space Ctrl / Enter", "Fire a Rocket"}, {"V", "Change the View"},
-                                       {"- =", "Hood or Distance"}, {"Tab", "Map"}, {"R", "Back on the Road"}, {"Esc M", "Menu"}};
+                                       {"Caps", "Cruise, Down Cancels"}, {"Space Ctrl / Enter", "Fire a Rocket"}, {"F Y", "Fly or Land"},
+                                       {"- =", "View Nearer or Farther"}, {"Tab", "Map"}, {"R", "Back on the Road"}, {"Esc M", "Menu"}};
     for (int i = 0; i < 11; i++) { text(F0, K[i][0], 4, 22 + i * 12, GOLD); text(F0, K[i][1], 118, 22 + i * 12, WHITE); }
 }
 

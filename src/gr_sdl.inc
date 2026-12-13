@@ -1112,7 +1112,7 @@ static void settings_set(const char *k, int32_t v) {
 
 // ---------- buttons and keys
 // Keys are USB key numbers, the same numbers SDL uses for its scancodes. A handheld's buttons are turned into the same keys.
-// Driving: A gas, B brake, X rocket, Y fly, L1 handbrake, L2 cruise, R2 nearer, R1 farther, Select map, Start menu, Menu HUD. Change View has no button, V on a keyboard.
+// Driving: A gas, B brake, X rocket, Y fly, L1 handbrake, L2 cruise, R2 nearer, R1 farther, Select map, Start menu, Menu HUD.
 // The shoulders are set for one hand: everything a left thumb and fingers need while the right hand drives.
 // Pages: A choose, B back, D-pad moves. Menu with Start quits from anywhere.
 static bool pad_k[512];
@@ -1121,20 +1121,17 @@ static int16_t stick_x;
 static bool kdown(uint16_t c);
 // The driving actions and the button each one is on. Changed on the Controls page, kept as gr_b0 to gr_b9.
 // Button numbers are SDL's, 100 and 101 are the L2 and R2 triggers. SDL's B is the right button, marked A on Nintendo style handhelds.
-enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_VIEW, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_FLY, CA_N };
-static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Change View", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off", "Fly or Land"};
-static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "V", "Either Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F or Y"};
+enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_FLY, CA_N };
+static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off", "Fly or Land"};
+static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "Either Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F or Y"};
 #define BT_L2 100
 #define BT_R2 101
 #define BT_L1R1 102   // L1 and R1 pressed together
-static const int CA_DEF[CA_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, -1, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+static const int CA_DEF[CA_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
                                  BT_L2, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_GUIDE, SDL_CONTROLLER_BUTTON_X};
-// The first defaults, before the one hand layout. A saved button still on its first default moves to the new one, a changed one stays.
-static const int CA_DEF1[CA_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
-                                  SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_L2, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSTICK, BT_L1R1};
 static int ca_btn[CA_N];
 // Keys: each action can also have a learned key, kept as gr_k0 on. 0 means only its usual keys. Learned keys count while driving.
-static const uint16_t CA_KDEF[CA_N] = {K_UP, K_DOWN, K_SPACE, K_V, K_LSHIFT, K_CAPS, K_TAB, K_ESC, K_MINUS, K_EQUAL, K_H, K_F};
+static const uint16_t CA_KDEF[CA_N] = {K_UP, K_DOWN, K_SPACE, K_LSHIFT, K_CAPS, K_TAB, K_ESC, K_MINUS, K_EQUAL, K_H, K_F};
 static int ca_key[CA_N];
 static bool ka_match(int a, uint16_t c) { return c == CA_KDEF[a] || (a == CA_FLY && c == K_Y) || (a == CA_GAS && c == K_W) || (a == CA_BRAKE && c == K_S) || (a == CA_ROCKET && (c == K_LCTRL || c == K_SLASH || c == K_ENTER)); }
 static int key_owner(int sc) { for (int a = 0; a < CA_N; a++) if (ca_key[a] && ca_key[a] == sc) return a; return -1; }
@@ -1179,20 +1176,33 @@ static const char *btn_name(int b) {
 }
 static void ctrl_save(void);
 static void ctrl_load(void) {
-    bool old = settings_get("gr_bv", 1) < 2;
-    for (int i = 0; i < CA_N; i++) {
+    int bv = settings_get("gr_bv", 1);
+    if (bv >= 4) {
+        for (int i = 0; i < CA_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_b%d", i); ca_btn[i] = settings_get(k, CA_DEF[i]); snprintf(k, sizeof k, "gr_k%d", i); ca_key[i] = settings_get(k, 0); }
+        return;
+    }
+    // Saved in an older order, with Change View fourth and Fly last: moved to the new order, and buttons still on old defaults to the new ones
+    enum { O_VIEW = 3, O_FLY = 11, O_N = 12 };
+    static const int OD1[O_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+                                 SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_L2, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSTICK, BT_L1R1};   // the first layout
+    static const int OD2[O_N] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+                                 BT_L2, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, BT_R2, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_GUIDE, BT_L1R1};   // the one hand layout
+    int ob[O_N], ok[O_N];
+    for (int i = 0; i < O_N; i++) {
         char k[8];
-        snprintf(k, sizeof k, "gr_b%d", i); ca_btn[i] = settings_get(k, CA_DEF[i]);
-        if (old && ca_btn[i] == CA_DEF1[i]) ca_btn[i] = CA_DEF[i];
-        snprintf(k, sizeof k, "gr_k%d", i); ca_key[i] = settings_get(k, 0);
+        snprintf(k, sizeof k, "gr_b%d", i); ob[i] = settings_get(k, OD2[i]);
+        if (bv < 2 && ob[i] == OD1[i]) ob[i] = OD2[i];
+        snprintf(k, sizeof k, "gr_k%d", i); ok[i] = settings_get(k, 0);
     }
-    if (old) { settings_set("gr_bv", 2); ctrl_save(); }
-    if (settings_get("gr_bv", 1) < 3) {   // Fly moved from L1 and R1 together to Y, and Change View to no button, when they were still on those defaults
+    if (bv < 3) {   // Fly moved from L1 and R1 together to Y when nothing else had Y
         bool y_free = true;
-        for (int i = 0; i < CA_N; i++) if (i != CA_VIEW && i != CA_FLY && ca_btn[i] == SDL_CONTROLLER_BUTTON_X) y_free = false;
-        if (ca_btn[CA_FLY] == BT_L1R1 && y_free) { ca_btn[CA_FLY] = SDL_CONTROLLER_BUTTON_X; if (ca_btn[CA_VIEW] == SDL_CONTROLLER_BUTTON_X) ca_btn[CA_VIEW] = -1; }
-        settings_set("gr_bv", 3); ctrl_save();
+        for (int i = 0; i < O_N; i++) if (i != O_VIEW && i != O_FLY && ob[i] == SDL_CONTROLLER_BUTTON_X) y_free = false;
+        if (ob[O_FLY] == BT_L1R1 && y_free) ob[O_FLY] = SDL_CONTROLLER_BUTTON_X;
     }
+    for (int i = 0, j = 0; i < O_N; i++) if (i != O_VIEW) { ca_btn[j] = ob[i]; ca_key[j] = ok[i]; j++; }   // Change View is gone, Nearer and Farther cover every view
+    for (int a = 0; a < CA_N; a++) for (int c = a + 1; c < CA_N; c++) if (ca_btn[c] >= 0 && ca_btn[c] == ca_btn[a]) ca_btn[c] = -1;   // never two actions on one button
+    settings_set("gr_bv", 4); settings_set("gr_b11", 0); settings_set("gr_k11", 0);
+    ctrl_save();
 }
 static void ctrl_save(void) { for (int i = 0; i < CA_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_b%d", i); settings_set(k, ca_btn[i]); snprintf(k, sizeof k, "gr_k%d", i); settings_set(k, ca_key[i]); } }
 static bool pbtn(int b) {
@@ -1321,14 +1331,12 @@ static void play_press(int b) {   // a button pressed while driving: the actions
         if (ca_btn[CA_CRUISE] == first) pc.cruise = false;
         if (ca_btn[CA_FAR] == first) handle_key(K_MINUS);
         if (ca_btn[CA_NEAR] == first) handle_key(K_EQUAL);
-        if (ca_btn[CA_VIEW] == first) { view_set(view_idx() + 6); view_save(); }
         if (ca_btn[CA_HUD] == first) handle_key(K_H);
         handle_key(K_F);
         return;
     }
     if (b == ca_btn[CA_FLY]) { handle_key(K_F); return; }
     if (b == ca_btn[CA_BRAKE]) handle_key(K_S);   // a tap on the brake ends cruise
-    if (b == ca_btn[CA_VIEW]) handle_key(K_V);
     if (b == ca_btn[CA_CRUISE]) handle_key(K_CAPS);
     if (b == ca_btn[CA_MAP]) handle_key(K_TAB);
     if (b == ca_btn[CA_NEAR]) handle_key(K_MINUS);
