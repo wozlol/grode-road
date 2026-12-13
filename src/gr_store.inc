@@ -225,6 +225,7 @@ static int sub_items(Item **out) {   // the items of the chosen kind
     return n;
 }
 static int owned_count(const Item *it) { int n = 0; for (int i = 0; i < ncoll; i++) n += coll[i].type == it->type && coll[i].var == it->var; return n; }
+static bool pv_full;   // the store page shows an item: the whole screen is dimmed behind it in 3D, the item stays bright
 static int st_rows(void) {
     if (st_lv == 0) return 4;
     if (st_lv == 1) return CT_N;
@@ -237,7 +238,9 @@ static void list_move(int d, int n) {
     int *s = &st_sel[st_lv > 3 ? 3 : st_lv];
     *s = (*s + d + n) % n;
 }
+static uint16_t wasd(uint16_t c) { return c == K_W ? K_UP : c == K_S ? K_DOWN : c == K_A ? K_LEFT : c == K_D ? K_RIGHT : c; }   // W A S D work like the arrows in the store
 static void store_key(uint16_t c) {
+    c = wasd(c);
     int n = st_rows(), *s = &st_sel[st_lv > 3 ? 3 : st_lv];
     if (*s >= n) *s = n ? n - 1 : 0;
     if (c == K_UP) list_move(-1, n);
@@ -321,8 +324,13 @@ static void row_sell(int i, int x0, int x1, int y, bool on) {
     text(F0, b, x1 - text_w(F0, b), y, rgb565(CR(zc), CG(zc), CB(zc)));
 }
 static void draw_store(void) {
-    int pw = RW * 62 / 100;   // the list on the left, the turning item on the right
-    darken(0, 0, pw, RH);
+    int pw = RW * 62 / 100;   // the list on the left, the item filling the screen behind it
+    pv_full = (st_lv == 3 && st_rows() > 0) || (st_lv == 4 && ncoll > 0);
+#ifdef SDLGL
+    if (!pv_full) darken(0, 0, RW, RH);   // with an item showing, the 3D view dims the world behind it instead
+#else
+    darken(0, 0, RW, RH);
+#endif
     char b[48];
     rgb_t zc = ZONE_COL[st_cur.zone];
     uint16_t zcol = rgb565(CR(zc), CG(zc), CB(zc));
@@ -374,7 +382,12 @@ static void row_coll(int i, int x0, int x1, int y, bool on) {
 }
 static void draw_coll(void) {
     int pw = RW * 62 / 100;
-    darken(0, 0, pw, RH);
+    pv_full = ncoll > 0;
+#ifdef SDLGL
+    if (!pv_full) darken(0, 0, RW, RH);
+#else
+    darken(0, 0, RW, RH);
+#endif
     char b[48];
     int worth = 0;
     for (int i = 0; i < ncoll; i++) worth += item_value(&coll[i]);
@@ -460,6 +473,7 @@ static void draw_rename(void) {
 }
 static void drive_set(int i);
 static void coll_key(uint16_t c) {
+    c = wasd(c);
     if (cl_menu >= 0) {
         if (c == K_UP) cl_menu = (cl_menu + 2) % 3;
         else if (c == K_DOWN) cl_menu = (cl_menu + 1) % 3;
@@ -489,71 +503,63 @@ static void draw_pview(void) {
         draw_model(m->p, m->n, W, pos, sc, 9, 0, false, m->n);
     }
 }
+#include <time.h>
+static double pv_now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }   // the store preview's own clock
+#ifdef SDLGL
+static void gl_dim_quad(float w, uint8_t a);
+#endif
+static bool turn_held(int dir) { return dir < 0 ? (kdown(K_LEFT) || kdown(K_A)) : (kdown(K_RIGHT) || kdown(K_D)); }
 static void draw_preview(void) {
     if (pview_first >= 0) { draw_pview(); return; }
     if (!prev_it || (state != ST_STORE && state != ST_COLL)) return;
-    const MPart *p; int n; float rad, hgt;
+    const MPart *p; int n;
     if (prev_it->type >= IT_CAR) {   // with the paint and wheels its owner chose
         veh_force_on = true; veh_paint_force = prev_it->paint ? PAINT[(prev_it->paint - 1) % 24] : 0; veh_rim_force = prev_it->rim ? (prev_it->rim - 1) % 6 : -1;
         car_build(prev_it->type - IT_CAR, prev_it->var);
         veh_force_on = false; veh_paint_force = 0; veh_rim_force = -1;
-        p = car_parts; n = car_n; rad = 3; hgt = 2;
-        if (V_EMERGENCY((prev_it->type - IT_CAR) % V_KINDS)) beacons(car_parts, car_n, game_t, true);
+        p = car_parts; n = car_n;
     }
-    else { const Model *m = &lib[prev_it->type][prev_it->var % (lib_nv[prev_it->type] ? lib_nv[prev_it->type] : 1)]; p = m->p; n = m->n; rad = m->rad; hgt = m->hgt; }
-    v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
-    float ex = 0.3f, top = 0.3f;   // how far it really reaches from its middle and how tall it is, from its parts, so it always fits the box as it turns
+    else { const Model *m = &lib[prev_it->type][prev_it->var % (lib_nv[prev_it->type] ? lib_nv[prev_it->type] : 1)]; p = m->p; n = m->n; }
+    // its own clock: the game stands still in a store
+    static double pv_ms;
+    double ms = pv_now_ms();
+    float dtt = pv_ms > 0 ? (float)fmin(0.1, (ms - pv_ms) / 1000.0) : 0;
+    pv_ms = ms;
+    float tsec = (float)fmod(ms / 1000.0, 3600.0);
+    if (prev_it->type >= IT_CAR && V_EMERGENCY((prev_it->type - IT_CAR) % V_KINDS)) beacons(car_parts, car_n, tsec, true);
+    // it turns slowly by itself. Left and Right, or A and D, take over while held, and it turns by itself again a little after
+    static const Item *pv_last;
+    static float pv_ang, pv_idle = 99;
+    static bool pv_wait;   // a turn key was already down when this item came up: it must be let go first
+    float turn = (turn_held(1) ? 1.0f : 0) - (turn_held(-1) ? 1.0f : 0);
+    if (prev_it != pv_last) { pv_last = prev_it; pv_idle = 99; pv_wait = turn != 0; }
+    if (turn == 0) pv_wait = false;
+    if (turn != 0 && !pv_wait) { pv_ang += turn * 2.2f * dtt; pv_idle = 0; }
+    else { pv_idle += dtt; if (pv_idle > 2.5f) pv_ang += 0.45f * dtt * fminf(1, (pv_idle - 2.5f)); }   // eases back into the slow turn
+    // its real size, from its parts, so it fills most of the screen whatever it is
+    float ex = 0.3f, top = 0.3f;
     for (int i = 0; i < n; i++) {
         float hx = fmaxf(fabsf(p[i].s[0]), fabsf(p[i].s[2])) * 0.5f, hy = fabsf(p[i].s[1]) * 0.5f;
-        float big = fmaxf(hx * 1.42f, hy);   // a turned part may reach a little further
-        float e = sqrtf(p[i].o[0] * p[i].o[0] + p[i].o[2] * p[i].o[2]) + (p[i].R[1] != 0 || p[i].R[3] != 0 ? big : hx * 1.42f);
+        float e = sqrtf(p[i].o[0] * p[i].o[0] + p[i].o[2] * p[i].o[2]) + fmaxf(hx * 1.42f, (p[i].R[1] != 0 || p[i].R[3] != 0) ? hy : 0);
         float t = p[i].o[1] + fmaxf(hy, hx);
         if (e > ex) ex = e;
         if (t > top) top = t;
     }
-    float sc = fminf(1.9f / ex, 3.5f / top);
-    v3 pos = vadd(cam_p, vadd(vmul(f, 10), vadd(vmul(r, 3.9f), vmul(u, -2.0f))));
-    // it turns by itself until Left or Right is held, then they turn it, until another item is shown
-    static const Item *pv_last;
-    static float pv_ang, pv_t;
-    static bool pv_hand;
-    float dtt = clampf(game_t - pv_t, 0, 0.1f);
-    pv_t = game_t;
-    if (prev_it != pv_last) { pv_last = prev_it; pv_hand = false; }
-    float turn = (kdown(K_RIGHT) ? 1.0f : 0) - (kdown(K_LEFT) ? 1.0f : 0);
-    if (turn != 0) pv_hand = true;
-    pv_ang += pv_hand ? turn * 2.4f * dtt : 0.8f * dtt;
+    const float R = 5;   // it is made this big around its middle, then placed far enough off to fill the screen
+    float sc = R / fmaxf(ex, top * 0.5f);
+    float D = R * 2 * foc / (0.86f * RH) + R * 0.8f;   // it fills most of the screen height, set back a little so its near side is not blown up
+    v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
+    (void)r;
+    v3 pos = vadd(cam_p, vadd(vmul(f, D), vmul(u, -top * sc * 0.5f)));
     float W[9];
     rot_ypr(pv_ang, 0, 0, W);
 #ifdef SDLGL
     bias_add = 2048 * 19;   // drawn as if 20 times nearer, so a wall or building between the camera and the preview never hides it
+    if (pv_full) gl_dim_quad(1.0f / (D + R + 1), 150);   // the world behind it dimmed, the item itself stays bright
 #endif
     float klr = lt_r, klg = lt_g, klb = lt_b, kne = neon_f, kla = lamp_f;
     lt_r = lt_g = lt_b = 1.05f; neon_f = 0; lamp_f = 0;   // steady display light, the same by day and night
-    {   // a lightbox around it: a soft floor, back, sides and top, open toward the camera, standing upright and facing it
-        static MPart lbx[6];
-        static int lbn;
-        if (!lbn) {
-            MPart *keep = cm; int kn = cmn, kc = cmcap;
-            mset(lbx, 6);
-            const float B = 2.1f, H = 3.9f, T = 0.06f, Z0 = -1.0f, Z1 = 2.2f, D = Z1 - Z0, ZC = (Z0 + Z1) * 0.5f;
-            P(M_BOX, B * 2, T, D, 0, -T * 0.5f, ZC, C3(84, 88, 100));                    // floor
-            P(M_BOX, B * 2, T * 0.7f, 0.1f, 0, 0.012f, Z0 + 0.05f, C3(200, 168, 100));   // a thin gold edge along the front of the floor
-            P(M_BOX, B * 2, H, T, 0, H * 0.5f, Z1, C3(138, 146, 164));                   // back
-            P(M_BOX, T, H, D, -B, H * 0.5f, ZC, C3(122, 130, 148));                      // sides
-            P(M_BOX, T, H, D, B, H * 0.5f, ZC, C3(122, 130, 148));
-            P(M_BOX, B * 2, T, D, 0, H + T * 0.5f, ZC, C3(148, 154, 170));               // top
-            lbn = cmn;
-            cm = keep; cmn = kn; cmcap = kc;
-        }
-        float LW[9];
-        rot_ypr(atan2f(f.x, f.z), 0, 0, LW);
-        bool ks = tx_skip;
-        tx_skip = true;
-        draw_model(lbx, lbn, LW, pos, 1, 9, 0, false, lbn);
-        tx_skip = ks;
-    }
-    draw_model(p, n, W, pos, sc, 9, 0, false, n);
+    draw_model(p, n, W, pos, sc, D, 0, false, n);
     bias_add = 0;
     lt_r = klr; lt_g = klg; lt_b = klb; neon_f = kne; lamp_f = kla;
 }

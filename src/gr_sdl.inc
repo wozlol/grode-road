@@ -261,6 +261,14 @@ static void gl_square(float sx, float sy, float h, float w, uint16_t col, bool s
     gv_set(v++, x0, y0, z, col, a); gv_set(v++, x1, y0, z, col, a); gv_set(v++, x1, y1, z, col, a);
     gv_set(v++, x0, y0, z, col, a); gv_set(v++, x1, y1, z, col, a); gv_set(v++, x0, y1, z, col, a);
 }
+static void gl_dim_quad(float w, uint8_t a) {   // a dark see-through sheet over the whole view at depth w: what is behind it dims, what is nearer stays bright
+    GV *v = bat_room(&bat[BT_SEE], 6);
+    float z = zdepth(w, bias_add);
+    float x0 = 0, y0 = 0, x1 = RW, y1 = RH;
+    uint16_t c = rgb565(6, 8, 14);   // nearly black, a touch of blue
+    gv_set(v++, x0, y0, z, c, a); gv_set(v++, x1, y0, z, c, a); gv_set(v++, x1, y1, z, c, a);
+    gv_set(v++, x0, y0, z, c, a); gv_set(v++, x1, y1, z, c, a); gv_set(v++, x0, y1, z, c, a);
+}
 static void canvas_clear(void) { for (int i = 0; i < RW * RH; i++) fb[i] = KEY_CLEAR; }
 static void gl_bg_take(void) { memcpy(bg_buf, fb, (size_t)RW * RH * 2); bg_have = true; canvas_clear(); }
 static void gl_flash(int a) { flash_a = a; }
