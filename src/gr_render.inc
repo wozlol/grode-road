@@ -94,7 +94,7 @@ static void tx_pick_fabric(rgb_t cc, int slot, int part) {
     static int force = -2;
     if (force == -2) force = getenv("GR_TXK") ? atoi(getenv("GR_TXK")) : -1;   // test: one pattern on everything
     if (force > 0) { tx_kind = (uint8_t)force; tx_str = 255; tx_acc_c = TX_PAL[(ho >> 20) & 15]; return; }
-    if (tx_id == 1 && pl_pat && slot == 0 && (cc == pl_c1 || cc == pl_c2)) { tx_kind = pl_pat; tx_str = 255; tx_acc_c = pl_patc; tx_scale = 1.2f; tx_anim = 0; return; }   // the pattern picked for the player's car
+    if (tx_id == pl_txid && pl_pat && slot == 0 && (cc == pl_c1 || cc == pl_c2)) { tx_kind = pl_pat; tx_str = 255; tx_acc_c = pl_patc; tx_scale = 1.2f; tx_anim = 0; return; }   // the pattern picked for the player's car
     if (tx_cls == TC_VEH) {
         if (slot == 1) { tx_kind = 18; tx_gl = 1; tx_ex = 40; }        // windows: patent
         else if (slot == 2) { tx_kind = 5; tx_gl = 0.1f; }              // tires: corduroy
@@ -106,7 +106,7 @@ static void tx_pick_real(rgb_t cc, int slot, uint8_t f) {
     bool green = g > r + 8 && g >= b, brown = r > g && g > b && mx < 190 && mx - mn > 25, gray = mx - mn < 22;
     tx_str = 220; tx_scale = 1; tx_gl = 0.08f; tx_ex = 8; tx_acc_c = cscale(cc, 0.8f);
     if (f & PF_WIN) { tx_kind = 29; tx_gl = 0.9f; tx_ex = 40; return; }
-    if (tx_id == 1 && pl_pat && slot == 0 && (cc == pl_c1 || cc == pl_c2)) { tx_kind = pl_pat; tx_str = 255; tx_acc_c = pl_patc; tx_scale = 1.2f; tx_gl = 0.9f; tx_ex = 32; return; }
+    if (tx_id == pl_txid && pl_pat && slot == 0 && (cc == pl_c1 || cc == pl_c2)) { tx_kind = pl_pat; tx_str = 255; tx_acc_c = pl_patc; tx_scale = 1.2f; tx_gl = 0.9f; tx_ex = 32; return; }
     if (tx_cls == TC_VEH) {
         if (slot == 1) { tx_kind = 29; tx_gl = 1; tx_ex = 40; }
         else if (slot == 2) tx_kind = 35;
@@ -960,7 +960,7 @@ static void render_world(int own_car) {   // own_car: 0 not drawn, 1 the parts s
 #endif
     // the nearest things go in the list first, so when it is full the far ones are what is left out
     tx_day = clampf(sunW.y * 4, 0, 1) * (1 - neon_f) * (1 - lamp_f * 0.8f);
-    tx_id = 1; tx_cls = TC_VEH;
+    tx_id = pl_txid; tx_cls = TC_VEH;
     if (own_car && !pc.dead) draw_model(pcar, pcn, pc.W, pc.p, 1, own_car == 1 ? 0 : vlen(vsub(pc.p, cam_p)), own_car == 1 ? PF_FP : 0, false, 99);
     tx_cls = TC_THING; tx_id = 3;
     birds_draw();

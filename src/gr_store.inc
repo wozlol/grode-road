@@ -376,7 +376,7 @@ static void draw_store(void) {
         text(F0, "The store does not take prizes.", x0, RH - 24, DIM);
     }
     if (prev_it) { text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE); snprintf(b, sizeof b, "From the %s", ZONE_NAME[prev_it->zone]); rgb_t c2 = ZONE_COL[prev_it->zone]; text_c(F0, b, pw + (RW - pw) / 2, RH - 24, rgb565(CR(c2), CG(c2), CB(c2))); }
-    text(F0, "Enter Picks   Esc Back", x0, RH - 12, DIM);
+    if (KEY_HINTS) text(F0, "Enter Picks   Esc Back", x0, RH - 12, DIM);
 }
 
 // ---------- My Collection: everything bought, where it came from and what it is worth at home
@@ -412,7 +412,7 @@ static void draw_coll(void) {
         for (int k = 0; k < 3; k++) { if (k == cl_menu) gloss_rect(x0 - 3, y0 + k * 12 - 1, x0 + 103, y0 + k * 12 + 11, sel_bar()); text_c(F0, CM[k], x0 + 50, y0 + k * 12, k == cl_menu ? GOLD : WHITE); }
     }
     bool car = ncoll && coll[cl_sel].type >= IT_CAR;
-    text(F0, cl_menu >= 0 ? "Enter Chooses   Esc Back" : !ncoll ? "Esc Back" : car ? "Enter Drive or Change   Esc Back" : "Enter Renames   Esc Back", 10, RH - 12, DIM);
+    if (KEY_HINTS) text(F0, cl_menu >= 0 ? "Enter Chooses   Esc Back" : !ncoll ? "Esc Back" : car ? "Enter Drive or Change   Esc Back" : "Enter Renames   Esc Back", 10, RH - 12, DIM);
     if (drive_it == cl_sel && car) text_c(F0, "Driving This One", pw + (RW - pw) / 2, RH - 24, rgb565(150, 230, 150));
 }
 static char rn_buf[28];
@@ -476,7 +476,7 @@ static void draw_rename(void) {
     if (((int)(game_t * 3)) & 1 || true) fill_rect(cx, y + 10, cx + 6, y + 11, GOLD);
     text_c(F0, "Type, or Up and Down change the letter.", RW / 2, y + 26, DIM);
     text_c(F0, "Left and Right move.", RW / 2, y + 38, DIM);
-    text(F0, rn_for == 1 ? "Enter Saves   Esc Cancels" : "Enter Keeps   Esc Cancels", 10, RH - 12, DIM);
+    if (KEY_HINTS) text(F0, rn_for == 1 ? "Enter Saves   Esc Cancels" : "Enter Keeps   Esc Cancels", 10, RH - 12, DIM);
 }
 static void drive_set(int i);
 static void coll_key(uint16_t c) {
@@ -516,6 +516,8 @@ static double pv_now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 static void gl_dim_quad(float w, uint8_t a);
 #endif
 static bool turn_held(int dir) { return dir < 0 ? (kdown(K_LEFT) || kdown(K_A)) : (kdown(K_RIGHT) || kdown(K_D)); }
+static const uint8_t PAT_KIND[19];
+static uint32_t item_txid(const Item *it) { return hash3((uint32_t)it->type * 256u + it->var, (uint32_t)(int32_t)it->ox, (uint32_t)(int32_t)it->oz) | 2u; }   // each item its own textures, the same in the store and once bought
 static void draw_preview(void) {
     if (pview_first >= 0) { draw_pview(); return; }
     if (!prev_it || (state != ST_STORE && state != ST_COLL)) return;
@@ -562,11 +564,24 @@ static void draw_preview(void) {
     rot_ypr(pv_ang, 0, 0, W);
 #ifdef SDLGL
     bias_add = 2048 * 19;   // drawn as if 20 times nearer, so a wall or building between the camera and the preview never hides it
-    if (pv_full) gl_dim_quad(1.0f / (D + R + 1), 150);   // the world behind it dimmed, the item itself stays bright
+    if (pv_full) gl_dim_quad(1.0f / (D + R + 1), 190);   // the world behind it dimmed, the item itself stays bright
 #endif
     float klr = lt_r, klg = lt_g, klb = lt_b, kne = neon_f, kla = lamp_f;
     lt_r = lt_g = lt_b = 1.05f; neon_f = 0; lamp_f = 0;   // steady display light, the same by day and night
+    uint32_t kid = tx_id, kpid = pl_txid; uint8_t kcls = tx_cls, kpat = pl_pat; rgb_t kpc = pl_patc, kc1 = pl_c1, kc2 = pl_c2; bool kskip = tx_skip;
+    tx_id = item_txid(prev_it);
+    if (prev_it->type >= IT_CAR) {   // its own body textures, or the pattern its owner picked
+        tx_cls = TC_VEH; pl_txid = tx_id;
+        pl_c1 = pl_c2 = p[0].col;
+        for (int i = 0; i < n; i++) { if (p[i].role == 1) pl_c1 = p[i].col; else if (p[i].role == 2) { pl_c2 = p[i].col; break; } }
+        pl_pat = PAT_KIND[prev_it->pat % 19]; pl_patc = PAINT[prev_it->patc % 24];
+    } else {
+        int ty = prev_it->type;
+        tx_cls = (ty == P_BLDG || ty == P_GARAGE) ? TC_BLDG : (ty == P_HOUSE || ty == P_BARN) ? TC_HOUSE : (ty == P_ROCK || ty == P_BOULDER) ? TC_ROCK : TC_THING;
+        tx_skip = is_animal(ty) || ty == P_PRIZE;
+    }
     draw_model(p, n, W, pos, sc, D, 0, false, n);
+    tx_id = kid; pl_txid = kpid; tx_cls = kcls; pl_pat = kpat; pl_patc = kpc; pl_c1 = kc1; pl_c2 = kc2; tx_skip = kskip;
     bias_add = 0;
     lt_r = klr; lt_g = klg; lt_b = klb; neon_f = kne; lamp_f = kla;
 }
@@ -592,6 +607,7 @@ static bool owned_car_build(void) {
     for (int i = 0; i < pcn; i++) { if (pcar[i].role == 1) pl_c1 = pcar[i].col; else if (pcar[i].role == 2) { pl_c2 = pcar[i].col; break; } }
     if (V_EMERGENCY(kind) && pcn > 1 && pl_c2 == pl_c1) pl_c2 = pcar[1].col;
     pl_pat = PAT_KIND[it->pat % 19]; pl_patc = PAINT[it->patc % 24];
+    pl_txid = item_txid(it);
     pl_emerg = V_EMERGENCY(kind);
     float big = d.hl / 2.3f;
     cdim.hl = d.hl; cdim.hw = d.hw; cdim.hh = d.hh;
