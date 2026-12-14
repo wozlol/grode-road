@@ -212,11 +212,17 @@ static void game_frame(float dt) {
         if (test_gas > 0) test_gas--;
         float gas = kdown(K_UP) || kdown(K_W) || test_gas > 0 ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
+        static bool low_was = true;   // a lower button held from before the flight never lands, it must be pressed again
+        if (!fly.on) low_was = true;
         if (fly.on) {   // flying: arrows or D-pad tip the nose, Gas climbs and Brake sinks
             float pin = (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);
             bool up = kdown(K_W) || kdown(K_ENTER), down = kdown(K_S) || kdown(K_BSLASH);   // Enter and Backslash climb and sink too, for one hand on the right of the keyboard
             fly_update(dt, pin, st, up ? 1.0f : 0, down ? 1.0f : 0);
-            if (kdown(K_BSLASH) && !kdown(K_ENTER) && pc.p.y < floor_at(pc.p.x, pc.p.z, pc.p.y + 1) + 2.4f) fly_toggle();   // Backslash held all the way down lands
+            // Going lower stops at the lowest hover height, like a notch. Pressing any lower button again there lands.
+            bool low = kdown(K_S) || kdown(K_BSLASH) || kdown(K_DOWN);
+            bool at_notch = pc.p.y < floor_at(pc.p.x, pc.p.z, pc.p.y + 1) + 2.4f;
+            if (low && !low_was && at_notch && !kdown(K_ENTER) && !kdown(K_W)) fly_toggle();
+            low_was = low;
         } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
         static int test_hand = -1;
         if (test_hand < 0) test_hand = getenv("GR_HAND") != NULL;   // test: show the handbrake as held
