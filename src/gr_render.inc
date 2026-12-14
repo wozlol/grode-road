@@ -805,7 +805,7 @@ static void draw_vehicles(void) {
         if (sphere_visible(vadd(v->p, V3(0, v->d.hh * 0.5f, 0)), v->d.hl + 1 + (v->trailer ? v->td.hl * 2 : 0), &z)) {
             float W[9];
             veh_W(v, W);
-            tx_id = 0x5000u + (uint32_t)i * 7919u; tx_cls = TC_VEH;
+            tx_id = veh_tex(v->uid); tx_cls = TC_VEH;   // the same textures it shows for sale in a store
             draw_model(v->parts, v->np, W, vadd(v->p, V3(0, v->bz, 0)), 1, z, 0, false, 3);
             if (v->trailer) {   // tipped so its wheels meet the ground under the axle, on hills and dips too
                 v3 hp = veh_hitch(v);
