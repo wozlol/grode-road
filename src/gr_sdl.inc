@@ -1729,6 +1729,14 @@ int main(int argc, char **argv) {
         }
         if (getenv("GR_BIRDS")) for (int k = 0; k < 3; k++) birds_flock(pc.p.x + sinf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6), pc.p.z + cosf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6));   // test: flocks just ahead
         if (getenv("GR_FLY") && !fly.on) fly_toggle();
+        if (getenv("GR_WCHECK")) {   // test: flush wheels moved on every car kind and look, then a second check that finds none left
+            int tot = 0;
+            for (int k = 0; k < V_KINDS; k++) { int m0 = wheel_moves; for (int v = 0; v < 32; v++) car_build(k, v); if (wheel_moves > m0) SDL_Log("kind %d: %d wheel moves", k, wheel_moves - m0); tot += wheel_moves - m0; }
+            int left = 0;
+            for (int k = 0; k < V_KINDS; k++) for (int v = 0; v < 32; v++) { car_build(k, v); MPart *km = cm; int kn = cmn, kc = cmcap; cm = car_parts; cmn = car_n; cmcap = car_n; int m0 = wheel_moves; wheel_clear(0); left += wheel_moves - m0; cm = km; cmn = kn; cmcap = kc; }
+            int sp = 0; for (int md = 0; md < 4; md++) { CarSpec c = {md, 0, 0, 0, 0}; MPart tmp[64]; MPart *km = cm; int kn = cmn, kc = cmcap; mset(tmp, 64); int m0 = wheel_moves; build_sports(&c); sp += wheel_moves - m0; cm = km; cmn = kn; cmcap = kc; }
+            SDL_Log("wheel check: %d moves on traffic, %d left after, %d on garage cars", tot, left, sp);
+        }
         if (getenv("GR_MENU")) { static Site ss[160]; int nn = store_near(pc.p.x, pc.p.z, 4200, ss, 160); near_n = 0; for (int i = 0; i < nn; i++) { float d = (ss[i].x - pc.p.x) * (ss[i].x - pc.p.x) + (ss[i].z - pc.p.z) * (ss[i].z - pc.p.z), d0 = near_n ? (near_st[0].x - pc.p.x) * (near_st[0].x - pc.p.x) + (near_st[0].z - pc.p.z) * (near_st[0].z - pc.p.z) : 1e18f; if (d < d0) { near_st[0] = ss[i]; near_n = 1; } } st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z; state = ST_MENU; m_sel = 0; }   // test: the pause menu, as if just out of the store   // test: start flying, after the place is picked
         if (getenv("GR_FACE")) { pc.yaw = atan2f(-0.9f, 0.42f) + atof(getenv("GR_FACE")) - 1; player_W(pc.W); }   // test: face the evening sun, plus an angle
     }

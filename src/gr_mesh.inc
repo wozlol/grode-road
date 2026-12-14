@@ -237,6 +237,29 @@ static void wheel(float x, float z, float d, float w, rgb_t rim) {
     MPart *p = PR(M_WHEEL, d, w, d, x, d * 0.5f, z, 0, 0, PI_F / 2, C3(30, 30, 32));
     p->col2 = rim;
 }
+// No wheel face may sit flush with a body side: the two would flicker through each other. A wheel within 3 cm of a side moves 6 cm in.
+static int wheel_moves;   // test count
+static void wheel_clear(int a0) {
+    for (int i = a0; i < cmn; i++) {
+        MPart *w = &cm[i];
+        if (w->m != M_WHEEL) continue;
+        float r = w->s[0] * 0.5f, hw = w->s[1] * 0.5f, sg = w->o[0] < 0 ? -1.0f : 1.0f;
+        for (int pass = 0; pass < 6; pass++) {
+            bool hit = false;
+            for (int j = a0; j < cmn && !hit; j++) {
+                const MPart *b = &cm[j];
+                if (j == i || (b->m != M_BOX && b->m != M_WEDGE)) continue;
+                if (fabsf(fabsf(b->R[0]) - 1) > 0.01f || fabsf(b->R[4] - 1) > 0.01f) continue;   // square to the car only
+                if (w->o[2] + r < b->o[2] - b->s[2] * 0.5f || w->o[2] - r > b->o[2] + b->s[2] * 0.5f) continue;
+                if (w->o[1] + r < b->o[1] - b->s[1] * 0.5f || w->o[1] - r > b->o[1] + b->s[1] * 0.5f) continue;
+                for (int f = -1; f <= 1 && !hit; f += 2) for (int q = -1; q <= 1 && !hit; q += 2)
+                    if (fabsf(w->o[0] + q * hw - (b->o[0] + f * b->s[0] * 0.5f)) < 0.03f) hit = true;
+            }
+            if (!hit) break;
+            w->o[0] -= sg * 0.06f; wheel_moves++;
+        }
+    }
+}
 static void lamps(float hw, float y, float zf, float zr, float w) {   // head lamps and tail lamps
     for (int s = -1; s <= 1; s += 2) {
         MPart *h = PD(M_BOX, w, 0.12f, 0.06f, s * (hw - w * 0.5f - 0.08f), y, zf, C3(250, 245, 210));
@@ -329,7 +352,10 @@ static rgb_t sports_paint;   // set for a traffic sports car, the garage paint i
 // The sports cars' wheels: a little smaller and narrower than drawn first, so the body covers their tops and sides.
 static void swheel(float x, float z, float d, float w, rgb_t rim) { wheel(x + (x < 0 ? 0.03f : -0.03f), z, d * 0.86f, w * 0.88f, rim); }
 // One of the three sports cars, from the garage choices. Traffic uses the same shapes with random choices.
-static void build_sports(const CarSpec *c) {
+static void build_sports_parts(const CarSpec *c);
+static void wheel_clear(int a0);
+static void build_sports(const CarSpec *c) { int a0 = cmn; build_sports_parts(c); wheel_clear(a0); }
+static void build_sports_parts(const CarSpec *c) {
     rgb_t col = sports_paint ? sports_paint : PAINT[c->paint % 24], rim = RIM[c->rim % 6], dark = C3(26, 26, 28);
     float L, W;
     MPart *p;
@@ -415,7 +441,7 @@ static int veh_rim_force = -1;
 enum { T_NONE, T_BOAT, T_CAMPER, T_UTIL };
 typedef struct { float hl, hw, hh; } Dims;
 
-static void build_vehicle(int kind, Dims *d) {
+static void build_vehicle_parts(int kind, Dims *d) {
     scheme_pick();
     int a0 = cmn;
     rgb_t col = rnd_paint(), col2 = frand() < 0.45f ? rnd_paint() : col, rim = RIM[rnd32() % 6], dark = C3(28, 28, 30), chrome = C3(190, 194, 200);
@@ -719,6 +745,7 @@ static void build_vehicle(int kind, Dims *d) {
     if (!V_EMERGENCY(kind)) tag_roles(a0, col, col2);   // emergency liveries keep their colors when parked
     d->hl = L * 0.5f; d->hw = W * 0.5f; d->hh = H;
 }
+static void build_vehicle(int kind, Dims *d) { int a0 = cmn; build_vehicle_parts(kind, d); wheel_clear(a0); }
 
 // A trailer, its hitch is at local z = 0 and it trails behind toward -z. Returns the distance from the hitch to the axle.
 static float build_trailer(int kind, Dims *d) {
