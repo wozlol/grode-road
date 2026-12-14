@@ -75,7 +75,7 @@ Pick a car in the garage: Steel Wedge, Low Wedge, Wide Strakes, or The Fin, a lo
 
 ## Flying
 
-Press Y, or F or Y on a keyboard, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Press it again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer. For one hand on the right of a keyboard, Enter takes off and then climbs while held, and Backslash sinks while held and lands when it reaches the ground. W and S climb and sink as well.
+Press Y, or F or Y on a keyboard, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Press it again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer. For one hand on the right of a keyboard, Enter takes off and then climbs while held, and Backslash sinks while held. W and S climb and sink as well. Going lower always stops at the lowest hover height, and pressing any lower button again there lands.
 
 Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
