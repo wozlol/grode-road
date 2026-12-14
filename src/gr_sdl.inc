@@ -1102,7 +1102,7 @@ static void draw_wlist(void) {
     snprintf(b, sizeof b, wl_n == 1 ? "1 saved world" : "%d saved worlds", wl_n);
     text_c(F0, b, RW / 2, 20, DIM);
     list_rows(wl_n, wl_sel, 20, RW - 20, 34, (RH - 34 - 26) / 12, row_world);
-    text(F0, "Enter Loads   Esc Back", 10, RH - 12, DIM);
+    if (KEY_HINTS) text(F0, "Enter Loads   Esc Back", 10, RH - 12, DIM);
 #endif
 }
 static void world_file_poll(void) {   // a file picked in the browser arrives a moment later

@@ -41,6 +41,11 @@ static bool kdown(uint16_t c) { return a11_keys_down(c); }
 static uint32_t entropy(void) { return esp_random() ^ (uint32_t)esp_timer_get_time(); }
 #elif defined(SDLGL)
 #include "gr_plat.h"
+#if defined(__aarch64__) && defined(__linux__)
+#define KEY_HINTS 0   // the handheld: its buttons are known, no Enter or Esc hints at the bottom of pages
+#else
+#define KEY_HINTS 1
+#endif
 #else
 static void *xalloc(size_t n) { return calloc(1, n); }
 static void *ialloc(size_t n) { return calloc(1, n); }

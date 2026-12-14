@@ -481,6 +481,6 @@ static void draw_map(void) {
     map_xy(pc.p.x, pc.p.z, &px, &py);
     draw_arrow((int)px, (int)py, pc.yaw, 5, WHITE);
     text(F0, "Map", 4, 3, WHITE);
-    snprintf(b, sizeof b, "Up Down Zoom   Esc Back");
+    snprintf(b, sizeof b, KEY_HINTS ? "Up Down Zoom   Esc Back" : "Up Down Zoom");
     text(F0, b, 4, RH - 14, WHITE);
 }

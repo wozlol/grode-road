@@ -131,6 +131,7 @@ static state_t state = ST_TITLE;
 static bool driving;   // a drive has started since the program came up
 static CarSpec spec = {0, 2, 0, 0, 0};
 static int spec_pat, spec_patc;   // the garage car's pattern and its color, kept as gr_pat and gr_patc
+static uint32_t pl_txid = 1;   // the texture id of the car being driven: 1 for the garage car, else one made from the bought car, so each car keeps its own textures
 static uint8_t pl_pat;            // the pattern drawn on the player's car body now, 0 none
 static rgb_t pl_patc, pl_c1, pl_c2;   // the pattern color, and the two body colors it goes on
 static CarDims cdim_stock;        // the driven car's own numbers before the Shop changes them
@@ -440,6 +441,7 @@ static void build_player(void) {
         cdim = CDIM[spec.model % 4];
         pl_c1 = pl_c2 = PAINT[spec.paint % 24];
         pl_pat = (uint8_t)spec_pat; pl_patc = PAINT[spec_patc % 24];
+        pl_txid = 1;
     }
     cdim_stock = cdim;
     tune_apply();
