@@ -213,6 +213,7 @@ static bool hood = true;      // first person: the hood and dashboard are seen. 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
 static void store_check(void);
 static void seen_update(void);
+static uint32_t veh_tex(uint32_t uid) { return hash2(uid, 0x7E57u) | 2u; }   // a traffic vehicle's texture seed, never 1, the garage car's
 static Site near_st[4];   // the four nearest stores, nearest first, for the guide at the top
 static int near_n;
 static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; }

@@ -1,5 +1,5 @@
 // ---------- stores: a catalog of what was made around each store, to buy, sell and collect. Included by groderoad.c.
-typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale
+typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought
 enum { CT_CARS, CT_ANIMALS, CT_BUILDINGS, CT_ASSORTED, CT_N };
 static const char *const CT_NAME[CT_N] = {"Cars", "Animals", "Buildings", "Assorted"};
 #define IT_CAR 200   // item types from here up are vehicle kinds
@@ -97,7 +97,7 @@ static int ncoll;
 static void blob_save(const char *name, const char *txt);
 static char *blob_load(const char *name);
 static size_t item_line(char *b, size_t cap, const Item *it) {   // one line of the saved collection, a car's changes between tildes
-    if (it->type >= IT_CAR) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f ~%d,%d,%d,%d,%d~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, it->paint, it->rim, it->pat, it->patc, it->lights, it->name);
+    if (it->type >= IT_CAR) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f ~%d,%d,%d,%d,%d,%u~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, it->paint, it->rim, it->pat, it->patc, it->lights, (unsigned)it->tex, it->name);
     return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, it->name);
 }
 static int drive_it = -1;   // the My Collection car being driven, -1 for the garage car
@@ -117,7 +117,7 @@ static void coll_load(void) {
         memset(&it, 0, sizeof it);
         if (sscanf(line, "%d %d %d %d %f %f %n", &c, &t, &v, &z, &it.ox, &it.oz, &n) < 6 || n <= 0) continue;
         it.cat = (uint8_t)c; it.type = (uint8_t)t; it.var = (uint8_t)v; it.zone = (uint8_t)(z % ZN_N);
-        if (line[n] == '~') { int a, b, c2, d, e, m = 0; if (sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; n += m; } }
+        if (line[n] == '~') { int a, b, c2, d, e, m = 0; unsigned tx = 0; if ((sscanf(line + n, "~%d,%d,%d,%d,%d,%u~ %n", &a, &b, &c2, &d, &e, &tx, &m) >= 6 && m > 0) || (tx = 0, sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0)) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; it.tex = tx; n += m; } }
         snprintf(it.name, sizeof it.name, "%s", line + n);
         if (item_cat(it.type) < 0) continue;
         coll[ncoll++] = it;
@@ -184,7 +184,7 @@ static void store_catalog(void) {   // everything made around the store, each lo
         if (fabsf(seen[k].sx - st_cur.x) > 1 || fabsf(seen[k].sz - st_cur.z) > 1) continue;
         Item *it = &cat_it[ncat++];
         memset(it, 0, sizeof *it);
-        it->type = (uint8_t)(IT_CAR + seen[k].kind); it->var = seen[k].var; it->cat = CT_CARS; it->uid = seen[k].uid;
+        it->type = (uint8_t)(IT_CAR + seen[k].kind); it->var = seen[k].var; it->cat = CT_CARS; it->uid = seen[k].uid; it->tex = veh_tex(seen[k].uid);
         it->zone = (uint8_t)st_cur.zone; it->ox = st_cur.x; it->oz = st_cur.z;
         item_name(it);
     }
@@ -517,7 +517,7 @@ static void gl_dim_quad(float w, uint8_t a);
 #endif
 static bool turn_held(int dir) { return dir < 0 ? (kdown(K_LEFT) || kdown(K_A)) : (kdown(K_RIGHT) || kdown(K_D)); }
 static const uint8_t PAT_KIND[19];
-static uint32_t item_txid(const Item *it) { return hash3((uint32_t)it->type * 256u + it->var, (uint32_t)(int32_t)it->ox, (uint32_t)(int32_t)it->oz) | 2u; }   // each item its own textures, the same in the store and once bought
+static uint32_t item_txid(const Item *it) { if (it->tex) return it->tex; return hash3((uint32_t)it->type * 256u + it->var, (uint32_t)(int32_t)it->ox, (uint32_t)(int32_t)it->oz) | 2u; }   // each item its own textures, the same in the store and once bought
 static void draw_preview(void) {
     if (pview_first >= 0) { draw_pview(); return; }
     if (!prev_it || (state != ST_STORE && state != ST_COLL)) return;
