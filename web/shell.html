@@ -15,7 +15,7 @@ canvas { display: block; image-rendering: auto; outline: none; }
 </head>
 <body>
 <div id="wrap"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
-<div id="keys">Arrows or WASD drive, Space rocket, Shift handbrake, Caps cruise, V view, H HUD, Tab map, Esc menu. A game pad works too. Change any button in Controls.</div>
+<div id="keys">Arrows or WASD drive, Space rocket, Shift handbrake, Caps cruise, F or Y fly, Enter and \ fly up and down, - and = view, H HUD, Tab map, Esc menu. A game pad works too. Change any button in Controls.</div>
 <script>
 var Module = { canvas: document.getElementById('canvas') };
 window.addEventListener('keydown', function (e) { if ([32, 37, 38, 39, 40, 9].indexOf(e.keyCode) >= 0) e.preventDefault(); });
