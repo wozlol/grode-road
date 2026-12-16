@@ -1946,6 +1946,7 @@ int main(int argc, char **argv) {
         }
         if (getenv("GR_BIRDS")) for (int k = 0; k < 3; k++) birds_flock(pc.p.x + sinf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6), pc.p.z + cosf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6));   // test: flocks just ahead
         if (getenv("GR_FLY") && !fly.on) fly_toggle();
+        if (getenv("GR_NAV")) { chunks_update(pc.p.x, pc.p.z, 1000); nav_open(); int r = atoi(getenv("GR_NAV")); if (r > 0) { nv_sel = r - 1; nav_key(K_ENTER); } }   // test: the Navigator page, or go to row n
         if (getenv("GR_DAY")) t_day = atoi(getenv("GR_DAY"));   // test: this day, for town events and rare finds
         if (getenv("GR_MAP")) { map_mpp = (float)atof(getenv("GR_MAP")); map_open(); state = ST_MAP; }   // test: the map at this many meters a dot
         if (getenv("GR_WCHECK")) {   // test: flush wheels moved on every car kind and look, then a second check that finds none left

@@ -83,6 +83,10 @@ Cities sometimes have a parking garage with two to four open decks. The ramps ru
 
 Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. The HUD says Saucer Has You while it carries you. It carries you about 30 m up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.
 
+## Navigator
+
+Navigator in the menu lists every store in reach, nearest first, each with its town and the kind of town in that town's color, and its distance in km. Pick one and a single arrow at the top points the way there, with the distance and the store's name, in place of the four nearest store arrows. It turns off when you reach the store, or pick Stop Navigating at the top of the list.
+
 ## Saved Games
 
 The World page has Save Game and Load Game. A saved game holds everything: the world, your coins, your collection, your finds, your sets, your ledger and your settings. Give each one a name and switch between them as often as you like. Loading another game first keeps the one you are playing in its own save, so nothing is lost. On a handheld or computer each saved game is a plain text file in the worlds folder beside the game, such as /userdata/roms/ports/groderoad/worlds on Knulli, so copy that folder to back them up. In the browser, saved games stay in the browser, and Download Backup and Upload Backup move one in and out as a file. A file is only read in the page as plain text and never sent anywhere. Odd characters are dropped, only known setting names are taken, and anything out of range falls back to its default.
