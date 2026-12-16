@@ -371,19 +371,64 @@ static void put_square(v3 c, float size, uint16_t col, bool see_through) {   // 
     nitem++;
 }
 // ---------- sky, haze and far hills
-static void draw_far_hills(void) {   // a ring of soft peaks that turns with the view but never comes nearer
-    const int N = 40;
-    float R = 2200;
-    rgb_t hc = cmix(fog_c, C3(90, 110, 130), 0.35f);
-    uint16_t col = c565(hc), col2 = c565(cmix(fog_c, C3(110, 125, 140), 0.22f));
-    for (int i = 0; i < N; i++) {
-        float a0 = 2 * PI_F * i / N, a1 = 2 * PI_F * (i + 1) / N;
-        float h0 = 60 + 140 * (0.5f + 0.5f * vnoise(i * 0.9f, wseed + 71)), h1 = 60 + 140 * (0.5f + 0.5f * vnoise((i + 1) % N * 0.9f, wseed + 71));
-        v3 b0 = to_cam(vadd(cam_p, V3(sinf(a0) * R, -cam_p.y - 10, cosf(a0) * R))), b1 = to_cam(vadd(cam_p, V3(sinf(a1) * R, -cam_p.y - 10, cosf(a1) * R)));
-        v3 t0 = to_cam(vadd(cam_p, V3(sinf(a0) * R, h0 - cam_p.y, cosf(a0) * R))), t1 = to_cam(vadd(cam_p, V3(sinf(a1) * R, h1 - cam_p.y, cosf(a1) * R)));
-        if (b0.z < 1 && b1.z < 1) continue;
-        put_tri(b0, t0, t1, (i & 1) ? col : col2, 0, 0, 0);
-        put_tri(b0, t1, b1, (i & 1) ? col : col2, 0, 0, 0);
+// Three rings of far scenery behind the drawn world. Each ring is shaped by the kind of land out that way: towers toward a
+// city, peaks toward mountains, flat topped mesas toward desert, saw toothed tree tops toward pine forest. The shapes come from
+// fixed spots on the map, so the nearer rings slide past faster than the far one as the car moves, and they ease from one
+// kind to the next while you drive. 3 rings of 48 columns, worked out again only after the car moves, one ring a frame.
+#define HZ_N 48
+static float hz_h[3][HZ_N], hz_ht[3][HZ_N];
+static rgb_t hz_c[3][HZ_N], hz_ct[3][HZ_N];
+static bool hz_flat[3][HZ_N];
+static float hz_px[3] = {1e9f, 1e9f, 1e9f}, hz_pz[3];
+static float hz_rad(int L) { float f = fmaxf(fog1, 300); return L == 0 ? f * 1.08f : L == 1 ? f * 1.6f : fmaxf(f * 2.4f, 2400); }
+static void hz_shape(int L, int i, float R) {
+    float a = 2 * PI_F * (i + 0.5f) / HZ_N, x = cam_p.x + sinf(a) * R, z = cam_p.z + cosf(a) * R;
+    int zn = zone_at(x, z);
+    float sc = R * (2 * PI_F / HZ_N), n1 = 0.5f + 0.5f * vnoise2(x / (sc * 3), z / (sc * 3), wseed + 91 + L), n2 = 0.5f + 0.5f * vnoise2(x / sc, z / sc, wseed + 93 + L);
+    uint32_t hs = hash3((uint32_t)(int)floorf(x / 60), (uint32_t)(int)floorf(z / 60), wseed + L);
+    float k = R / 1000;   // farther rings stand taller so they read the same size
+    float h; rgb_t c; bool flat = false;
+    switch (zn) {
+    case ZN_CITY: h = (18 + (hs % 100) * 0.9f) * (0.6f + n1); c = C3(96, 104, 120); flat = true; break;   // towers, flat roofed
+    case ZN_MOUNT: h = 90 + 260 * n1 * n1 + 70 * n2; c = C3(104, 112, 128); break;
+    case ZN_DESERT: h = n1 > 0.55f ? 70 + 30 * n2 : 12 + 10 * n2; c = C3(196, 140, 104); flat = true; break;   // mesas
+    case ZN_SAVANNA: h = 14 + 22 * n1 + ((hs & 7) == 0 ? 16 : 0); c = C3(170, 150, 96); break;
+    case ZN_BEACH: h = n1 > 0.7f ? 20 * (n1 - 0.7f) * 6 : 2; c = C3(90, 130, 140); break;   // open sea, now and then an island
+    case ZN_FARM: h = 10 + 30 * n1; c = C3(120, 150, 96); break;
+    case ZN_PINE: h = 40 + 60 * n1 + ((i & 1) ? 18 : 0); c = C3(52, 88, 70); break;   // saw toothed tree tops
+    default: h = 34 + 50 * n1 + 10 * n2; c = C3(150, 104, 66); break;   // autumn woods, round tops
+    }
+    hz_ht[L][i] = h * k; hz_ct[L][i] = c; hz_flat[L][i] = flat;
+}
+static void draw_far_hills(void) {
+    static int turn;
+    int L = turn++ % 3;
+    float dx = cam_p.x - hz_px[L], dz = cam_p.z - hz_pz[L];
+    if (dx * dx + dz * dz > 6 * 6) {
+        bool first = hz_px[L] > 1e8f;
+        for (int i = 0; i < HZ_N; i++) { hz_shape(L, i, hz_rad(L)); if (first) { hz_h[L][i] = hz_ht[L][i]; hz_c[L][i] = hz_ct[L][i]; } }
+        hz_px[L] = cam_p.x; hz_pz[L] = cam_p.z;
+    }
+    float L3 = (lt_r + lt_g + lt_b) / 3;
+    for (int l = 2; l >= 0; l--) {
+        float R = hz_rad(l), haze = l == 0 ? 0.3f : l == 1 ? 0.5f : 0.68f;
+        // the rings are drawn round the camera, so they slide by turning: a nearer ring turns more for the same move
+        for (int i = 0; i < HZ_N; i++) { hz_h[l][i] += (hz_ht[l][i] - hz_h[l][i]) * 0.12f; hz_c[l][i] = cmix(hz_c[l][i], hz_ct[l][i], 0.06f); }
+        for (int i = 0; i < HZ_N; i++) {
+            float a0 = 2 * PI_F * i / HZ_N, a1 = 2 * PI_F * (i + 1) / HZ_N;
+            int i1 = (i + 1) % HZ_N;
+            float h0 = hz_h[l][i], h1 = hz_flat[l][i] ? h0 : 0.5f * (hz_h[l][i] + hz_h[l][i1]);
+            float hp = hz_flat[l][i] ? h0 : 0.5f * (hz_h[l][i] + hz_h[l][(i + HZ_N - 1) % HZ_N]);
+            rgb_t c = cmix(cscale(hz_c[l][i], 0.25f + 0.75f * L3), fog_c, haze + (1 - haze) * 0.35f * wx.fogwhite);
+            c = cmix(c, cscale(fog_c, 0.5f), night_f * (0.75f - 0.15f * l));   // dark shapes against the night sky
+            uint16_t col = c565(c);
+            v3 b0 = to_cam(vadd(cam_p, V3(sinf(a0) * R, -cam_p.y - 10, cosf(a0) * R))), b1 = to_cam(vadd(cam_p, V3(sinf(a1) * R, -cam_p.y - 10, cosf(a1) * R)));
+            if (b0.z < 1 && b1.z < 1) continue;
+            v3 t0 = to_cam(vadd(cam_p, V3(sinf(a0) * R, hp - cam_p.y, cosf(a0) * R))), t1 = to_cam(vadd(cam_p, V3(sinf(a1) * R, h1 - cam_p.y, cosf(a1) * R)));
+            if (!hz_flat[l][i]) { v3 tm = to_cam(vadd(cam_p, V3(sinf((a0 + a1) * 0.5f) * R, h0 - cam_p.y, cosf((a0 + a1) * 0.5f) * R))); put_tri(b0, t0, tm, col, 0, 0, 0); put_tri(b0, tm, t1, col, 0, 0, 0); }
+            else { put_tri(b0, t0, t1, col, 0, 0, 0); }
+            put_tri(b0, t1, b1, col, 0, 0, 0);
+        }
     }
 }
 
