@@ -352,7 +352,11 @@ static void draw_shop(void) {
 }
 
 // ---------- the World page: how the land is made. Changes take effect on leaving the page.
+#ifdef __EMSCRIPTEN__
+enum { WR_START, WR_FIRST, WR_MAKE = WR_FIRST + WO_N, WR_SAVE, WR_LOAD, WR_DOWN, WR_UP, WR_N };
+#else
 enum { WR_START, WR_FIRST, WR_MAKE = WR_FIRST + WO_N, WR_SAVE, WR_LOAD, WR_N };
+#endif
 static char wf_msg[64];   // what saving or loading the world file did
 static int w_row;
 static bool world_dirty, world_remake;
@@ -367,7 +371,9 @@ static void world_save(void) {
     for (int i = 0; i < WO_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_w%d", i); settings_set(k, wo[i]); }
 }
 static void world_load(void) {
-    wo_any_start = settings_get("gr_wany", 1) != 0;
+    int any = settings_get("gr_wany", -1);
+    if (any < 0) { any = settings_get("gr_seed", 0) != 0; settings_set("gr_wany", any); }   // a world made before Start Area defaulted to City keeps its old start, so it does not change under the player
+    wo_any_start = any != 0;
     for (int i = 0; i < WO_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_w%d", i); int v = settings_get(k, 2); wo[i] = v < 0 || v > 4 ? 2 : v; }
 }
 static void world_step(int dir) {
@@ -384,8 +390,12 @@ static void draw_world_page(void) {
         const char *name;
         if (r == WR_START) { name = "Start Area"; snprintf(v, sizeof v, "%s", wo_any_start ? "Anywhere" : "City"); }
         else if (r == WR_MAKE) { name = world_remake ? "New World Made" : "Make a New World"; v[0] = 0; }
-        else if (r == WR_SAVE) { name = "Save World File"; v[0] = 0; }
-        else if (r == WR_LOAD) { name = "Load World File"; v[0] = 0; }
+        else if (r == WR_SAVE) { name = "Save Game"; v[0] = 0; }
+        else if (r == WR_LOAD) { name = "Load Game"; v[0] = 0; }
+#ifdef __EMSCRIPTEN__
+        else if (r == WR_DOWN) { name = "Download Backup"; v[0] = 0; }
+        else if (r == WR_UP) { name = "Upload Backup"; v[0] = 0; }
+#endif
         else { name = WO_NAME[r - WR_FIRST]; snprintf(v, sizeof v, "%s", WO_STEP[r - WR_FIRST][wo[r - WR_FIRST]]); }
         int y = 20 + r * 11;
         uint16_t col = r == w_row ? GOLD : WHITE;
@@ -393,6 +403,11 @@ static void draw_world_page(void) {
         if (v[0]) { snprintf(b, sizeof b, r == w_row ? "< %s >" : "  %s", v); text(F0, b, 124, y, col); }
     }
     if (wf_msg[0]) text_c(F0, wf_msg, RW / 2, RH - 14, rgb565(150, 230, 150));
+#ifdef __EMSCRIPTEN__
+    else text_c(F0, "Saves stay in this browser. Download a backup to keep.", RW / 2, RH - 14, DIM);
+#else
+    else text_c(F0, "Saved games are files in the worlds folder.", RW / 2, RH - 14, DIM);
+#endif
 }
 
 // ---------- the map, drawn a few rows at a time so the screen answers at once
