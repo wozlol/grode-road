@@ -1510,7 +1510,7 @@ static void fly_toggle(void) {
         v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw));
         fly.vf = vdot(pc.vel, f) * 0.6f; fly.vs = 0; fly.vy = 4;
         pc.air = true; pc.vy = 0;   // cruise stays on and holds the same speed in the air
-        snprintf(msg2, sizeof msg2, "Flying, Fly Again to Land"); msg2_t = 2.5f;
+        snprintf(msg2, sizeof msg2, "Flying, Hold Fly to Climb"); msg2_t = 2.5f;
     } else {
         pc.air = true; pc.vy = fly.vy * 0.3f; soft_land = true;
     }

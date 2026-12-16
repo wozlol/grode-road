@@ -1,5 +1,5 @@
 // ---------- stores: a catalog of what was made around each store, to buy, sell and collect. Included by groderoad.c.
-typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought
+typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; int32_t paid; bool ret; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought. paid: what it was bought for, 0 not known. ret: bought on this visit, so it can go back for what was paid
 enum { CT_CARS, CT_ANIMALS, CT_BUILDINGS, CT_ASSORTED, CT_N };
 static const char *const CT_NAME[CT_N] = {"Cars", "Animals", "Buildings", "Assorted"};
 #define IT_CAR 200   // item types from here up are vehicle kinds
@@ -97,8 +97,10 @@ static int ncoll;
 static void blob_save(const char *name, const char *txt);
 static char *blob_load(const char *name);
 static size_t item_line(char *b, size_t cap, const Item *it) {   // one line of the saved collection, a car's changes between tildes
-    if (it->type >= IT_CAR) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f ~%d,%d,%d,%d,%d,%u~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, it->paint, it->rim, it->pat, it->patc, it->lights, (unsigned)it->tex, it->name);
-    return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, it->name);
+    char pd[16] = "";
+    if (it->paid > 0) snprintf(pd, sizeof pd, " $%d", (int)it->paid);   // what it was bought for
+    if (it->type >= IT_CAR) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s ~%d,%d,%d,%d,%d,%u~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->paint, it->rim, it->pat, it->patc, it->lights, (unsigned)it->tex, it->name);
+    return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->name);
 }
 static int drive_it = -1;   // the My Collection car being driven, -1 for the garage car
 static void coll_save(void) {
@@ -117,6 +119,7 @@ static void coll_load(void) {
         memset(&it, 0, sizeof it);
         if (sscanf(line, "%d %d %d %d %f %f %n", &c, &t, &v, &z, &it.ox, &it.oz, &n) < 6 || n <= 0) continue;
         it.cat = (uint8_t)c; it.type = (uint8_t)t; it.var = (uint8_t)v; it.zone = (uint8_t)(z % ZN_N);
+        if (line[n] == '$') { int pp, m = 0; if (sscanf(line + n, "$%d %n", &pp, &m) >= 1 && m > 0) { it.paid = pp; n += m; } }
         if (line[n] == '~') { int a, b, c2, d, e, m = 0; unsigned tx = 0; if ((sscanf(line + n, "~%d,%d,%d,%d,%d,%u~ %n", &a, &b, &c2, &d, &e, &tx, &m) >= 6 && m > 0) || (tx = 0, sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0)) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; it.tex = tx; n += m; } }
         snprintf(it.name, sizeof it.name, "%s", line + n);
         if (item_cat(it.type) < 0) continue;
@@ -143,6 +146,13 @@ static bool st_left;
 typedef struct { uint32_t uid; uint8_t kind, var; float sx, sz; } SeenCar;
 static SeenCar seen[96];
 static int nseen;
+static int st_view;   // on the item pages: 0 the list with the item on the right, 1 one item large with its worth in each town, 2 the item alone
+static int st_just = -1;   // the My Collection place of a thing just bought, shown large until it is kept or taken back
+static SeenCar st_sold;   // the last car bought off the road, put back on sale if it is taken back
+static bool st_sold_ok;
+static Site tv_site[ZN_N];   // the nearest store of each kind of town, found when a store is opened
+static bool tv_has[ZN_N];
+static float tv_km[ZN_N];
 static bool store_nearest(float x, float z, Site *out) {
     static Site ss[64];
     int n = store_near(x, z, 2600, ss, 64), bi = -1;
@@ -172,7 +182,7 @@ static void seen_update(void) {
     }
 }
 static void seen_sold(uint32_t uid) {   // bought: gone from the list, and off the road
-    for (int k = 0; k < nseen; k++) if (seen[k].uid == uid) { memmove(seen + k, seen + k + 1, sizeof seen[0] * (size_t)(nseen - k - 1)); nseen--; break; }
+    for (int k = 0; k < nseen; k++) if (seen[k].uid == uid) { st_sold = seen[k]; st_sold_ok = true; memmove(seen + k, seen + k + 1, sizeof seen[0] * (size_t)(nseen - k - 1)); nseen--; break; }
     for (int i = 0; i < MAXVEH; i++) if (veh[i].on && veh[i].uid == uid) veh[i].on = 0;
 }
 static void store_catalog(void) {   // everything made around the store, each look of each kind once
@@ -207,12 +217,25 @@ static void store_open(const Site *st) {
     st_cur = *st;
     store_catalog();
     if (getenv("GR_INSTORE")) { int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS; SDL_Log("store open: %d cars of %d seen, %d things", nc, nseen, ncat); }
-    st_lv = 0; memset(st_sel, 0, sizeof st_sel); st_scroll = 0; prev_it = NULL;
+    st_lv = 0; memset(st_sel, 0, sizeof st_sel); st_scroll = 0; prev_it = NULL; st_view = 0; st_just = -1;
+    for (int i = 0; i < ncoll; i++) coll[i].ret = false;   // only what is bought on this visit can go back
+    {   // the nearest store of each kind of town, for what a thing is worth in each
+        static Site ss[400];
+        int n = store_near(st->x, st->z, 9000, ss, 400);
+        for (int z = 0; z < ZN_N; z++) tv_has[z] = false;
+        for (int i = 0; i < n; i++) {
+            int z = ss[i].zone; float dx = ss[i].x - st->x, dz = ss[i].z - st->z, d = sqrtf(dx * dx + dz * dz) / 1000;
+            if (z < 0 || z >= ZN_N || (tv_has[z] && d >= tv_km[z])) continue;
+            tv_has[z] = true; tv_km[z] = d; tv_site[z] = ss[i];
+        }
+        if (getenv("GR_INSTORE")) { int k = 0; for (int z = 0; z < ZN_N; z++) k += tv_has[z]; SDL_Log("towns: %d stores in reach, %d kinds", n, k); }
+    }
     pc.spd = 0; pc.vel = V3(0, 0, 0); pc.cruise = false;
     state = ST_STORE;
 }
 static void store_close(void) { st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z;   // measured from where the car is when it comes out
-    prev_it = NULL; state = ST_PLAY; }
+    prev_it = NULL; state = ST_PLAY; st_view = 0; st_just = -1;
+    for (int i = 0; i < ncoll; i++) coll[i].ret = false; }
 static const Site *store_by_door(void) {   // the nearest store when the car is on the ground within 40 m of its front, for Go Into Store in the menu
     if (!near_n || fly.on || pc.dead) return NULL;
     const Site *st = &near_st[0];
@@ -246,19 +269,73 @@ static void list_move(int d, int n) {
     *s = (*s + d + n) % n;
 }
 static uint16_t wasd(uint16_t c) { return c == K_W ? K_UP : c == K_S ? K_DOWN : c == K_A ? K_LEFT : c == K_D ? K_RIGHT : c; }   // W A S D work like the arrows in the store
+static void coll_remove(int i) {   // gone from My Collection, the car being driven too
+    bool drove = drive_it == i;
+    coll[i] = coll[--ncoll]; coll_save();
+    if (drove) drive_it = -1; else if (drive_it == ncoll) drive_it = i;   // the last one moved into the gone one's place
+    settings_set("gr_drive", drive_it + 1);
+    if (drove) build_player();
+    st_just = -1;
+}
+static void store_buy(const Item *it) {
+    int p = item_value(it);
+    char b[48];
+    if (ncoll >= NCOLL) { pop("Collection Is Full"); return; }
+    if (coins < p) { snprintf(b, sizeof b, "Needs $%d More", p - coins); pop(b); return; }
+    coins -= p; settings_set("gr_coins", coins);
+    st_sold_ok = false;
+    Item got = *it;
+    if (got.uid) seen_sold(got.uid);
+    got.uid = 0; got.paid = p; got.ret = true;
+    coll[ncoll] = got;
+    st_just = ncoll++;
+    coll_save(); store_catalog();
+    snprintf(b, sizeof b, "Bought for $%d", p); pop(b);
+}
+static void store_sell(int i) {   // a thing bought on this visit goes back for what was paid
+    Item *it = &coll[i];
+    char b[48];
+    bool back = it->ret;
+    int p = back ? it->paid : sell_price(it, &st_cur);
+    if (back && it->type >= IT_CAR && st_sold_ok && it->tex == veh_tex(st_sold.uid) && nseen < 96) { seen[nseen++] = st_sold; st_sold_ok = false; }   // the car goes back on sale
+    coins += p; settings_set("gr_coins", coins);
+    snprintf(b, sizeof b, back ? "Returned for $%d" : "Sold for $%d", p); pop(b);
+    coll_remove(i);
+    store_catalog();
+}
+static bool pv_look(void) { return state == ST_STORE && (st_lv == 3 || st_lv == 4) && (st_view || st_just >= 0); }   // one item large: W S tilt it, A D zoom
 static void store_key(uint16_t c) {
-    c = wasd(c);
+    bool items = st_lv == 3 || st_lv == 4;
+    if (!pv_look()) c = wasd(c);   // in the list W A S D work like the arrows
     int n = st_rows(), *s = &st_sel[st_lv > 3 ? 3 : st_lv];
     if (*s >= n) *s = n ? n - 1 : 0;
+    if (pv_look()) {
+        if (c == K_V) { st_view = st_view == 2 ? 1 : 2; return; }
+        if (st_just >= 0) {   // just bought: Enter takes it back, Esc keeps it
+            if (c == K_ENTER || c == K_SPACE) { if (st_just < ncoll && coll[st_just].ret) store_sell(st_just); st_just = -1; }
+            else if (c == K_ESC || c == K_M) st_just = -1;
+            else if (c == K_UP || c == K_DOWN) { st_just = -1; list_move(c == K_UP ? -1 : 1, st_rows()); }
+            if (!st_rows()) st_view = 0;
+            return;
+        }
+        if (c == K_UP) list_move(-1, n);
+        else if (c == K_DOWN) list_move(1, n);
+        else if (c == K_ESC || c == K_M) st_view = st_view == 2 ? 1 : 0;
+        else if ((c == K_ENTER || c == K_SPACE) && *s < n) {
+            if (st_lv == 3) { Item *it[200]; sub_items(it); store_buy(it[*s]); }
+            else { store_sell(*s); if (*s >= ncoll && ncoll) *s = ncoll - 1; }
+        }
+        if (!st_rows()) st_view = 0;
+        return;
+    }
     if (c == K_UP) list_move(-1, n);
     else if (c == K_DOWN) list_move(1, n);
-    bool showing = (st_lv == 3 && n > 0) || (st_lv == 4 && ncoll > 0);   // an item is shown on these pages: Left and Right turn it instead
+    bool showing = items && n > 0;   // an item is shown on these pages: Left and Right turn it instead
     if (c == K_UP || c == K_DOWN) {}
     else if (c == K_ESC || c == K_M || (c == K_LEFT && !showing)) {
         if (st_lv == 0) store_close();
         else if (st_lv == 4) st_lv = 0;
         else st_lv--;
-        st_sel[3] = st_lv == 4 ? st_sel[3] : st_sel[3];
     } else if (c == K_ENTER || (c == K_RIGHT && !showing) || c == K_SPACE) {
         if (st_lv == 0) {
             if (*s == 0) { st_lv = 1; st_sel[1] = 0; }
@@ -270,27 +347,7 @@ static void store_key(uint16_t c) {
             for (int i = 0; i < ncat && nsub < 64; i++) if (cat_it[i].cat == st_cat) { bool have = false; for (int j = 0; j < nsub; j++) have |= sub_ty[j] == cat_it[i].type; if (!have) sub_ty[nsub++] = cat_it[i].type; }
             if (nsub) { st_lv = 2; st_sel[2] = 0; }
         } else if (st_lv == 2) { if (nsub) { st_sub = *s; st_lv = 3; st_sel[3] = 0; } }
-        else if (st_lv == 3) {
-            Item *it[200]; int m = sub_items(it);
-            if (*s < m) {
-                int p = item_value(it[*s]);
-                char b[48];
-                if (ncoll >= NCOLL) pop("Collection Is Full");
-                else if (coins < p) { snprintf(b, sizeof b, "Needs $%d More", p - coins); pop(b); }
-                else { coins -= p; if (it[*s]->uid) seen_sold(it[*s]->uid); coll[ncoll] = *it[*s]; coll[ncoll++].uid = 0; coll_save(); store_catalog(); settings_set("gr_coins", coins); snprintf(b, sizeof b, "Bought for $%d", p); pop(b); }
-            }
-        } else if (st_lv == 4 && *s < ncoll) {
-            int p = sell_price(&coll[*s], &st_cur);
-            char b[48];
-            coins += p; settings_set("gr_coins", coins);
-            snprintf(b, sizeof b, "Sold for $%d", p); pop(b);
-            bool drove = drive_it == *s;
-            coll[*s] = coll[--ncoll]; coll_save();
-            if (drove) drive_it = -1; else if (drive_it == ncoll) drive_it = *s;   // the last one moved into the sold one's place
-            settings_set("gr_drive", drive_it + 1);
-            if (drove) build_player();
-            if (*s >= ncoll && ncoll) *s = ncoll - 1;
-        }
+        else if (items && n > 0) st_view = 1;   // the item large first, Enter again buys or sells
     }
 }
 static void list_rows(int n, int sel, int x0, int x1, int y0, int vis, void (*row)(int i, int x0, int x1, int y, bool on)) {   // a scrolling list
@@ -323,16 +380,78 @@ static void row_item(int i, int x0, int x1, int y, bool on) {
     if (!own) snprintf(b, sizeof b, "$%d", item_value(it));
     text(F0, b, x1 - text_w(F0, b), y, coins >= item_value(it) ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
 }
+static uint16_t gain_col(int price, int cost) { return cost <= 0 ? WHITE : price > cost ? rgb565(150, 230, 150) : price < cost ? rgb565(230, 120, 110) : WHITE; }   // green for a profit, red for a loss
 static void row_sell(int i, int x0, int x1, int y, bool on) {
     char b[24];
-    rgb_t zc = ZONE_COL[coll[i].zone];
     text(F0, coll[i].name, x0, y, on ? GOLD : WHITE);
-    snprintf(b, sizeof b, "$%d", sell_price(&coll[i], &st_cur));
-    text(F0, b, x1 - text_w(F0, b), y, rgb565(CR(zc), CG(zc), CB(zc)));
+    int p = coll[i].ret ? coll[i].paid : sell_price(&coll[i], &st_cur);
+    snprintf(b, sizeof b, coll[i].ret ? "Return $%d" : "$%d", p);
+    text(F0, b, x1 - text_w(F0, b), y, coll[i].ret ? WHITE : gain_col(p, coll[i].paid));
+}
+// one item large: its name on top, its price, and on the right what it is worth at the nearest store of each kind of town
+static void draw_look(void) {
+    char b[64];
+    Item *tmp[200];
+    int n = st_lv == 3 ? sub_items(tmp) : ncoll, *s = &st_sel[3];
+    if (*s >= n) *s = n ? n - 1 : 0;
+    const Item *it = st_just >= 0 && st_just < ncoll ? &coll[st_just] : !n ? NULL : st_lv == 3 ? tmp[*s] : &coll[*s];
+    prev_it = it;
+    if (!it) return;
+    if (st_view == 2) { text_c(F0, KEY_HINTS ? "Esc Back" : "B Back", RW / 2, RH - 12, DIM); return; }   // the item alone
+    int cx = RW * 36 / 100;
+    snprintf(b, sizeof b, "$%d", coins);
+    text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
+    const a11_font_t *nf = text_w(F1, it->name) < RW * 62 / 100 ? F1 : F0;
+    text_c(nf, it->name, cx, 4, WHITE);
+    int y = nf == F1 ? 22 : 16, cost;
+    if (st_just >= 0) {
+        cost = it->paid;
+        snprintf(b, sizeof b, "Yours Now, Paid $%d", (int)it->paid); text_c(F0, b, cx, y, rgb565(150, 230, 150));
+    } else if (st_lv == 3) {
+        cost = item_value(it);
+        int own = owned_count(it);
+        snprintf(b, sizeof b, "$%d", cost); text_c(F0, b, cx, y, coins >= cost ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
+        if (own) { snprintf(b, sizeof b, "You Have %d", own); text_c(F0, b, cx, y + 12, DIM); }
+    } else {
+        cost = it->paid;
+        int p = it->ret ? (int)it->paid : sell_price(it, &st_cur);
+        if (it->ret) { snprintf(b, sizeof b, "Return for $%d", p); text_c(F0, b, cx, y, WHITE); }
+        else {
+            snprintf(b, sizeof b, "Sells Here for $%d", p); text_c(F0, b, cx, y, WHITE);
+            if (it->paid > 0) {
+                int g = p - (int)it->paid;
+                snprintf(b, sizeof b, g >= 0 ? "Paid $%d, Profit $%d" : "Paid $%d, Loss $%d", (int)it->paid, g >= 0 ? g : -g);
+                text_c(F0, b, cx, y + 12, gain_col(p, it->paid));
+            } else text_c(F0, "Paid Not Known", cx, y + 12, DIM);
+        }
+    }
+    // worth in each town
+    int x0 = RW * 66 / 100, x1 = RW - 6, ty = 40, best = -1, bp = 0;
+    for (int z = 0; z < ZN_N; z++) if (tv_has[z]) { int p = sell_price(it, &tv_site[z]); if (p > bp) { bp = p; best = z; } }
+    text(F0, "Worth in Each Town", x0, ty - 14, DIM);
+    for (int z = 0; z < ZN_N; z++) {
+        rgb_t zc = ZONE_COL[z];
+        text(F0, ZONE_NAME[z], x0, ty + z * 12, rgb565(CR(zc), CG(zc), CB(zc)));
+        if (!tv_has[z]) { text(F0, "-", x1 - text_w(F0, "-"), ty + z * 12, DIM); continue; }
+        int p = sell_price(it, &tv_site[z]);
+        snprintf(b, sizeof b, "$%d", p);
+        text(F0, b, x1 - text_w(F0, b), ty + z * 12, z == best ? GOLD : gain_col(p, cost));
+    }
+    if (best >= 0) {
+        snprintf(b, sizeof b, tv_km[best] < 0.05f ? "Best Here" : "Best %.1f km Away", tv_km[best]);
+        text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD);
+    }
+    text(F0, "Far from home pays more.", x0, ty + ZN_N * 12 + 16, DIM);
+    const char *h;
+    if (st_just >= 0) h = KEY_HINTS ? "Enter Returns It   Esc Keeps It" : "A Returns It   B Keeps It";
+    else if (KEY_HINTS) h = st_lv == 3 ? "Enter Buys   W S Tilt   A D Zoom   V Alone   Esc Back" : "Enter Sells   W S Tilt   A D Zoom   V Alone   Esc Back";
+    else h = "L2 R2 Tilt   L1 R1 Zoom   X Alone";
+    text_c(F0, h, RW / 2, RH - 12, DIM);
 }
 static void draw_store(void) {
-    int pw = RW * 62 / 100;   // the list on the left, the item filling the screen behind it
-    pv_full = (st_lv == 3 && st_rows() > 0) || (st_lv == 4 && ncoll > 0);
+    int pw = RW * 62 / 100;   // the list on the left, the item on the right
+    pv_full = (st_lv == 3 && st_rows() > 0) || (st_lv == 4 && ncoll > 0) || pv_look();
+    if (pv_look()) { draw_look(); return; }
 #ifdef SDLGL
     if (!pv_full) darken(0, 0, RW, RH);   // with an item showing, the 3D view dims the world behind it instead
 #else
@@ -515,7 +634,7 @@ static double pv_now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 #ifdef SDLGL
 static void gl_dim_quad(float w, uint8_t a);
 #endif
-static bool turn_held(int dir) { return dir < 0 ? (kdown(K_LEFT) || kdown(K_A)) : (kdown(K_RIGHT) || kdown(K_D)); }
+static bool turn_held(int dir) { bool look = pv_look(); return dir < 0 ? (kdown(K_LEFT) || (!look && kdown(K_A))) : (kdown(K_RIGHT) || (!look && kdown(K_D))); }   // A and D zoom when one item is large
 static const uint8_t PAT_KIND[19];
 static uint32_t item_txid(const Item *it) { if (it->tex) return it->tex; return hash3((uint32_t)it->type * 256u + it->var, (uint32_t)(int32_t)it->ox, (uint32_t)(int32_t)it->oz) | 2u; }   // each item its own textures, the same in the store and once bought
 static void draw_preview(void) {
@@ -554,17 +673,35 @@ static void draw_preview(void) {
         if (e > ex) ex = e;
         if (t > top) top = t;
     }
+    // where it sits: on the right beside a list, a little left of the middle with the town prices, in the middle alone
+    float gx = 0.5f, gy = 0.5f, gk = 1.1f;
+    bool look = pv_look();
+    if (!look) { gx = 0.81f; gy = 0.52f; gk = 0.6f; }
+    else if (st_view == 2) { gx = 0.5f; gy = 0.5f; gk = 1.18f; }
+    else { gx = 0.34f; gy = 0.56f; gk = 1.04f; }
+    static float px = -1, py, pk, pv_tilt, pv_zoom = 1;
+    if (px < 0 || dtt == 0) { px = gx; py = gy; pk = gk; }
+    float ease = fminf(1, dtt * 7);
+    px += (gx - px) * ease; py += (gy - py) * ease; pk += (gk - pk) * ease;
+    if (look) {   // W S or L2 R2 tilt it, A D, minus and equals, or L1 R1 zoom
+        float tl = (kdown(K_W) ? 1.0f : 0) - (kdown(K_S) ? 1.0f : 0), zm = (kdown(K_D) || kdown(K_EQUAL) ? 1.0f : 0) - (kdown(K_A) || kdown(K_MINUS) ? 1.0f : 0);
+        pv_tilt = clampf(pv_tilt + tl * 1.3f * dtt, -1.2f, 1.2f);
+        pv_zoom = clampf(pv_zoom * expf(zm * 1.1f * dtt), 0.5f, 2.2f);
+    } else { pv_tilt += (0 - pv_tilt) * ease; pv_zoom += (1 - pv_zoom) * ease; }
     const float R = 5;   // it is made this big around its middle, then placed far enough off to fill the screen
-    float sc = R / fmaxf(ex, top * 0.5f);
     float D = R * 2 * foc / (0.86f * RH) + R * 0.8f;   // it fills most of the screen height, set back a little so its near side is not blown up
+    float kz = pk * (look ? pv_zoom : 1);
+    float sc = R / fmaxf(ex, top * 0.5f) * kz;
     v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
-    (void)r;
-    v3 pos = vadd(cam_p, vadd(vmul(f, D), vmul(u, -top * sc * 0.5f)));
-    float W[9];
-    rot_ypr(pv_ang, 0, 0, W);
+    v3 mid = vadd(cam_p, vadd(vmul(f, D), vadd(vmul(r, (px - 0.5f) * RW * D / foc), vmul(u, -(py - 0.5f) * RH * D / foc))));
+    float W[9], Y[9], T[9];
+    rot_ypr(pv_ang, 0, 0, Y);
+    mat_axis_angle(r, -pv_tilt, T);   // tipped about the screen's side to side line, round its middle
+    for (int a = 0; a < 3; a++) for (int b2 = 0; b2 < 3; b2++) W[a * 3 + b2] = T[a * 3] * Y[b2] + T[a * 3 + 1] * Y[3 + b2] + T[a * 3 + 2] * Y[6 + b2];
+    v3 pos = vsub(mid, vmul(V3(T[1], T[4], T[7]), top * sc * 0.5f));
 #ifdef SDLGL
     bias_add = 2048 * 19;   // drawn as if 20 times nearer, so a wall or building between the camera and the preview never hides it
-    if (pv_full) gl_dim_quad(1.0f / (D + R + 1), 190);   // the world behind it dimmed, the item itself stays bright
+    if (pv_full) gl_dim_quad(1.0f / (D + R * kz + 1), 190);   // the world behind it dimmed, the item itself stays bright
 #endif
     float klr = lt_r, klg = lt_g, klb = lt_b, kne = neon_f, kla = lamp_f;
     lt_r = lt_g = lt_b = 1.05f; neon_f = 0; lamp_f = 0;   // steady display light, the same by day and night

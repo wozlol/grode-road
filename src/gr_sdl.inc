@@ -1130,7 +1130,7 @@ static bool kdown(uint16_t c);
 // The driving actions and the button each one is on. Changed on the Controls page, kept as gr_b0 to gr_b9.
 // Button numbers are SDL's, 100 and 101 are the L2 and R2 triggers. SDL's B is the right button, marked A on Nintendo style handhelds.
 enum { CA_GAS, CA_BRAKE, CA_ROCKET, CA_HAND, CA_CRUISE, CA_MAP, CA_MENU, CA_NEAR, CA_FAR, CA_HUD, CA_FLY, CA_N };
-static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off", "Fly or Land"};
+static const char *const CA_NAME[CA_N] = {"Gas", "Brake", "Rocket", "Handbrake", "Cruise", "Map", "Menu", "Camera Nearer", "Camera Farther", "HUD On or Off", "Fly and Climb"};
 static const char *const CA_KEYS[CA_N] = {"Up or W", "Down or S", "Space", "Either Shift", "Caps Lock", "Tab", "Esc", "-", "=", "H", "F, Y or Enter"};
 #define BT_L2 100
 #define BT_R2 101
@@ -1233,6 +1233,11 @@ static void pad_poll(void) {
         pad_k[K_S] = pad_k[K_S] || pbtn(ca_btn[CA_BRAKE]);
         pad_k[K_SPACE] = pbtn(ca_btn[CA_ROCKET]);
         pad_k[K_LSHIFT] = pbtn(ca_btn[CA_HAND]);
+        pad_k[K_F] = pbtn(ca_btn[CA_FLY]);   // held, it climbs
+    }
+    if (state == ST_STORE) {   // one item large: R2 and L2 tilt it, R1 and L1 zoom
+        pad_k[K_W] = pbtn(BT_R2); pad_k[K_S] = pbtn(BT_L2);
+        pad_k[K_D] = pbtn(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER); pad_k[K_A] = pbtn(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
     }
 }
 
@@ -1367,7 +1372,8 @@ static void pad_button(int b) {
     case SDL_CONTROLLER_BUTTON_DPAD_LEFT: handle_key(K_LEFT); break;
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: handle_key(K_RIGHT); break;
     default:
-        if (state == ST_MAP && b == ca_btn[CA_MAP]) handle_key(K_TAB);
+        if (state == ST_STORE && (b == SDL_CONTROLLER_BUTTON_X || b == SDL_CONTROLLER_BUTTON_Y)) handle_key(K_V);   // the item alone, or back
+        else if (state == ST_MAP && b == ca_btn[CA_MAP]) handle_key(K_TAB);
         else if ((state == ST_MENU || state == ST_MAP) && b == ca_btn[CA_MENU]) handle_key(K_ESC);
         break;
     }
@@ -1423,7 +1429,7 @@ static void main_step(void) {
             if (e.key.keysym.scancode < 512) {
                 int sc = e.key.keysym.scancode, o = state == ST_PLAY ? key_owner(sc) : -1;
                 if (e.key.repeat && state == ST_CTRL) break;
-                if (e.key.repeat && state == ST_PLAY && sc == K_ENTER) break;   // Enter held from a menu never takes off by itself
+                if (e.key.repeat && state == ST_PLAY && (sc == K_ENTER || sc == K_F || sc == K_Y)) break;   // a Fly key held from a menu, or held while landing, never takes off by itself
                 handle_key((uint16_t)(o >= 0 ? CA_KDEF[o] : sc));   // a learned key does its action's job while driving
             }
             break;

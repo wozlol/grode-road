@@ -291,7 +291,7 @@ static void draw_help(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "How to Play", RW / 2, 4, GOLD);
     static const char *const K[][2] = {{"Up W", "Gas"}, {"Down S", "Brake, Then Reverse"}, {"Left Right", "Steer, Turn in Place"}, {"Shift", "Handbrake"},
-                                       {"Caps", "Cruise, Down Cancels"}, {"Space Ctrl /", "Fire a Rocket"}, {"F Y", "Fly or Land"}, {"Enter \\", "Take Off, Fly Up, Down, Land"},
+                                       {"Caps", "Cruise, Down Cancels"}, {"Space Ctrl /", "Fire a Rocket"}, {"F Y Enter", "Fly, Hold to Climb"}, {"S \\", "Fly Lower, Again to Land"},
                                        {"- =", "View Nearer or Farther"}, {"Tab", "Map"}, {"R", "Back on the Road"}, {"Esc M", "Menu"}};
     for (int i = 0; i < 12; i++) { text(F0, K[i][0], 4, 22 + i * 12, GOLD); text(F0, K[i][1], 118, 22 + i * 12, WHITE); }
 }
