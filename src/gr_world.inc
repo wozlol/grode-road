@@ -1166,6 +1166,40 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
             }
         }
     }
+    {   // street lights in rows along the main roads in towns and near stores, on alternate sides, arms over the road
+        int k0 = (int)floorf(x0 / NS_SP + 0.5f) - 1, j0 = (int)floorf(z0 / EW_SP + 0.5f) - 1;
+        for (int axis = 0; axis < 2; axis++) for (int r = 0; r < 3; r++) {
+            int idx = (axis == 0 ? k0 : j0) + r;
+            float s0 = axis == 0 ? z0 : x0, hw = road_hw(axis, idx) + 2.4f;
+            int n0 = (int)ceilf(s0 / 46.0f);
+            for (int n = n0; n * 46.0f < s0 + CHUNK; n++) {
+                float s = n * 46.0f, x = axis == 0 ? ns_x(idx, s) : s, z = axis == 0 ? s : ew_z(idx, s);
+                if (x < x0 - 40 || x >= x0 + CHUNK + 40 || z < z0 - 40 || z >= z0 + CHUNK + 40) continue;
+                BMix m;
+                biome_mix(x, z, &m);
+                bool lit = m.w[B_CITY] > 0.3f;
+                for (int i = 0; i < ch_ns && !lit; i++) { float dx = ch_st[i].x - x, dz = ch_st[i].z - z; lit = dx * dx + dz * dz < 150 * 150; }
+                if (!lit) continue;
+                float side = (n & 1) ? 1.0f : -1.0f, tx = axis == 0 ? 0 : 1, tz = axis == 0 ? 1 : 0;
+                float px = x + tz * hw * side, pz = z - tx * hw * side;
+                if (px < x0 || px >= x0 + CHUNK || pz < z0 || pz >= z0 + CHUNK || deck_h(x, z) > -1e8f || ground_h(px, pz) < 0.3f) continue;
+                float yaw = atan2f(x - px, z - pz);   // the arm reaches out over the road
+                add_free = true;
+                chunk_add(c, P_LAMP, px, pz, yaw, 1, 0);
+                add_free = false;
+            }
+        }
+        for (int i = 0; i < ch_ns; i++) {   // two lamps lighting each store's lot
+            const Site *st = &ch_st[i];
+            for (int sd = -1; sd <= 1; sd += 2) {
+                float px = st->x + sinf(st->yaw) * 13 + cosf(st->yaw) * 9 * sd, pz = st->z + cosf(st->yaw) * 13 - sinf(st->yaw) * 9 * sd;
+                if (px < x0 || px >= x0 + CHUNK || pz < z0 || pz >= z0 + CHUNK) continue;
+                add_free = true;
+                chunk_add(c, P_LAMP, px, pz, st->yaw + PI_F, 1, 0);
+                add_free = false;
+            }
+        }
+    }
     {   // big green signs over the main roads, one on each way into a crossing, naming the road crossed ahead
         int k0 = (int)floorf(x0 / NS_SP + 0.5f) - 1, j0 = (int)floorf(z0 / EW_SP + 0.5f) - 1;
         for (int k = k0; k <= k0 + 2; k++) for (int j = j0; j <= j0 + 2; j++) {

@@ -133,8 +133,9 @@ static bool add_soft;   // the pool fades by the shine numbers at its corners, f
 static int add_r, add_g, add_b;   // light added by a pool, in the picture's own color steps
 static bool add_mode;
 static float lt_r = 1, lt_g = 1, lt_b = 1, neon_f, lamp_f;   // the light on everything, 1 is full daylight
-static v3 lamp_at[24];
-static uint8_t lamp_hue[24];
+#define MAX_LAMPS 40
+static v3 lamp_at[MAX_LAMPS];
+static uint8_t lamp_hue[MAX_LAMPS];
 static int n_lamps;
 static void sky_palette(int dom);
 static void draw_sky(float pitch);
@@ -784,7 +785,7 @@ static void draw_objects(void) {
             if (!sphere_visible(mid, r, &z)) continue;
             if (z > PT[o->type].lod * lod_mul * (o->sc > 2 ? o->sc * 0.6f : 1)) continue;   // a giant animal is seen from far off
             if (o->flash > 0) o->flash -= 0.03f;
-            if (o->type == P_LAMP && z < 150 && n_lamps < 24) { v3 lp = vadd(p, mat_v(W, V3(0, 0, 1.6f * o->sc))); lp.y += 0.3f; lamp_hue[n_lamps] = (uint8_t)(o->id & 1); lamp_at[n_lamps++] = lp; }
+            if (o->type == P_LAMP && z < 170 && n_lamps < MAX_LAMPS) { v3 lp = vadd(p, mat_v(W, V3(0, 0, 1.6f * o->sc))); lp.y += 0.3f; lamp_hue[n_lamps] = (uint8_t)(o->id & 1); lamp_at[n_lamps++] = lp; }
             if (lamp_f > 0.5f) {
                 static const rgb_t WN[4] = {C3(255, 80, 210), C3(70, 230, 255), C3(170, 90, 255), C3(255, 214, 130)};
                 win_col = neon_f > 0.5f ? WN[(o->id >> 1) & 3] : ((o->id & 3) ? C3(255, 214, 130) : C3(210, 226, 255));
