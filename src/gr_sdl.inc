@@ -1763,7 +1763,7 @@ int main(int argc, char **argv) {
                     for (int k = 0; k < 80; k++) veh_spawn();   // the traffic that would have passed on the way in
                     seen_update();
                     store_open(st);
-                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : K_ESC); }
+                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : K_ESC); }
                     SDL_Log("catalog %d things, collection %d, coins %d", ncat, ncoll, coins);
                 }
             }
@@ -1822,6 +1822,7 @@ int main(int argc, char **argv) {
         }
         if (getenv("GR_BIRDS")) for (int k = 0; k < 3; k++) birds_flock(pc.p.x + sinf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6), pc.p.z + cosf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6));   // test: flocks just ahead
         if (getenv("GR_FLY") && !fly.on) fly_toggle();
+        if (getenv("GR_DAY")) t_day = atoi(getenv("GR_DAY"));   // test: this day, for town events and rare finds
         if (getenv("GR_MAP")) { map_mpp = (float)atof(getenv("GR_MAP")); map_open(); state = ST_MAP; }   // test: the map at this many meters a dot
         if (getenv("GR_WCHECK")) {   // test: flush wheels moved on every car kind and look, then a second check that finds none left
             int tot = 0;

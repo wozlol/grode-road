@@ -1,5 +1,5 @@
 // ---------- stores: a catalog of what was made around each store, to buy, sell and collect. Included by groderoad.c.
-typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; int32_t paid; bool ret; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought. paid: what it was bought for, 0 not known. ret: bought on this visit, so it can go back for what was paid
+typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; int32_t paid; bool ret; uint8_t rare; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought. paid: what it was bought for, 0 not known. ret: bought on this visit, so it can go back for what was paid
 enum { CT_CARS, CT_ANIMALS, CT_BUILDINGS, CT_ASSORTED, CT_N };
 static const char *const CT_NAME[CT_N] = {"Cars", "Animals", "Buildings", "Assorted"};
 #define IT_CAR 200   // item types from here up are vehicle kinds
@@ -68,6 +68,7 @@ static int item_value(const Item *it) {   // its price in a store of its own zon
         v = c == CT_ANIMALS ? 120 + h * 140 : c == CT_BUILDINGS ? 700 + h * 160 : 15 + h * 30;
         v *= 0.55f + 0.45f * f * f;
     }
+    if (it->rare) v *= 3;   // a rare find is worth three times as much everywhere
     int r = v < 100 ? 5 : v < 1000 ? 10 : 50;
     return ((int)v + r - 1) / r * r;
 }
@@ -90,15 +91,79 @@ static int sell_price(const Item *it, const Site *st) {
     return v / 5 * 5;
 }
 
+static void blob_save(const char *name, const char *txt);
+static char *blob_load(const char *name);
+static void gold_frame(int x0, int y0, int x1, int y1);
+// ---------- town events: on some days a store has a show that pays more, a sale that sells for less, or a slow day
+enum { EV_NONE, EV_SHOW, EV_SALE, EV_SLOW };
+typedef struct { int kind, cat, pct; } TownEv;
+static TownEv town_ev(const Site *st, int day) {
+    TownEv e = {EV_NONE, 0, 0};
+    uint32_t h = hash3(st->key, (uint32_t)day, wseed + 77);
+    if (h % 100 >= 35) return e;   // most days nothing happens
+    e.cat = (int)((h >> 8) % CT_N);
+    int r = (int)((h >> 12) % 10);
+    if (r < 5) { e.kind = EV_SHOW; e.pct = 30 + (int)((h >> 16) % 5) * 10; }
+    else if (r < 8) { e.kind = EV_SALE; e.pct = 20 + (int)((h >> 16) % 3) * 5; }
+    else { e.kind = EV_SLOW; e.pct = 20 + (int)((h >> 16) % 2) * 10; }
+    return e;
+}
+static const char *const EV_SHOW_NAME[CT_N] = {"Car Show", "Animal Fair", "Building Boom", "Swap Meet"};
+static const char *const EV_SALE_NAME[CT_N] = {"Car Sale", "Animal Sale", "Building Sale", "Clearance Sale"};
+static const char *const CT_ONE[CT_N] = {"Cars", "Animals", "Buildings", "Things"};
+static void ev_text(TownEv e, char *b, size_t n) {
+    if (e.kind == EV_SHOW) snprintf(b, n, "%s, %s Pay %d%% More", EV_SHOW_NAME[e.cat], CT_ONE[e.cat], e.pct);
+    else if (e.kind == EV_SALE) snprintf(b, n, "%s, %s %d%% Off", EV_SALE_NAME[e.cat], CT_ONE[e.cat], e.pct);
+    else if (e.kind == EV_SLOW) snprintf(b, n, "Slow Day, %s Pay %d%% Less", CT_ONE[e.cat], e.pct);
+    else b[0] = 0;
+}
+static int round_price(float v) { int r = v < 100 ? 5 : v < 1000 ? 10 : 50; return ((int)v + r - 1) / r * r; }
+static int buy_at(const Item *it, const Site *st, int day) {   // what this store asks on that day
+    TownEv e = town_ev(st, day);
+    float v = (float)item_value(it);
+    if (e.kind == EV_SALE && e.cat == it->cat) v *= 1 - e.pct / 100.0f;
+    return round_price(v);
+}
+static int sell_at(const Item *it, const Site *st, int day) {   // what this store pays on that day
+    TownEv e = town_ev(st, day);
+    float v = (float)sell_price(it, st);
+    if (e.cat == it->cat) { if (e.kind == EV_SHOW) v *= 1 + e.pct / 100.0f; else if (e.kind == EV_SLOW) v *= 1 - e.pct / 100.0f; }
+    return (int)v / 5 * 5;
+}
+
+// ---------- the trade ledger: every sale of something bought, best and worst
+static int lg_n, lg_total, lg_best, lg_worst;
+static char lg_best_nm[28], lg_worst_nm[28];
+static bool lg_loaded;
+static void lg_load(void) {
+    if (lg_loaded) return;
+    lg_loaded = true;
+    char *s = blob_load("ledger");
+    if (!s) return;
+    char *l2 = strchr(s, '\n'), *l3 = l2 ? strchr(l2 + 1, '\n') : NULL;
+    sscanf(s, "%d %d %d %d", &lg_n, &lg_total, &lg_best, &lg_worst);
+    if (l2) { char *e = l3 ? l3 : l2 + strlen(l2); snprintf(lg_best_nm, sizeof lg_best_nm, "%.*s", (int)(e - l2 - 1), l2 + 1); }
+    if (l3) { char *e = strchr(l3 + 1, '\n'); snprintf(lg_worst_nm, sizeof lg_worst_nm, "%.*s", e ? (int)(e - l3 - 1) : (int)strlen(l3 + 1), l3 + 1); }
+    free(s);
+}
+static void lg_add(const char *name, int gain) {
+    lg_load();
+    lg_n++; lg_total += gain;
+    if (lg_n == 1 || gain > lg_best) { lg_best = gain; snprintf(lg_best_nm, sizeof lg_best_nm, "%s", name); }
+    if (lg_n == 1 || gain < lg_worst) { lg_worst = gain; snprintf(lg_worst_nm, sizeof lg_worst_nm, "%s", name); }
+    char b[160];
+    snprintf(b, sizeof b, "%d %d %d %d\n%s\n%s\n", lg_n, lg_total, lg_best, lg_worst, lg_best_nm, lg_worst_nm);
+    blob_save("ledger", b);
+}
+
 // ---------- the player's collection, kept between visits
 #define NCOLL 400
 static Item coll[NCOLL];
 static int ncoll;
-static void blob_save(const char *name, const char *txt);
-static char *blob_load(const char *name);
 static size_t item_line(char *b, size_t cap, const Item *it) {   // one line of the saved collection, a car's changes between tildes
     char pd[16] = "";
     if (it->paid > 0) snprintf(pd, sizeof pd, " $%d", (int)it->paid);   // what it was bought for
+    if (it->rare) strncat(pd, " ^", sizeof pd - strlen(pd) - 1);   // a rare find
     if (it->type >= IT_CAR) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s ~%d,%d,%d,%d,%d,%u~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->paint, it->rim, it->pat, it->patc, it->lights, (unsigned)it->tex, it->name);
     return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->name);
 }
@@ -120,6 +185,7 @@ static void coll_load(void) {
         if (sscanf(line, "%d %d %d %d %f %f %n", &c, &t, &v, &z, &it.ox, &it.oz, &n) < 6 || n <= 0) continue;
         it.cat = (uint8_t)c; it.type = (uint8_t)t; it.var = (uint8_t)v; it.zone = (uint8_t)(z % ZN_N);
         if (line[n] == '$') { int pp, m = 0; if (sscanf(line + n, "$%d %n", &pp, &m) >= 1 && m > 0) { it.paid = pp; n += m; } }
+        if (line[n] == '^') { it.rare = 1; n++; while (line[n] == ' ') n++; }
         if (line[n] == '~') { int a, b, c2, d, e, m = 0; unsigned tx = 0; if ((sscanf(line + n, "~%d,%d,%d,%d,%d,%u~ %n", &a, &b, &c2, &d, &e, &tx, &m) >= 6 && m > 0) || (tx = 0, sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0)) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; it.tex = tx; n += m; } }
         snprintf(it.name, sizeof it.name, "%s", line + n);
         if (item_cat(it.type) < 0) continue;
@@ -129,6 +195,25 @@ static void coll_load(void) {
     drive_it = settings_get("gr_drive", 0) - 1;
     if (drive_it >= ncoll || (drive_it >= 0 && coll[drive_it].type < IT_CAR)) drive_it = -1;
 }
+
+// ---------- sets: a car, an animal, a building and a thing from one kind of town, and one thing from every kind of town
+#define SET_PAY 300
+#define SET_ALL_PAY 1000
+static int set_have(int z) { int m = 0; for (int i = 0; i < ncoll; i++) if (coll[i].zone == z) m |= 1 << coll[i].cat; return m; }   // bit per kind of thing
+static int set_towns(void) { int m = 0; for (int i = 0; i < ncoll; i++) m |= 1 << coll[i].zone; int n = 0; for (int z = 0; z < ZN_N; z++) n += (m >> z) & 1; return n; }
+static void sets_check(void) {   // a set finished for the first time pays a bonus, and stays done
+    int done = settings_get("gr_sets", 0);
+    char b[48];
+    for (int z = 0; z < ZN_N; z++) if (!(done & (1 << z)) && set_have(z) == (1 << CT_N) - 1) {
+        done |= 1 << z; coins += SET_PAY;
+        snprintf(b, sizeof b, "%s Set Done, $%d Bonus", ZONE_NAME[z], SET_PAY); pop(b); msg2_t = 3;
+    }
+    if (!(done & (1 << ZN_N)) && set_towns() == ZN_N) { done |= 1 << ZN_N; coins += SET_ALL_PAY; snprintf(b, sizeof b, "Every Town Set Done, $%d Bonus", SET_ALL_PAY); pop(b); msg2_t = 3; }
+    settings_set("gr_sets", done); settings_set("gr_coins", coins);
+}
+
+// ---------- rare finds: some days a store has one rare thing, worth three times as much
+static uint32_t rare_got[16];   // stores and days whose rare thing was bought
 
 // ---------- the store page
 static int cl_sel;   // the row chosen on My Collection
@@ -212,6 +297,14 @@ static void store_catalog(void) {   // everything made around the store, each lo
         it->zone = (uint8_t)st_cur.zone; it->ox = st_cur.x; it->oz = st_cur.z;
         item_name(it);
     }
+    uint32_t rk = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u;   // some days one thing here is a rare find, until it is bought
+    bool got = false;
+    for (int i = 0; i < 16; i++) got |= rare_got[i] == rk;
+    if (ncat && rk % 100 < 40 && !got) {
+        Item *it = &cat_it[(rk >> 8) % (uint32_t)ncat];
+        it->rare = 1;
+        char nm[28]; snprintf(nm, sizeof nm, "Rare %s", it->name); snprintf(it->name, sizeof it->name, "%s", nm);
+    }
 }
 static void store_open(const Site *st) {
     st_cur = *st;
@@ -257,7 +350,8 @@ static int sub_items(Item **out) {   // the items of the chosen kind
 static int owned_count(const Item *it) { int n = 0; for (int i = 0; i < ncoll; i++) n += coll[i].type == it->type && coll[i].var == it->var; return n; }
 static bool pv_full;   // the store page shows an item: the whole screen is dimmed behind it in 3D, the item stays bright
 static int st_rows(void) {
-    if (st_lv == 0) return 4;
+    if (st_lv == 0) return 5;
+    if (st_lv == 5) return 0;
     if (st_lv == 1) return CT_N;
     if (st_lv == 2) return nsub;
     if (st_lv == 3) { Item *tmp[200]; return sub_items(tmp); }
@@ -278,7 +372,7 @@ static void coll_remove(int i) {   // gone from My Collection, the car being dri
     st_just = -1;
 }
 static void store_buy(const Item *it) {
-    int p = item_value(it);
+    int p = buy_at(it, &st_cur, t_day);
     char b[48];
     if (ncoll >= NCOLL) { pop("Collection Is Full"); return; }
     if (coins < p) { snprintf(b, sizeof b, "Needs $%d More", p - coins); pop(b); return; }
@@ -289,14 +383,17 @@ static void store_buy(const Item *it) {
     got.uid = 0; got.paid = p; got.ret = true;
     coll[ncoll] = got;
     st_just = ncoll++;
-    coll_save(); store_catalog();
+    if (got.rare) { static int rg; rare_got[rg++ % 16] = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; }
+    coll_save(); store_catalog(); sets_check();
     snprintf(b, sizeof b, "Bought for $%d", p); pop(b);
 }
 static void store_sell(int i) {   // a thing bought on this visit goes back for what was paid
     Item *it = &coll[i];
     char b[48];
     bool back = it->ret;
-    int p = back ? it->paid : sell_price(it, &st_cur);
+    int p = back ? it->paid : sell_at(it, &st_cur, t_day);
+    if (back && it->rare) { uint32_t rk = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; for (int k = 0; k < 16; k++) if (rare_got[k] == rk) rare_got[k] = 0; }   // taken back: the rare find is for sale again
+    if (!back && it->paid > 0) lg_add(it->name, p - (int)it->paid);
     if (back && it->type >= IT_CAR && st_sold_ok && it->tex == veh_tex(st_sold.uid) && nseen < 96) { seen[nseen++] = st_sold; st_sold_ok = false; }   // the car goes back on sale
     coins += p; settings_set("gr_coins", coins);
     snprintf(b, sizeof b, back ? "Returned for $%d" : "Sold for $%d", p); pop(b);
@@ -334,13 +431,14 @@ static void store_key(uint16_t c) {
     if (c == K_UP || c == K_DOWN) {}
     else if (c == K_ESC || c == K_M || (c == K_LEFT && !showing)) {
         if (st_lv == 0) store_close();
-        else if (st_lv == 4) st_lv = 0;
+        else if (st_lv == 4 || st_lv == 5) st_lv = 0;
         else st_lv--;
     } else if (c == K_ENTER || (c == K_RIGHT && !showing) || c == K_SPACE) {
         if (st_lv == 0) {
             if (*s == 0) { st_lv = 1; st_sel[1] = 0; }
             else if (*s == 1) { st_lv = 4; st_sel[3] = 0; }
             else if (*s == 2) { page_back = ST_STORE; cl_sel = 0; state = ST_COLL; }
+            else if (*s == 3) st_lv = 5;
             else store_close();
         } else if (st_lv == 1) {
             st_cat = *s; nsub = 0;
@@ -374,17 +472,21 @@ static void row_sub(int i, int x0, int x1, int y, bool on) {
 static void row_item(int i, int x0, int x1, int y, bool on) {
     Item *it = rows_it[i];
     char b[24];
-    text(F0, it->name, x0, y, on ? GOLD : WHITE);
-    int own = owned_count(it);
-    snprintf(b, sizeof b, own ? "x%d $%d" : "$%d", own ? own : item_value(it), item_value(it));
-    if (!own) snprintf(b, sizeof b, "$%d", item_value(it));
-    text(F0, b, x1 - text_w(F0, b), y, coins >= item_value(it) ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
+    if (it->rare) gold_frame(x0 - 3, y - 2, x1 + 3, y + 11);
+    text(F0, it->name, x0, y, on || it->rare ? GOLD : WHITE);
+    int p = buy_at(it, &st_cur, t_day);
+    snprintf(b, sizeof b, "$%d", p);
+    text(F0, b, x1 - text_w(F0, b), y, coins >= p ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
+}
+static void gold_frame(int x0, int y0, int x1, int y1) {   // the gold edge round a rare find
+    for (int k = 0; k < 2; k++) { draw_line(x0 + k, y0 + k, x1 - k, y0 + k, GOLD); draw_line(x0 + k, y1 - k, x1 - k, y1 - k, GOLD); draw_line(x0 + k, y0 + k, x0 + k, y1 - k, GOLD); draw_line(x1 - k, y0 + k, x1 - k, y1 - k, GOLD); }
 }
 static uint16_t gain_col(int price, int cost) { return cost <= 0 ? WHITE : price > cost ? rgb565(150, 230, 150) : price < cost ? rgb565(230, 120, 110) : WHITE; }   // green for a profit, red for a loss
 static void row_sell(int i, int x0, int x1, int y, bool on) {
     char b[24];
     text(F0, coll[i].name, x0, y, on ? GOLD : WHITE);
-    int p = coll[i].ret ? coll[i].paid : sell_price(&coll[i], &st_cur);
+    int p = coll[i].ret ? coll[i].paid : sell_at(&coll[i], &st_cur, t_day);
+    if (coll[i].rare) gold_frame(x0 - 3, y - 2, x1 + 3, y + 11);
     snprintf(b, sizeof b, coll[i].ret ? "Return $%d" : "$%d", p);
     text(F0, b, x1 - text_w(F0, b), y, coll[i].ret ? WHITE : gain_col(p, coll[i].paid));
 }
@@ -397,6 +499,7 @@ static void draw_look(void) {
     const Item *it = st_just >= 0 && st_just < ncoll ? &coll[st_just] : !n ? NULL : st_lv == 3 ? tmp[*s] : &coll[*s];
     prev_it = it;
     if (!it) return;
+    if (it->rare) gold_frame(4, 34, RW * 55 / 100, RH - 18);   // a rare find sits in a gold frame
     if (st_view == 2) { text_c(F0, KEY_HINTS ? "Esc Back" : "B Back", RW / 2, RH - 12, DIM); return; }   // the item alone
     int cx = RW * 30 / 100;
     snprintf(b, sizeof b, "$%d", coins);
@@ -408,13 +511,13 @@ static void draw_look(void) {
         cost = it->paid;
         snprintf(b, sizeof b, "Yours Now, Paid $%d", (int)it->paid); text_c(F0, b, cx, y, rgb565(150, 230, 150));
     } else if (st_lv == 3) {
-        cost = item_value(it);
+        cost = buy_at(it, &st_cur, t_day);
         int own = owned_count(it);
         snprintf(b, sizeof b, "$%d", cost); text_c(F0, b, cx, y, coins >= cost ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
         if (own) { snprintf(b, sizeof b, "You Have %d", own); text_c(F0, b, cx, y + 12, DIM); }
     } else {
         cost = it->paid;
-        int p = it->ret ? (int)it->paid : sell_price(it, &st_cur);
+        int p = it->ret ? (int)it->paid : sell_at(it, &st_cur, t_day);
         if (it->ret) { snprintf(b, sizeof b, "Return for $%d", p); text_c(F0, b, cx, y, WHITE); }
         else {
             snprintf(b, sizeof b, "Sells Here for $%d", p); text_c(F0, b, cx, y, WHITE);
@@ -427,7 +530,7 @@ static void draw_look(void) {
     }
     // worth in each town
     int x0 = RW * 57 / 100, x1 = RW - 6, ty = 40, best = -1, bp = 0;
-    for (int z = 0; z < ZN_N; z++) if (tv_has[z]) { int p = sell_price(it, &tv_site[z]); if (p > bp) { bp = p; best = z; } }
+    for (int z = 0; z < ZN_N; z++) if (tv_has[z]) { int p = tv_km[z] < 0.05f ? sell_at(it, &st_cur, t_day) : sell_price(it, &tv_site[z]); if (p > bp) { bp = p; best = z; } }
     text(F0, "Worth in Each Town", x0, ty - 14, DIM);
     for (int z = 0; z < ZN_N; z++) {
         rgb_t zc = ZONE_COL[z];
@@ -437,7 +540,7 @@ static void draw_look(void) {
         if (fit > 0 && fit < (int)sizeof tn && (int)strlen(tn) > fit) tn[fit] = 0;   // a long name is cut short before the price
         text(F0, tn, x0, ty + z * 12, rgb565(CR(zc), CG(zc), CB(zc)));
         if (!tv_has[z]) { text(F0, "-", x1 - text_w(F0, "-"), ty + z * 12, DIM); continue; }
-        int p = sell_price(it, &tv_site[z]);
+        int p = tv_km[z] < 0.05f ? sell_at(it, &st_cur, t_day) : sell_price(it, &tv_site[z]);   // here with today's event, the others as usual
         snprintf(b, sizeof b, "$%d", p);
         text(F0, b, x1 - text_w(F0, b), ty + z * 12, z == best ? GOLD : gain_col(p, cost));
     }
@@ -445,7 +548,18 @@ static void draw_look(void) {
         if (tv_km[best] < 0.05f) text(F0, "Best Here", x0, ty + ZN_N * 12 + 4, GOLD);
         else { snprintf(b, sizeof b, "Best %.1f km Away", tv_km[best]); text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD); }
     }
-    text(F0, "Far from home pays more.", x0, ty + ZN_N * 12 + 16, DIM);
+    {   // price history: what this store asked or paid for it on each of the last 7 days
+        int ph[7], lo = 1 << 30, hi = 0, gy = ty + ZN_N * 12 + 30, gh = 26, bw = (x1 - x0) / 7;
+        for (int d = 0; d < 7; d++) { int day = t_day - 6 + d; ph[d] = st_lv == 3 && st_just < 0 ? buy_at(it, &st_cur, day) : sell_at(it, &st_cur, day); if (ph[d] < lo) lo = ph[d]; if (ph[d] > hi) hi = ph[d]; }
+        text(F0, st_lv == 3 && st_just < 0 ? "Price Here, Last 7 Days" : "Pays Here, Last 7 Days", x0, gy - 13, DIM);
+        int base = lo - (hi - lo) / 3 - 1;
+        for (int d = 0; d < 7; d++) {
+            int hgt = 3 + (int)((float)(ph[d] - base) / (float)(hi - base) * (gh - 3));
+            uint16_t c = d == 6 ? GOLD : rgb565(120, 130, 150);
+            fill_rect(x0 + d * bw + 1, gy + gh - hgt, x0 + d * bw + bw - 2, gy + gh, c);
+        }
+        if (hi == lo) text(F0, "Steady", x0 + 2, gy + 2, DIM);
+    }
     const char *h;
     if (st_just >= 0) h = KEY_HINTS ? "Enter Returns It   Esc Keeps It" : "A Returns It   B Keeps It";
     else if (KEY_HINTS) h = st_lv == 3 ? "Enter Buys   W S Tilt   A D Zoom   V Alone   Esc Back" : "Enter Sells   W S Tilt   A D Zoom   V Alone   Esc Back";
@@ -473,17 +587,67 @@ static void draw_store(void) {
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
         text(F0, b, x0, 20, DIM);
-        static const char *const H[4] = {"Buy", "Sell", "My Collection", "Leave"};
-        for (int r = 0; r < 4; r++) { int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar()); text(F0, H[r], x0, y, r == st_sel[0] ? GOLD : WHITE); }
-        snprintf(b, sizeof b, "%d things made near here.", ncat);
-        text(F0, b, x0, y0 + 64, DIM);
-        text(F0, "Things from far away sell for more.", x0, y0 + 78, DIM);
+        static const char *const H[5] = {"Buy", "Sell", "My Collection", "Sets and Ledger", "Leave"};
+        for (int r = 0; r < 5; r++) { int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar()); text(F0, H[r], x0, y, r == st_sel[0] ? GOLD : WHITE); }
+        int yy = y0 + 76;
+        TownEv e = town_ev(&st_cur, t_day);
+        if (e.kind) { char eb[64]; ev_text(e, eb, sizeof eb); text(F0, "Today Here", x0, yy, GOLD); text(F0, eb, x0, yy + 12, e.kind == EV_SLOW ? rgb565(230, 120, 110) : rgb565(150, 230, 150)); yy += 30; }
+        {   // a rumor about a show or sale in another town today, true most of the time
+            int cand[ZN_N], nc = 0;
+            for (int z = 0; z < ZN_N; z++) if (tv_has[z] && tv_km[z] > 0.05f && town_ev(&tv_site[z], t_day).kind) cand[nc++] = z;
+            uint32_t h = hash3(st_cur.key, (uint32_t)t_day, 0x4E55u);
+            int z = -1; TownEv re = {0, 0, 0};
+            if (nc && h % 5) { z = cand[(h >> 4) % (uint32_t)nc]; re = town_ev(&tv_site[z], t_day); }   // true
+            else if (h % 3 == 0) {   // made up
+                int tries = 0;
+                do { z = (int)((h >> 6) + tries) % ZN_N; tries++; } while ((!tv_has[z] || tv_km[z] < 0.05f) && tries < ZN_N);
+                if (tv_has[z] && tv_km[z] >= 0.05f) { re.kind = EV_SHOW; re.cat = (int)((h >> 10) % CT_N); re.pct = 30 + (int)((h >> 14) % 4) * 10; } else z = -1;
+            }
+            if (z >= 0 && re.kind) {
+                char eb[64], rb[64];
+                ev_text(re, eb, sizeof eb);
+                snprintf(rb, sizeof rb, "Heard %s, %.1f km, has a", town_name(tv_site[z].x, tv_site[z].z), tv_km[z]);
+                text(F0, "Rumor", x0, yy, GOLD); text(F0, rb, x0, yy + 12, WHITE); text(F0, eb, x0, yy + 24, WHITE);
+                text(F0, "Rumors are not always true.", x0, yy + 36, DIM);
+            } else { text(F0, "No rumors today.", x0, yy, DIM); }
+        }
     } else if (st_lv == 1) {
         static float rt;   // the cars on the roads change, so the counts here keep up
         if ((rt -= 1.0f / 30) <= 0) { rt = 2; store_catalog(); }
         text(F0, "Buy", x0, 20, DIM); list_rows(CT_N, st_sel[1], x0, x1, y0, vis, row_cat);
         int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS;
         if (!nc && st_sel[1] == CT_CARS) { text(F0, "No cars around here right now.", x0, y0 + CT_N * 12 + 8, DIM); text(F0, "Cars seen driving near this store", x0, y0 + CT_N * 12 + 20, DIM); text(F0, "are for sale here.", x0, y0 + CT_N * 12 + 32, DIM); }
+    }
+    else if (st_lv == 5) {   // sets and the trade ledger, across the whole page
+        int done = settings_get("gr_sets", 0), cx[4] = {92, 136, 196, 262};
+        static const char *const K4[4] = {"Car", "Animal", "Building", "Thing"};
+        text(F0, "A car, animal, building and thing from one kind of town.", x0, 20, DIM);
+        for (int z = 0; z < ZN_N; z++) {
+            int y = y0 + z * 12, have = set_have(z);
+            rgb_t c3 = ZONE_COL[z];
+            text(F0, ZONE_NAME[z], x0, y, rgb565(CR(c3), CG(c3), CB(c3)));
+            if (done & (1 << z)) { text(F0, "Done", RW - 8 - text_w(F0, "Done"), y, GOLD); }
+            for (int k = 0; k < 4; k++) text(F0, K4[k], cx[k], y, (have >> k) & 1 ? rgb565(150, 230, 150) : rgb565(80, 84, 96));
+        }
+        int y = y0 + ZN_N * 12;
+        snprintf(b, sizeof b, "Every Town, %d of %d", set_towns(), ZN_N);
+        text(F0, b, x0, y, WHITE);
+        if (done & (1 << ZN_N)) text(F0, "Done", RW - 8 - text_w(F0, "Done"), y, GOLD);
+        snprintf(b, sizeof b, "A set pays $%d once, Every Town $%d.", SET_PAY, SET_ALL_PAY);
+        text(F0, b, x0, y + 12, DIM);
+        lg_load();
+        y += 30;
+        text(F0, "Trade Ledger", x0, y, GOLD);
+        if (!lg_n) text(F0, "Sell something you bought to start it.", x0, y + 12, DIM);
+        else {
+            snprintf(b, sizeof b, "%d Sold, %s $%d in All", lg_n, lg_total >= 0 ? "Profit" : "Loss", lg_total >= 0 ? lg_total : -lg_total);
+            text(F0, b, x0, y + 12, lg_total >= 0 ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
+            char nb[48];
+            snprintf(nb, sizeof nb, "Best  %s", lg_best_nm); text(F0, nb, x0, y + 24, WHITE);
+            snprintf(b, sizeof b, "%s$%d", lg_best >= 0 ? "+" : "-", lg_best >= 0 ? lg_best : -lg_best); text(F0, b, RW - 8 - text_w(F0, b), y + 24, gain_col(lg_best, 0) == WHITE && lg_best > 0 ? rgb565(150, 230, 150) : lg_best >= 0 ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
+            snprintf(nb, sizeof nb, "Worst %s", lg_worst_nm); text(F0, nb, x0, y + 36, WHITE);
+            snprintf(b, sizeof b, "%s$%d", lg_worst >= 0 ? "+" : "-", lg_worst >= 0 ? lg_worst : -lg_worst); text(F0, b, RW - 8 - text_w(F0, b), y + 36, lg_worst >= 0 ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
+        }
     }
     else if (st_lv == 2) { text(F0, CT_NAME[st_cat], x0, 20, DIM); list_rows(nsub, st_sel[2], x0, x1, y0, vis, row_sub); }
     else if (st_lv == 3) {
@@ -500,6 +664,7 @@ static void draw_store(void) {
         else { if (st_sel[3] >= ncoll) st_sel[3] = ncoll - 1; list_rows(ncoll, st_sel[3], x0, x1, y0, vis, row_sell); prev_it = &coll[st_sel[3]]; }
         text(F0, "The store does not take prizes.", x0, RH - 24, DIM);
     }
+    if (prev_it && prev_it->rare) gold_frame(pw + 2, 30, RW - 3, RH - 16);
     if (prev_it) { text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE); snprintf(b, sizeof b, "From %s", town_name(prev_it->ox, prev_it->oz)); rgb_t c2 = ZONE_COL[prev_it->zone]; text_c(F0, b, pw + (RW - pw) / 2, RH - 24, rgb565(CR(c2), CG(c2), CB(c2))); }
     if (KEY_HINTS) text(F0, "Enter Picks   Esc Back", x0, RH - 12, DIM);
 }
