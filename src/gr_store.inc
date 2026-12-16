@@ -217,7 +217,88 @@ static void sets_check(void) {   // a set finished for the first time pays a bon
 // ---------- rare finds: some days a store has one rare thing, worth three times as much
 static uint32_t rare_got[16];   // stores and days whose rare thing was bought
 
+// ---------- confetti: a burst on each buy, sale and undo. Every burst makes up its own shape, color and pattern, and every
+// piece in one burst shares them, with a little shade and size difference so it looks hand cut.
+#define CF_N 72
+typedef struct { float x, y, vx, vy, a, va, fl, vf, s, life; uint16_t c1, c2; } Conf;
+static Conf cf[CF_N];
+static int cf_n;
+static float cf_r[12];   // the burst's shape: radius at each corner, 0.3 to 1
+static int cf_v, cf_tex;   // corners, and the pattern: 0 plain, 1 a center in the second shade, 2 pinwheel, 3 outlined
+static uint16_t cf_rgb(float h, float s, float v) {   // hue 0 to 1
+    float r = fabsf(h * 6 - 3) - 1, g = 2 - fabsf(h * 6 - 2), b = 2 - fabsf(h * 6 - 4);
+    r = fminf(fmaxf(r, 0), 1); g = fminf(fmaxf(g, 0), 1); b = fminf(fmaxf(b, 0), 1);
+    r = v * (1 - s + s * r); g = v * (1 - s + s * g); b = v * (1 - s + s * b);
+    uint16_t c = rgb565((int)(r * 255), (int)(g * 255), (int)(b * 255));
+    return c ? c : 1;
+}
+static void confetti(void) {
+    cf_v = 3 + (int)(frand() * 6);   // 3 to 8 corners
+    int kind = (int)(frand() * 4);   // 0 even, 1 star, 2 lumpy, 3 long
+    float inner = frange(0.35f, 0.6f);
+    for (int i = 0; i < cf_v * 2 && i < 12; i++) cf_r[i] = kind == 1 ? (i & 1 ? inner : 1) : kind == 2 ? frange(0.55f, 1) : kind == 3 ? (i % cf_v == 0 ? 1 : 0.45f) : 1;
+    if (kind == 1) cf_v *= 2;
+    if (cf_v > 12) cf_v = 12;
+    cf_tex = (int)(frand() * 4);
+    float h = frand(), s = frange(0.55f, 0.95f), h2 = fmodf(h + frange(0.08f, 0.5f), 1);
+    float size = frange(3.6f, 6.0f);
+    cf_n = CF_N;
+    for (int i = 0; i < CF_N; i++) {
+        Conf *c = &cf[i];
+        bool left = i & 1;
+        c->x = left ? -4 : RW + 4; c->y = RH * frange(0.55f, 0.9f);
+        float a = frange(0.55f, 1.25f), sp = frange(160, 330);
+        c->vx = (left ? 1 : -1) * cosf(a) * sp; c->vy = -sinf(a) * sp;
+        c->a = frange(0, 6.28f); c->va = frange(-9, 9); c->fl = frange(0, 6.28f); c->vf = frange(4, 11);
+        c->s = size * frange(0.8f, 1.2f); c->life = frange(1.8f, 2.8f);
+        float v = frange(0.75f, 1);
+        c->c1 = cf_rgb(h, s, v); c->c2 = cf_rgb(cf_tex == 3 ? h : h2, cf_tex == 3 ? s : s * 0.8f, cf_tex == 3 ? v * 0.45f : fminf(1, v + 0.15f));
+    }
+}
+static void cf_shape(const Conf *c, float k, uint16_t col, int skip) {   // k: size, skip 1 or 2 for the pinwheel
+    float sx = cosf(c->fl), cs = cosf(c->a), sn = sinf(c->a), px = 0, py = 0, fx = 0, fy = 0;
+    for (int i = 0; i <= cf_v; i++) {
+        float t = (float)(i % cf_v) / cf_v * 6.2832f, r = cf_r[i % cf_v] * c->s * k, lx = cosf(t) * r * sx, ly = sinf(t) * r;
+        float x = c->x + lx * cs - ly * sn, y = c->y + lx * sn + ly * cs;
+        if (i == 0) { fx = x; fy = y; }
+        else if (!skip || (i & 1) == skip - 1) fill_tri_flat(c->x, c->y, px, py, x, y, col);
+        px = x; py = y;
+    }
+    (void)fx; (void)fy;
+}
+static void cf_rim(const Conf *c, uint16_t col) {
+    float sx = cosf(c->fl), cs = cosf(c->a), sn = sinf(c->a), px = 0, py = 0;
+    for (int i = 0; i <= cf_v; i++) {
+        float t = (float)(i % cf_v) / cf_v * 6.2832f, r = cf_r[i % cf_v] * c->s, lx = cosf(t) * r * sx, ly = sinf(t) * r;
+        float x = c->x + lx * cs - ly * sn, y = c->y + lx * sn + ly * cs;
+        if (i) draw_line(px, py, x, y, col);
+        px = x; py = y;
+    }
+}
+static void conf_draw(float dt) {
+    if (!cf_n) return;
+    int alive = 0;
+    for (int i = 0; i < CF_N; i++) {
+        Conf *c = &cf[i];
+        if (c->life <= 0) continue;
+        c->life -= dt;
+        c->vy += 260 * dt; c->vx *= 1 - 1.6f * dt; c->vy *= 1 - 1.2f * dt;   // falls, slowed by the air
+        if (c->vy > 60) c->vy = 60;   // flutters down
+        c->x += (c->vx + sinf(c->fl * 0.5f) * 14) * dt; c->y += c->vy * dt;
+        c->a += c->va * dt; c->fl += c->vf * dt;
+        if (c->life <= 0 || c->y > RH + 8) { c->life = 0; continue; }
+        alive++;
+        bool back = cosf(c->fl) < 0;   // its back shows as it turns over: a shade darker
+        cf_shape(c, 1, back && cf_tex != 3 ? c->c2 : c->c1, 0);
+        if (cf_tex == 1) cf_shape(c, 0.45f, c->c2, 0);
+        else if (cf_tex == 2) cf_shape(c, 1, c->c2, 1);
+        else if (cf_tex == 3) cf_rim(c, c->c2);
+    }
+    if (!alive) cf_n = 0;
+}
+
 // ---------- the store page
+static void spot_save(void);
 static int cl_sel;   // the row chosen on My Collection
 static int cl_menu = -1;   // the car choices open on My Collection: 0 Drive, 1 Change Look, 2 Rename
 static Site st_cur;   // the store being visited
@@ -236,6 +317,9 @@ static int nseen;
 static int st_view;   // on the item pages: 0 the list with the item on the right, 1 one item large with its worth in each town, 2 the item alone
 static int st_just = -1;   // the My Collection place of a thing just bought, shown large until it is kept or taken back
 static SeenCar st_sold;   // the last car bought off the road, put back on sale if it is taken back
+static int st_card, st_card_sel;   // after a buy or sale: 1 just bought, 2 just sold. The choice: 0 Keep It or Done, 1 Undo
+static Item st_sale;   // the thing just sold, kept until Done so Undo Sale can give it back
+static int st_sale_p;
 static bool st_sold_ok;
 static Site tv_site[ZN_N];   // the nearest store of each kind of town, found when a store is opened
 static bool tv_has[ZN_N];
@@ -323,8 +407,13 @@ static void store_open(const Site *st) {
     }
     pc.spd = 0; pc.vel = V3(0, 0, 0); pc.cruise = false;
     state = ST_STORE;
+    spot_save();   // the last store is always a safe place to come back to
 }
-static void store_close(void) { st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z;   // measured from where the car is when it comes out
+static void sale_final(void) {   // the sale is kept: it goes in the ledger now
+    if (st_card == 2 && st_sale.paid > 0) lg_add(st_sale.name, st_sale_p - (int)st_sale.paid);
+    if (st_card == 2) st_card = 0;
+}
+static void store_close(void) { sale_final(); st_card = 0; spot_save(); st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z;   // measured from where the car is when it comes out
     prev_it = NULL; state = ST_PLAY; st_view = 0; st_just = -1;
     for (int i = 0; i < ncoll; i++) coll[i].ret = false; }
 static const Site *store_by_door(void) {   // the nearest store when the car is on the ground within 40 m of its front, for Go Into Store in the menu
@@ -384,6 +473,7 @@ static void store_buy(const Item *it) {
     if (got.rare) { static int rg; rare_got[rg++ % 16] = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; }
     coll_save(); store_catalog(); sets_check();
     snprintf(b, sizeof b, "Bought for $%d", p); pop(b);
+    st_card = 1; st_card_sel = 0; confetti();
 }
 static void store_sell(int i) {   // a thing bought on this visit goes back for what was paid
     Item *it = &coll[i];
@@ -391,14 +481,30 @@ static void store_sell(int i) {   // a thing bought on this visit goes back for 
     bool back = it->ret;
     int p = back ? it->paid : sell_at(it, &st_cur, t_day);
     if (back && it->rare) { uint32_t rk = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; for (int k = 0; k < 16; k++) if (rare_got[k] == rk) rare_got[k] = 0; }   // taken back: the rare find is for sale again
-    if (!back && it->paid > 0) lg_add(it->name, p - (int)it->paid);
+    if (!back) { sale_final(); st_sale = *it; st_sale.ret = false; st_sale_p = p; }
     if (back && it->type >= IT_CAR && st_sold_ok && it->tex == veh_tex(st_sold.uid) && nseen < 96) { seen[nseen++] = st_sold; st_sold_ok = false; }   // the car goes back on sale
     coins += p; settings_set("gr_coins", coins);
-    snprintf(b, sizeof b, back ? "Returned for $%d" : "Sold for $%d", p); pop(b);
+    snprintf(b, sizeof b, back ? "Undid Buy, $%d Back" : "Sold for $%d", p); pop(b);
     coll_remove(i);
     store_catalog();
+    if (!back) { st_card = 2; st_card_sel = 0; }
+    confetti();
 }
-static bool pv_look(void) { return state == ST_STORE && (st_lv == 3 || st_lv == 4) && (st_view || st_just >= 0); }   // one item large: W S tilt it, A D zoom
+static void sale_undo(void) {   // the thing comes back and the money goes back to the store
+    if (st_card != 2) return;
+    st_card = 0;
+    if (ncoll >= NCOLL) return;
+    coins -= st_sale_p; if (coins < 0) coins = 0;
+    settings_set("gr_coins", coins);
+    coll[ncoll++] = st_sale; coll_save();
+    pop("Undid Sale"); confetti();
+}
+static void card_close(bool undo) {   // Keep It or Done goes back to the list. Undo takes back the buy or the sale
+    if (st_card == 1) { int j = st_just; st_just = -1; st_card = 0; if (undo && j >= 0 && j < ncoll && coll[j].ret) store_sell(j); }
+    else if (st_card == 2) { if (undo) sale_undo(); else sale_final(); }
+    st_card = 0; st_just = -1; st_view = 0;
+}
+static bool pv_look(void) { return state == ST_STORE && (st_lv == 3 || st_lv == 4) && (st_view || st_just >= 0 || st_card); }   // one item large: W S tilt it, A D zoom
 static void store_key(uint16_t c) {
     bool items = st_lv == 3 || st_lv == 4;
     if (!pv_look()) c = wasd(c);   // in the list W A S D work like the arrows
@@ -406,11 +512,10 @@ static void store_key(uint16_t c) {
     if (*s >= n) *s = n ? n - 1 : 0;
     if (pv_look()) {
         if (c == K_V) { st_view = st_view == 2 ? 1 : 2; return; }
-        if (st_just >= 0) {   // just bought: Enter takes it back, Esc keeps it
-            if (c == K_ENTER || c == K_SPACE) { if (st_just < ncoll && coll[st_just].ret) store_sell(st_just); st_just = -1; }
-            else if (c == K_ESC || c == K_M) st_just = -1;
-            else if (c == K_UP || c == K_DOWN) { st_just = -1; list_move(c == K_UP ? -1 : 1, st_rows()); }
-            if (!st_rows()) st_view = 0;
+        if (st_card) {   // just bought or sold: two choices, Keep It or Done first. Back keeps it too, only Undo changes the money
+            if (c == K_UP || c == K_DOWN) st_card_sel ^= 1;
+            else if (c == K_ENTER || c == K_SPACE) card_close(st_card_sel == 1);
+            else if (c == K_ESC || c == K_M) card_close(false);
             return;
         }
         if (c == K_UP) list_move(-1, n);
@@ -418,9 +523,9 @@ static void store_key(uint16_t c) {
         else if (c == K_ESC || c == K_M) st_view = st_view == 2 ? 1 : 0;
         else if ((c == K_ENTER || c == K_SPACE) && *s < n) {
             if (st_lv == 3) { Item *it[200]; sub_items(it); store_buy(it[*s]); }
-            else { store_sell(*s); if (*s >= ncoll && ncoll) *s = ncoll - 1; }
+            else { bool undo = coll[*s].ret; store_sell(*s); if (*s >= ncoll && ncoll) *s = ncoll - 1; if (undo) st_view = 0; }
         }
-        if (!st_rows()) st_view = 0;
+        if (!st_rows() && !st_card) st_view = 0;
         return;
     }
     if (c == K_UP) list_move(-1, n);
@@ -485,7 +590,7 @@ static void row_sell(int i, int x0, int x1, int y, bool on) {
     text(F0, coll[i].name, x0, y, on ? GOLD : WHITE);
     int p = coll[i].ret ? coll[i].paid : sell_at(&coll[i], &st_cur, t_day);
     if (coll[i].rare) gold_frame(x0 - 3, y - 2, x1 + 3, y + 11);
-    snprintf(b, sizeof b, coll[i].ret ? "Return $%d" : "$%d", p);
+    snprintf(b, sizeof b, coll[i].ret ? "Undo Buy $%d" : "$%d", p);
     text(F0, b, x1 - text_w(F0, b), y, coll[i].ret ? WHITE : gain_col(p, coll[i].paid));
 }
 // one item large: its name on top, its price, and on the right what it is worth at the nearest store of each kind of town
@@ -494,7 +599,7 @@ static void draw_look(void) {
     Item *tmp[200];
     int n = st_lv == 3 ? sub_items(tmp) : ncoll, *s = &st_sel[3];
     if (*s >= n) *s = n ? n - 1 : 0;
-    const Item *it = st_just >= 0 && st_just < ncoll ? &coll[st_just] : !n ? NULL : st_lv == 3 ? tmp[*s] : &coll[*s];
+    const Item *it = st_card == 2 ? &st_sale : st_just >= 0 && st_just < ncoll ? &coll[st_just] : !n ? NULL : st_lv == 3 ? tmp[*s] : &coll[*s];
     prev_it = it;
     if (!it) return;
     if (it->rare) gold_frame(4, 34, RW * 55 / 100, RH - 18);   // a rare find sits in a gold frame
@@ -505,18 +610,31 @@ static void draw_look(void) {
     const a11_font_t *nf = text_w(F1, it->name) < RW * 62 / 100 ? F1 : F0;
     text_c(nf, it->name, cx, 4, WHITE);
     int y = nf == F1 ? 22 : 16, cost;
-    if (st_just >= 0) {
+    if (st_card) {   // just bought or sold: what happened, then the two choices
         cost = it->paid;
-        snprintf(b, sizeof b, "Yours Now, Paid $%d", (int)it->paid); text_c(F0, b, cx, y, rgb565(150, 230, 150));
+        if (st_card == 1) { snprintf(b, sizeof b, "Bought for $%d", (int)it->paid); text_c(F0, b, cx, y, rgb565(150, 230, 150)); }
+        else {
+            snprintf(b, sizeof b, "Sold for $%d", st_sale_p); text_c(F0, b, cx, y, rgb565(150, 230, 150));
+            if (it->paid > 0) { int g = st_sale_p - (int)it->paid; snprintf(b, sizeof b, g >= 0 ? "Profit $%d" : "Loss $%d", g >= 0 ? g : -g); text_c(F0, b, cx, y + 12, gain_col(st_sale_p, it->paid)); }
+        }
+        snprintf(b, sizeof b, "You Have $%d Now", coins); text_c(F0, b, cx, y + (st_card == 2 && it->paid > 0 ? 24 : 12), DIM);
+        static const char *const CH[2][2] = {{"Keep It", "Undo Buy"}, {"Done", "Undo Sale"}};
+        for (int r = 0; r < 2; r++) {
+            int ry = RH - 58 + r * 16, w = RW * 22 / 100;
+            if (r == st_card_sel) gloss_rect(cx - w, ry - 2, cx + w, ry + 11, sel_bar());
+            text_c(F0, CH[st_card - 1][r], cx, ry, r == st_card_sel ? GOLD : WHITE);
+        }
     } else if (st_lv == 3) {
         cost = buy_at(it, &st_cur, t_day);
         int own = owned_count(it);
         snprintf(b, sizeof b, "$%d", cost); text_c(F0, b, cx, y, coins >= cost ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
-        if (own) { snprintf(b, sizeof b, "You Have %d", own); text_c(F0, b, cx, y + 12, DIM); }
+        if (coins >= cost) snprintf(b, sizeof b, "Leaves You $%d", coins - cost); else snprintf(b, sizeof b, "Needs $%d More", cost - coins);
+        text_c(F0, b, cx, y + 12, coins >= cost ? DIM : rgb565(230, 120, 110));
+        if (own) { snprintf(b, sizeof b, "You Have %d", own); text_c(F0, b, cx, y + 24, DIM); }
     } else {
         cost = it->paid;
         int p = it->ret ? (int)it->paid : sell_at(it, &st_cur, t_day);
-        if (it->ret) { snprintf(b, sizeof b, "Return for $%d", p); text_c(F0, b, cx, y, WHITE); }
+        if (it->ret) { snprintf(b, sizeof b, "Undo Buy for $%d", p); text_c(F0, b, cx, y, WHITE); text_c(F0, "Bought on this visit.", cx, y + 12, DIM); }
         else {
             snprintf(b, sizeof b, "Sells Here for $%d", p); text_c(F0, b, cx, y, WHITE);
             if (it->paid > 0) {
@@ -546,22 +664,40 @@ static void draw_look(void) {
         if (tv_km[best] < 0.05f) text(F0, "Best Here", x0, ty + ZN_N * 12 + 4, GOLD);
         else { snprintf(b, sizeof b, "Best %.1f km Away", tv_km[best]); text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD); }
     }
-    {   // price history: what this store asked or paid for it on each of the last 7 days
-        int ph[7], lo = 1 << 30, hi = 0, gy = ty + ZN_N * 12 + 30, gh = 26, bw = (x1 - x0) / 7;
-        for (int d = 0; d < 7; d++) { int day = t_day - 6 + d; ph[d] = st_lv == 3 && st_just < 0 ? buy_at(it, &st_cur, day) : sell_at(it, &st_cur, day); if (ph[d] < lo) lo = ph[d]; if (ph[d] > hi) hi = ph[d]; }
-        text(F0, st_lv == 3 && st_just < 0 ? "Price Here, Last 7 Days" : "Pays Here, Last 7 Days", x0, gy - 13, DIM);
-        int base = lo - (hi - lo) / 3 - 1;
-        for (int d = 0; d < 7; d++) {
-            int hgt = 3 + (int)((float)(ph[d] - base) / (float)(hi - base) * (gh - 3));
-            uint16_t c = d == 6 ? GOLD : rgb565(120, 130, 150);
-            fill_rect(x0 + d * bw + 1, gy + gh - hgt, x0 + d * bw + bw - 2, gy + gh, c);
+    {   // price history: what this store asked or paid on each of the last 7 days, the two ends priced, what was paid as a line
+        bool buying = st_lv == 3 && !st_card;
+        int ph[7], lo = 1 << 30, hi = 0, gy = ty + ZN_N * 12 + 28, gh = 22, bw = (x1 - x0) / 7, paid = buying ? 0 : (int)it->paid;
+        for (int d = 0; d < 7; d++) { int day = t_day - 6 + d; ph[d] = buying ? buy_at(it, &st_cur, day) : sell_at(it, &st_cur, day); if (ph[d] < lo) lo = ph[d]; if (ph[d] > hi) hi = ph[d]; }
+        text(F0, buying ? "Price Here, Last 7 Days" : "Pays Here, Last 7 Days", x0, gy - 13, DIM);
+        int top = hi, bot = lo, base = bot - (top - bot) / 3 - 1, by = gy + 10;   // scaled to the week, so a far off paid price never squashes the bars
+        #define PH_Y(v) (by + gh - 3 - (int)((float)((v) - base) / (float)(top - base) * (gh - 3)))
+        for (int d = 0; d < 7; d++) fill_rect(x0 + d * bw + 1, PH_Y(ph[d]), x0 + d * bw + bw - 2, by + gh, d == 6 ? GOLD : rgb565(120, 130, 150));
+        snprintf(b, sizeof b, "$%d", ph[0]); text(F0, b, x0, PH_Y(ph[0]) - 10, DIM);
+        snprintf(b, sizeof b, "$%d", ph[6]); text(F0, b, x1 - text_w(F0, b), PH_Y(ph[6]) - 10, GOLD);
+        if (paid >= base && paid <= hi) {   // what was paid, dashed across, when it falls inside the week's range
+            int py = PH_Y(paid);
+            for (int x = x0; x < x1; x += 4) fill_rect(x, py, x + 2, py + 1, WHITE);
         }
-        if (hi == lo) text(F0, "Steady", x0 + 2, gy + 2, DIM);
+        #undef PH_Y
+        text(F0, "Week Ago", x0, by + gh + 2, DIM);
+        text(F0, "Today", x1 - text_w(F0, "Today"), by + gh + 2, GOLD);
+        int ch = ph[0] ? (ph[6] - ph[0]) * 100 / ph[0] : 0;
+        if (hi == lo) snprintf(b, sizeof b, "Steady");
+        else if (ch == 0) snprintf(b, sizeof b, "No Change");
+        else snprintf(b, sizeof b, "%s %d%%", ch > 0 ? "Up" : "Down", ch > 0 ? ch : -ch);
+        bool good = buying ? ch < 0 : ch > 0;   // cheaper is good news when buying, dearer when selling
+        text(F0, b, x0, by + gh + 14, hi == lo || !ch ? DIM : good ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
+        if (paid > 0) { snprintf(b, sizeof b, "Paid $%d", paid); text(F0, b, x1 - text_w(F0, b), by + gh + 14, WHITE); }
     }
     const char *h;
-    if (st_just >= 0) h = KEY_HINTS ? "Enter Returns It   Esc Keeps It" : "A Returns It   B Keeps It";
-    else if (KEY_HINTS) h = st_lv == 3 ? "Enter Buys   W S Tilt   A D Zoom   V Alone   Esc Back" : "Enter Sells   W S Tilt   A D Zoom   V Alone   Esc Back";
-    else h = "L2 R2 Tilt   L1 R1 Zoom   X Alone";
+    const char *act = st_lv == 3 ? "Buy" : it->ret ? "Undo Buy" : "Sell";
+    char hb[80];
+    if (st_card) h = KEY_HINTS ? (st_card == 1 ? "Enter Chooses   Esc Keeps It" : "Enter Chooses   Esc Done") : (st_card == 1 ? "A Chooses   B Keeps It" : "A Chooses   B Done");
+    else {
+        if (KEY_HINTS) snprintf(hb, sizeof hb, "Enter %s   Esc Back   V Alone   W S Tilt   A D Zoom", act);
+        else snprintf(hb, sizeof hb, "A %s   B Back   X Alone   L R Tilt and Zoom", act);
+        h = hb;
+    }
     text_c(F0, h, RW / 2, RH - 12, DIM);
 }
 static void draw_store(void) {

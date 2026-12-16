@@ -2,7 +2,7 @@
 // Included by groderoad.c.
 
 // The spot: the world number, where the car is and which way it faces, the time of day and the drive's mayhem.
-// Kept every minute of driving, on pausing, on leaving and on power off.
+// Kept every 15 seconds of driving, on going into and out of a store, on pausing, on leaving, on power off, and on the web when the tab is hidden or closed.
 static float spot_timer;
 static void spot_save(void) {
     if (!driving) return;   // not driven since the start, the spot kept before stays
@@ -24,6 +24,7 @@ static void spot_load(void) {
     have_spot = true;
 }
 static void save_all(void) {
+    sale_final();   // a sale still showing its Undo choice is kept
     spot_save();
     if (mayhem > best_mayhem) { best_mayhem = mayhem; settings_set("gr_best", best_mayhem); }
     settings_set("gr_coins", coins);
@@ -288,7 +289,7 @@ static void game_frame(float dt) {
         if (!fk) fire_armed = true;
         if ((fk && fire_armed) || (test_fire && fmodf(game_t, 2.0f) < 0.02f)) fire_rocket();
         spot_timer += dt;
-        if (spot_timer > 60 && !pc.air) spot_save();
+        if (spot_timer > 15 && !pc.air) spot_save();   // kept every 15 s: a few numbers in memory, written with the settings once a second
     }
     bool garage = state == ST_TITLE || state == ST_CAR || ((state == ST_GFX || state == ST_CTRL) && page_back == ST_TITLE);
     if (state == ST_PLAY || garage) world_update(dt);
@@ -385,6 +386,7 @@ static void game_frame(float dt) {
     if (state == ST_MENU) draw_menu();
     if (state == ST_HELP) draw_help();
     if (state == ST_FOUND) draw_found();
+    conf_draw(dt);   // over every page, so it keeps falling as the page changes
 }
 
 static int set_in(const char *k, int d, int hi) { int v = settings_get(k, d); return v < 0 || v > hi ? d : v; }   // a saved choice, or its default when out of range
