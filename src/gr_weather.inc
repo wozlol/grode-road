@@ -81,12 +81,13 @@ static void sky_step(int row, int dir) {
     sky_save();
 }
 
+static int t_day;   // days gone by in this world, for town events and rare finds
 // time passes only while driving or in the garage, the weather keeps blending on the settings page so a change shows
 static void sky_update(float dt, bool time_runs) {
     if (time_runs && sk[SK_DAYLEN]) {
         float before = tod;
         tod += dt / DAY_SEC[sk[SK_DAYLEN]];
-        if (tod >= 1) tod -= 1;
+        if (tod >= 1) { tod -= 1; t_day++; settings_set("gr_day", t_day); }   // a new day: new town events and rare finds
         if (before < 0.75f && tod >= 0.75f) moon_phase = srand01();   // a new moon phase each evening
     }
     if (wx_k < 1) wx_k = fminf(1, wx_k + dt / wx_len);
