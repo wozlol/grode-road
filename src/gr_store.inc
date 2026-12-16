@@ -217,84 +217,79 @@ static void sets_check(void) {   // a set finished for the first time pays a bon
 // ---------- rare finds: some days a store has one rare thing, worth three times as much
 static uint32_t rare_got[16];   // stores and days whose rare thing was bought
 
-// ---------- confetti: a burst on each buy, sale and undo. Every burst makes up its own shape, color and pattern, and every
-// piece in one burst shares them, with a little shade and size difference so it looks hand cut.
-#define CF_N 72
-typedef struct { float x, y, vx, vy, a, va, fl, vf, s, life; uint16_t c1, c2; } Conf;
+// ---------- confetti: a burst on each buy, sale and undo. Each burst picks one real thing from the library, a prize, an
+// animal, a building or anything sold in the stores, and one pattern from the whole pattern library in one accent color.
+// Every piece in the burst is that same thing in that same pattern, tumbling and fluttering down in front of the page.
+#define CF_N 36
+typedef struct { float x, y, vx, vy, a, va, fl, vf, s, life; } Conf;   // x y in screen pixels, s its size in pixels
 static Conf cf[CF_N];
-static int cf_n;
-static float cf_r[12];   // the burst's shape: radius at each corner, 0.3 to 1
-static int cf_v, cf_tex;   // corners, and the pattern: 0 plain, 1 a center in the second shade, 2 pinwheel, 3 outlined
-static uint16_t cf_rgb(float h, float s, float v) {   // hue 0 to 1
-    float r = fabsf(h * 6 - 3) - 1, g = 2 - fabsf(h * 6 - 2), b = 2 - fabsf(h * 6 - 4);
-    r = fminf(fmaxf(r, 0), 1); g = fminf(fmaxf(g, 0), 1); b = fminf(fmaxf(b, 0), 1);
-    r = v * (1 - s + s * r); g = v * (1 - s + s * g); b = v * (1 - s + s * b);
-    uint16_t c = rgb565((int)(r * 255), (int)(g * 255), (int)(b * 255));
-    return c ? c : 1;
-}
+static int cf_n, cf_type, cf_var;
+static uint8_t cf_tex;
+static rgb_t cf_col;
 static void confetti(void) {
-    cf_v = 3 + (int)(frand() * 6);   // 3 to 8 corners
-    int kind = (int)(frand() * 4);   // 0 even, 1 star, 2 lumpy, 3 long
-    float inner = frange(0.35f, 0.6f);
-    for (int i = 0; i < cf_v * 2 && i < 12; i++) cf_r[i] = kind == 1 ? (i & 1 ? inner : 1) : kind == 2 ? frange(0.55f, 1) : kind == 3 ? (i % cf_v == 0 ? 1 : 0.45f) : 1;
-    if (kind == 1) cf_v *= 2;
-    if (cf_v > 12) cf_v = 12;
-    cf_tex = (int)(frand() * 4);
-    float h = frand(), s = frange(0.55f, 0.95f), h2 = fmodf(h + frange(0.08f, 0.5f), 1);
-    float size = frange(3.6f, 6.0f);
+    int pool[P_COUNT], np = 0;
+    for (int t = 0; t < P_COUNT; t++) if (lib_nv[t] && (t == P_PRIZE || item_cat(t) >= 0)) pool[np++] = t;
+    if (!np) return;
+    cf_type = frand() < 0.4f && lib_nv[P_PRIZE] ? P_PRIZE : pool[(int)(frand() * np) % np];   // prizes often, they are the fanciest
+    cf_var = (int)(frand() * lib_nv[cf_type]) % lib_nv[cf_type];
+    cf_tex = (uint8_t)(1 + (int)(frand() * 57) % 57);   // patterns 1 to 57
+    cf_col = TX_PAL[(int)(frand() * 16) & 15];
+    float size = frange(5.5f, 8.5f) * RH / 240.0f;
     cf_n = CF_N;
     for (int i = 0; i < CF_N; i++) {
         Conf *c = &cf[i];
         bool left = i & 1;
-        c->x = left ? -4 : RW + 4; c->y = RH * frange(0.55f, 0.9f);
-        float a = frange(0.55f, 1.25f), sp = frange(160, 330);
+        c->x = left ? -10 : RW + 10; c->y = RH * frange(0.55f, 0.9f);
+        float a = frange(0.55f, 1.25f), sp = frange(160, 330) * RH / 240.0f;
         c->vx = (left ? 1 : -1) * cosf(a) * sp; c->vy = -sinf(a) * sp;
-        c->a = frange(0, 6.28f); c->va = frange(-9, 9); c->fl = frange(0, 6.28f); c->vf = frange(4, 11);
-        c->s = size * frange(0.8f, 1.2f); c->life = frange(1.8f, 2.8f);
-        float v = frange(0.75f, 1);
-        c->c1 = cf_rgb(h, s, v); c->c2 = cf_rgb(cf_tex == 3 ? h : h2, cf_tex == 3 ? s : s * 0.8f, cf_tex == 3 ? v * 0.45f : fminf(1, v + 0.15f));
+        c->a = frange(0, 6.28f); c->va = frange(-5, 5); c->fl = frange(0, 6.28f); c->vf = frange(2, 6);
+        c->s = size * frange(0.8f, 1.2f); c->life = frange(2.0f, 3.0f);
     }
 }
-static void cf_shape(const Conf *c, float k, uint16_t col, int skip) {   // k: size, skip 1 or 2 for the pinwheel
-    float sx = cosf(c->fl), cs = cosf(c->a), sn = sinf(c->a), px = 0, py = 0, fx = 0, fy = 0;
-    for (int i = 0; i <= cf_v; i++) {
-        float t = (float)(i % cf_v) / cf_v * 6.2832f, r = cf_r[i % cf_v] * c->s * k, lx = cosf(t) * r * sx, ly = sinf(t) * r;
-        float x = c->x + lx * cs - ly * sn, y = c->y + lx * sn + ly * cs;
-        if (i == 0) { fx = x; fy = y; }
-        else if (!skip || (i & 1) == skip - 1) fill_tri_flat(c->x, c->y, px, py, x, y, col);
-        px = x; py = y;
-    }
-    (void)fx; (void)fy;
-}
-static void cf_rim(const Conf *c, uint16_t col) {
-    float sx = cosf(c->fl), cs = cosf(c->a), sn = sinf(c->a), px = 0, py = 0;
-    for (int i = 0; i <= cf_v; i++) {
-        float t = (float)(i % cf_v) / cf_v * 6.2832f, r = cf_r[i % cf_v] * c->s, lx = cosf(t) * r * sx, ly = sinf(t) * r;
-        float x = c->x + lx * cs - ly * sn, y = c->y + lx * sn + ly * cs;
-        if (i) draw_line(px, py, x, y, col);
-        px = x; py = y;
-    }
-}
-static void conf_draw(float dt) {
+static void conf_draw(float dt) {   // moves the pieces, drawn in the 3D view by conf_draw3d
     if (!cf_n) return;
     int alive = 0;
+    float g = 260 * RH / 240.0f;
     for (int i = 0; i < CF_N; i++) {
         Conf *c = &cf[i];
         if (c->life <= 0) continue;
         c->life -= dt;
-        c->vy += 260 * dt; c->vx *= 1 - 1.6f * dt; c->vy *= 1 - 1.2f * dt;   // falls, slowed by the air
-        if (c->vy > 60) c->vy = 60;   // flutters down
+        c->vy += g * dt; c->vx *= 1 - 1.6f * dt; c->vy *= 1 - 1.2f * dt;   // falls, slowed by the air
+        if (c->vy > g * 0.25f) c->vy = g * 0.25f;   // flutters down
         c->x += (c->vx + sinf(c->fl * 0.5f) * 14) * dt; c->y += c->vy * dt;
         c->a += c->va * dt; c->fl += c->vf * dt;
-        if (c->life <= 0 || c->y > RH + 8) { c->life = 0; continue; }
+        if (c->life <= 0 || c->y > RH + 20) { c->life = 0; continue; }
         alive++;
-        bool back = cosf(c->fl) < 0;   // its back shows as it turns over: a shade darker
-        cf_shape(c, 1, back && cf_tex != 3 ? c->c2 : c->c1, 0);
-        if (cf_tex == 1) cf_shape(c, 0.45f, c->c2, 0);
-        else if (cf_tex == 2) cf_shape(c, 1, c->c2, 1);
-        else if (cf_tex == 3) cf_rim(c, c->c2);
     }
     if (!alive) cf_n = 0;
+}
+static void conf_draw3d(void) {
+    if (!cf_n || !lib_nv[cf_type]) return;
+    const Model *m = &lib[cf_type][cf_var];
+    const float Dc = 6;   // meters in front of the camera, nearer than the item shown large
+    v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
+    float big = fmaxf(0.3f, fmaxf(m->rad, m->hgt * 0.55f));
+    float klr = lt_r, klg = lt_g, klb = lt_b, kne = neon_f, kla = lamp_f;
+    uint32_t kid = tx_id; uint8_t kcls = tx_cls; bool kskip = tx_skip;
+    lt_r = lt_g = lt_b = 1.05f; neon_f = 0; lamp_f = 0;   // steady light, the same by day and night
+    tx_id = 0x5EED0001u; tx_cls = TC_THING; tx_skip = false; tx_force = cf_tex; tx_force_c = cf_col;
+#ifdef SDLGL
+    bias_add = 2048 * 19;   // never hidden behind the world
+#endif
+    for (int i = 0; i < CF_N; i++) {
+        const Conf *c = &cf[i];
+        if (c->life <= 0) continue;
+        float sc = c->s * Dc / foc / big, W[9];
+        rot_ypr(c->a, c->fl, c->a * 0.6f, W);
+        v3 mid = vadd(cam_p, vadd(vmul(f, Dc), vadd(vmul(r, (c->x - midx) * Dc / foc), vmul(u, -(c->y - midy) * Dc / foc))));
+        v3 pos = vsub(mid, vmul(V3(W[1], W[4], W[7]), m->hgt * sc * 0.5f));
+        draw_model(m->p, m->n, W, pos, sc, Dc, 0, false, m->n);
+    }
+#ifdef SDLGL
+    bias_add = 0;
+#endif
+    tx_force = 0; tx_id = kid; tx_cls = kcls; tx_skip = kskip;
+    lt_r = klr; lt_g = klg; lt_b = klb; neon_f = kne; lamp_f = kla;
 }
 
 // ---------- the store page
@@ -943,6 +938,7 @@ static bool turn_held(int dir) { bool look = pv_look(); return dir < 0 ? (kdown(
 static const uint8_t PAT_KIND[19];
 static uint32_t item_txid(const Item *it) { if (it->tex) return it->tex; return hash3((uint32_t)it->type * 256u + it->var, (uint32_t)(int32_t)it->ox, (uint32_t)(int32_t)it->oz) | 2u; }   // each item its own textures, the same in the store and once bought
 static void draw_preview(void) {
+    conf_draw3d();
     if (pview_first >= 0) { draw_pview(); return; }
     if (!prev_it || (state != ST_STORE && state != ST_COLL)) return;
     const MPart *p; int n;
