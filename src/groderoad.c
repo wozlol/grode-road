@@ -207,6 +207,7 @@ static inline rgb_t cscale(rgb_t a, float k) {
 
 #include "gr_mesh.inc"
 #include "gr_world.inc"
+#include "gr_names.inc"
 #include "gr_game.inc"
 #include "gr_weather.inc"
 #include "gr_render.inc"

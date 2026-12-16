@@ -398,7 +398,7 @@ static void draw_look(void) {
     prev_it = it;
     if (!it) return;
     if (st_view == 2) { text_c(F0, KEY_HINTS ? "Esc Back" : "B Back", RW / 2, RH - 12, DIM); return; }   // the item alone
-    int cx = RW * 36 / 100;
+    int cx = RW * 30 / 100;
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
     const a11_font_t *nf = text_w(F1, it->name) < RW * 62 / 100 ? F1 : F0;
@@ -426,20 +426,24 @@ static void draw_look(void) {
         }
     }
     // worth in each town
-    int x0 = RW * 66 / 100, x1 = RW - 6, ty = 40, best = -1, bp = 0;
+    int x0 = RW * 57 / 100, x1 = RW - 6, ty = 40, best = -1, bp = 0;
     for (int z = 0; z < ZN_N; z++) if (tv_has[z]) { int p = sell_price(it, &tv_site[z]); if (p > bp) { bp = p; best = z; } }
     text(F0, "Worth in Each Town", x0, ty - 14, DIM);
     for (int z = 0; z < ZN_N; z++) {
         rgb_t zc = ZONE_COL[z];
-        text(F0, ZONE_NAME[z], x0, ty + z * 12, rgb565(CR(zc), CG(zc), CB(zc)));
+        char tn[24];
+        snprintf(tn, sizeof tn, "%s", tv_has[z] ? town_name(tv_site[z].x, tv_site[z].z) : ZONE_NAME[z]);
+        int fit = (x1 - x0 - text_w(F0, "$00000") - 4) / F0->w;
+        if (fit > 0 && fit < (int)sizeof tn && (int)strlen(tn) > fit) tn[fit] = 0;   // a long name is cut short before the price
+        text(F0, tn, x0, ty + z * 12, rgb565(CR(zc), CG(zc), CB(zc)));
         if (!tv_has[z]) { text(F0, "-", x1 - text_w(F0, "-"), ty + z * 12, DIM); continue; }
         int p = sell_price(it, &tv_site[z]);
         snprintf(b, sizeof b, "$%d", p);
         text(F0, b, x1 - text_w(F0, b), ty + z * 12, z == best ? GOLD : gain_col(p, cost));
     }
     if (best >= 0) {
-        snprintf(b, sizeof b, tv_km[best] < 0.05f ? "Best Here" : "Best %.1f km Away", tv_km[best]);
-        text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD);
+        if (tv_km[best] < 0.05f) text(F0, "Best Here", x0, ty + ZN_N * 12 + 4, GOLD);
+        else { snprintf(b, sizeof b, "Best %.1f km Away", tv_km[best]); text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD); }
     }
     text(F0, "Far from home pays more.", x0, ty + ZN_N * 12 + 16, DIM);
     const char *h;
@@ -460,13 +464,15 @@ static void draw_store(void) {
     char b[48];
     rgb_t zc = ZONE_COL[st_cur.zone];
     uint16_t zcol = rgb565(CR(zc), CG(zc), CB(zc));
-    snprintf(b, sizeof b, "%s Store", ZONE_NAME[st_cur.zone]);
-    text_c(F1, b, pw / 2, 4, zcol);
+    snprintf(b, sizeof b, "%s", store_name(st_cur.x, st_cur.z));
+    text_c(text_w(F1, b) < pw - 4 ? F1 : F0, b, pw / 2, 4, zcol);
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
     int x0 = 10, x1 = pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;
     prev_it = NULL;
     if (st_lv == 0) {
+        snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
+        text(F0, b, x0, 20, DIM);
         static const char *const H[4] = {"Buy", "Sell", "My Collection", "Leave"};
         for (int r = 0; r < 4; r++) { int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar()); text(F0, H[r], x0, y, r == st_sel[0] ? GOLD : WHITE); }
         snprintf(b, sizeof b, "%d things made near here.", ncat);
@@ -494,7 +500,7 @@ static void draw_store(void) {
         else { if (st_sel[3] >= ncoll) st_sel[3] = ncoll - 1; list_rows(ncoll, st_sel[3], x0, x1, y0, vis, row_sell); prev_it = &coll[st_sel[3]]; }
         text(F0, "The store does not take prizes.", x0, RH - 24, DIM);
     }
-    if (prev_it) { text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE); snprintf(b, sizeof b, "From the %s", ZONE_NAME[prev_it->zone]); rgb_t c2 = ZONE_COL[prev_it->zone]; text_c(F0, b, pw + (RW - pw) / 2, RH - 24, rgb565(CR(c2), CG(c2), CB(c2))); }
+    if (prev_it) { text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE); snprintf(b, sizeof b, "From %s", town_name(prev_it->ox, prev_it->oz)); rgb_t c2 = ZONE_COL[prev_it->zone]; text_c(F0, b, pw + (RW - pw) / 2, RH - 24, rgb565(CR(c2), CG(c2), CB(c2))); }
     if (KEY_HINTS) text(F0, "Enter Picks   Esc Back", x0, RH - 12, DIM);
 }
 
@@ -503,7 +509,7 @@ static void row_coll(int i, int x0, int x1, int y, bool on) {
     char b[24];
     rgb_t zc = ZONE_COL[coll[i].zone];
     text(F0, coll[i].name, x0, y, on ? GOLD : WHITE);
-    snprintf(b, sizeof b, "%s", ZONE_NAME[coll[i].zone]);
+    snprintf(b, sizeof b, "%s", town_name(coll[i].ox, coll[i].oz));
     text(F0, b, x1 - text_w(F0, b), y, rgb565(CR(zc), CG(zc), CB(zc)));
 }
 static void draw_coll(void) {
@@ -678,7 +684,7 @@ static void draw_preview(void) {
     bool look = pv_look();
     if (!look) { gx = 0.81f; gy = 0.52f; gk = 0.6f; }
     else if (st_view == 2) { gx = 0.5f; gy = 0.5f; gk = 1.18f; }
-    else { gx = 0.34f; gy = 0.56f; gk = 1.04f; }
+    else { gx = 0.29f; gy = 0.56f; gk = 0.98f; }
     static float px = -1, py, pk, pv_tilt, pv_zoom = 1;
     if (px < 0 || dtt == 0) { px = gx; py = gy; pk = gk; }
     float ease = fminf(1, dtt * 7);
