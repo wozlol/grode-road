@@ -452,6 +452,19 @@ static void draw_map(void) {
             px = sx; py = sy;
         }
     }
+    uint16_t lc = rgb565(235, 235, 225);
+    if (NS_SP / map_mpp > 110) for (int k = k0; k <= k1; k++) {   // road names, when zoomed in far enough that they have room
+        float y = RH * (0.22f + 0.5f * (float)(((k % 3) + 3) % 3) / 3), z = map_cz - (y - RH / 2) * map_mpp, sx, sy;
+        map_xy(ns_x(k, z), z, &sx, &sy);
+        const char *nm = road_name(0, k);
+        if (sx > 4 && sx + 6 + text_w(F0, nm) < RW - 4) text(F0, nm, (int)sx + 5, (int)sy - 6, lc);
+    }
+    if (EW_SP / map_mpp > 60) for (int j = j0; j <= j1; j++) {
+        float x0s = RW * (0.08f + 0.55f * (float)(((j % 3) + 3) % 3) / 3), x = map_cx + (x0s - RW / 2) * map_mpp, sx, sy;
+        map_xy(x, ew_z(j, x), &sx, &sy);
+        const char *nm = road_name(1, j);
+        if (sy > 14 && sy < RH - 20) text(F0, nm, (int)sx, (int)sy - 14, lc);
+    }
     char b[40];
     for (int i = 0; i < map_ns; i++) {   // stores, a small house in their zone's color
         float sx, sy;
@@ -462,6 +475,7 @@ static void draw_map(void) {
         fill_rect((int)sx - 3, (int)sy - 1, (int)sx + 4, (int)sy + 4, 0);
         fill_rect((int)sx - 2, (int)sy, (int)sx + 3, (int)sy + 3, col);
         fill_tri_flat(sx - 4, sy, sx + 4, sy, sx, sy - 4, col);
+        if (map_mpp <= 12) { const char *tn = town_name(map_st[i].x, map_st[i].z); text_c(F0, tn, (int)sx, (int)sy + 5, col); }   // its town's name under it
     }
     if (chest.on) {   // the treasure: a big gold star that pulses, only where it is on the map, no pointer from the edge
         float sx, sy;
