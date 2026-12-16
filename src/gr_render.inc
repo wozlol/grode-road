@@ -14,7 +14,7 @@ static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3, 4, 4};
 #if defined(__EMSCRIPTEN__) || defined(__APPLE__)
 static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 3, 1};   // a browser or a Mac: Realism Max
 #else
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 1, 1};   // a handheld: Realism Soft
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 0, 1, 0, 1, 1};   // a handheld: Realism Soft, Neon Text off for speed
 #endif
 #else
 static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0, 1};   // the cyberdeck: Medium, as it always was
