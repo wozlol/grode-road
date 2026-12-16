@@ -95,6 +95,8 @@ static void start_drive(void) {
 static void wlist_key(uint16_t c);
 static void draw_wlist(void);
 static void world_file_load(void);
+static void world_backup_download(void);
+static void world_backup_upload(void);
 static void world_file_poll(void);
 static void handle_key(uint16_t c) {
     switch (state) {
@@ -196,6 +198,11 @@ static void handle_key(uint16_t c) {
         else if (w_row == WR_MAKE && c == K_ENTER) { new_seed(); world_remake = world_dirty = true; }
         else if (w_row == WR_SAVE && c == K_ENTER) rename_open_world();
         else if (w_row == WR_LOAD && c == K_ENTER) world_file_load();
+#ifdef __EMSCRIPTEN__
+        else if (w_row == WR_DOWN && c == K_ENTER) world_backup_download();
+        else if (w_row == WR_UP && c == K_ENTER) world_backup_upload();
+        else if (w_row >= WR_DOWN) {}
+#endif
         else if (c == K_LEFT || c == K_A) world_step(-1);
         else if (c == K_RIGHT || c == K_D || c == K_ENTER) world_step(1);
         else if (c == K_ESC || c == K_M) { if (world_dirty) world_rebuild(); state = (state_t)page_back; }
@@ -239,9 +246,9 @@ static void game_frame(float dt) {
         if (fly.on && !was_fly) { rising = true; up_armed = false; low_hold = false; }
         was_fly = fly.on;
         if (!fly.on) low_was = true;
-        if (fly.on) {   // flying: arrows or D-pad tip the nose, Fly climbs and Brake sinks
-            float pin = (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);
-            bool up_k = kdown(K_W) || kdown(K_ENTER) || kdown(K_F) || kdown(K_Y);   // Fly held climbs, Gas too. Enter and Backslash too, for one hand on the right of the keyboard
+        if (fly.on) {   // flying: Gas or Up flies forward, Down slows and backs up, Fly climbs and Brake sinks
+            float pin = (kdown(K_UP) || kdown(K_W) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);   // Gas stays the throttle: it flies forward
+            bool up_k = kdown(K_ENTER) || kdown(K_F) || kdown(K_Y);   // only Fly climbs. Enter and Backslash too, for one hand on the right of the keyboard
             if (!up_k) up_armed = true;
             bool up = up_k && up_armed;
             bool low = kdown(K_S) || kdown(K_BSLASH) || kdown(K_DOWN);
@@ -368,6 +375,7 @@ static void game_frame(float dt) {
     if (state == ST_FOUND) draw_found();
 }
 
+static int set_in(const char *k, int d, int hi) { int v = settings_get(k, d); return v < 0 || v > hi ? d : v; }   // a saved choice, or its default when out of range
 static void progress_load(void) {   // everything saved: the World page, tuning, sky, graphics, view, the world itself, coins and finds, the car
     world_load();
     tune_load();
@@ -381,8 +389,11 @@ static void progress_load(void) {   // everything saved: the World page, tuning,
     best_mayhem = settings_get("gr_best", 0); coins = settings_get("gr_coins", 0); t_day = settings_get("gr_day", 0); found_mask[0] = (uint32_t)settings_get("gr_found", 0); for (int i = 1; i < 8; i++) { char b[12]; snprintf(b, sizeof b, "gr_found%d", i); found_mask[i] = (uint32_t)settings_get(b, 0); }
     unlocked = settings_get("gr_unl", 0); chests = settings_get("gr_chests", 0);
     outlines = settings_get("gr_edges", 1) != 0;
-    spec_pat = settings_get("gr_pat", 0); spec_patc = settings_get("gr_patc", 1) % 24; spec.model = settings_get("gr_car", 0) % 4; spec.paint = settings_get("gr_paint", 2) % 24; spec.rim = settings_get("gr_rim", 0) % 6;
-    spec.wing = settings_get("gr_wing", 0) % 3; spec.stripe = settings_get("gr_stripe", 0) % 6;
+    spec_pat = set_in("gr_pat", 0, 18); spec_patc = set_in("gr_patc", 1, 23); spec.model = set_in("gr_car", 0, 3); spec.paint = set_in("gr_paint", 2, 23); spec.rim = set_in("gr_rim", 0, 5);
+    spec.wing = set_in("gr_wing", 0, 2); spec.stripe = set_in("gr_stripe", 0, 5);
+    if (coins < 0) coins = 0;
+    if (coins > 999999999) coins = 999999999;
+    if (t_day < 0) t_day = 0;
     if (!opt_ok(1, spec.paint)) spec.paint = 2;
     if (!opt_ok(2, spec.rim)) spec.rim = 0;
     if (!opt_ok(3, spec.wing)) spec.wing = 0;

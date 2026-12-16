@@ -75,13 +75,19 @@ Pick a car in the garage: Steel Wedge, Low Wedge, Wide Strakes, or The Fin, a lo
 
 ## Flying
 
-Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying height, about 3 m, and hovers. Press and hold it again to climb higher. Hold Brake, or S or Backslash, to come down. Coming down stops at the usual height, and pressing down again there lands. So two buttons do it all: Fly goes up, down comes down. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Land (Stop Flying) in the menu lands at once, and also gets you out of a saucer.
+Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying height, about 3 m, and hovers. Press and hold it again to climb higher. Hold Brake, or S or Backslash, to come down. Coming down stops at the usual height, and pressing down again there lands. So two buttons do it all: Fly goes up, down comes down. Gas stays the throttle and flies you forward, the same as D-pad Up. D-pad Down slows you and backs up. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Land (Stop Flying) in the menu lands at once, and also gets you out of a saucer.
 
 Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
 ## Saucers
 
 Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. The HUD says Saucer Has You while it carries you. It carries you about 30 m up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.
+
+## Saved Games
+
+The World page has Save Game and Load Game. A saved game holds everything: the world, your coins, your collection, your finds, your sets, your ledger and your settings. Give each one a name and switch between them as often as you like. Loading another game first keeps the one you are playing in its own save, so nothing is lost. On a handheld or computer each saved game is a plain text file in the worlds folder beside the game, such as /userdata/roms/ports/groderoad/worlds on Knulli, so copy that folder to back them up. In the browser, saved games stay in the browser, and Download Backup and Upload Backup move one in and out as a file. A file is only read in the page as plain text and never sent anywhere. Odd characters are dropped, only known setting names are taken, and anything out of range falls back to its default.
+
+New worlds start in a city. Start Area on the World page can make them start anywhere.
 
 ## Little Things
 

@@ -915,6 +915,7 @@ EM_JS(char *, ls_get_k, (const char *k), {
     return p;
 });
 EM_JS(void, ls_set_k, (const char *k, const char *s), { localStorage.setItem("groderoad_" + UTF8ToString(k), UTF8ToString(s)); });
+EM_JS(int, ls_try_set_k, (const char *k, const char *s), { try { localStorage.setItem("groderoad_" + UTF8ToString(k), UTF8ToString(s)); return 1; } catch (e) { return 0; } });
 #endif
 static void blob_path(const char *name, char *out, size_t n) {   // beside the settings file
     const char *home = getenv("GR_HOME");
@@ -923,7 +924,7 @@ static void blob_path(const char *name, char *out, size_t n) {   // beside the s
 }
 static void blob_save(const char *name, const char *txt) {
 #ifdef __EMSCRIPTEN__
-    ls_set_k(name, txt);
+    ls_try_set_k(name, txt);   // a full browser storage keeps what it had
 #else
     char p[1100], tmp[1110];
     blob_path(name, p, sizeof p);
@@ -964,7 +965,15 @@ EM_JS(void, web_download, (const char *name, const char *txt), {   // the browse
 EM_JS(void, web_pick_file, (void), {   // the browser asks for a file, its text waits for the game to take it
     var i = document.createElement("input");
     i.type = "file"; i.accept = ".txt,text/plain";
-    i.onchange = function () { var f = i.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { window.grUpload = r.result; }; r.readAsText(f); };
+    // read here in the page only, as plain text: never sent anywhere, never shown as web page code, never run
+    i.onchange = function () {
+        var f = i.files[0]; if (!f) return;
+        if (f.size > 524288) { window.grUpload = "\u0001B"; return; }
+        var r = new FileReader();
+        r.onload = function () { var nm = String(f.name || "Uploaded Game").replace(/[.]txt$/i, "").replace(/[^A-Za-z0-9 \x27-]/g, "_").slice(0, 27); window.grUpload = nm + "\n" + String(r.result); };
+        r.onerror = function () { window.grUpload = "\u0001R"; };
+        r.readAsText(f);
+    };
     i.click();
 });
 EM_JS(char *, web_take_file, (void), {
@@ -1023,59 +1032,110 @@ static int32_t settings_get(const char *k, int32_t d) {
     for (int i = 0; i < set_n; i++) if (!strcmp(set_k[i], k)) return set_v[i];
     return d;
 }
-// ---------- the world file: every setting, the world, coins, finds and the collection, in one text file to keep or move
+// ---------- saved games: every setting, the world, coins, finds, the collection and the ledger, in one text file each
+// A handheld or computer keeps them in the worlds folder beside the settings file. The browser keeps them in its own
+// storage and can download one as a backup file and upload it again. A file from outside is only ever read as plain text:
+// odd bytes become spaces, only known kinds of setting names get in, numbers are capped, and nothing in it is ever run.
 #define WF_HEAD "Grode Road World File 1"
+#define WF_MAX (512 * 1024)   // far bigger than any real save
+static bool wf_clean(char *t) {   // false: too big to be a save
+    size_t n = strlen(t);
+    if (n > WF_MAX) return false;
+    for (size_t i = 0; i < n; i++) { unsigned char c = (unsigned char)t[i]; if (c == '\r') t[i] = '\n'; else if (c != '\n' && (c < 32 || c > 126)) t[i] = ' '; }
+    return true;
+}
+static bool wf_key_ok(const char *k) {   // gr_ then small letters and digits, or bl, nothing else
+    if (!strcmp(k, "bl")) return true;
+    size_t n = strlen(k);
+    if (n < 4 || n > 15 || strncmp(k, "gr_", 3)) return false;
+    for (size_t i = 3; i < n; i++) if (!((k[i] >= 'a' && k[i] <= 'z') || (k[i] >= '0' && k[i] <= '9'))) return false;
+    return true;
+}
+static void wf_name_clean(const char *name, char *out) {   // only plain letters, digits, spaces, dashes and apostrophes, at most 27
+    int k = 0;
+    for (const char *c = name; *c && k < 27; c++) out[k++] = ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == ' ' || *c == '-' || *c == '\'') ? *c : '_';
+    while (k > 0 && out[k - 1] == ' ') k--;
+    out[k] = 0;
+    if (!k) snprintf(out, 28, "Saved Game");
+}
 static char *world_file_text(void) {
     settings_flush();
-    size_t cap = 16384 + NCOLL * 64, o = 0;
+    size_t cap = 16384 + NCOLL * 96 + 512, o = 0;
     char *b = malloc(cap);
     if (!b) return NULL;
     o += (size_t)snprintf(b + o, cap - o, "%s\n[settings]\n", WF_HEAD);
     for (int i = 0; i < set_n && o < cap - 64; i++) o += (size_t)snprintf(b + o, cap - o, "%s=%ld\n", set_k[i], (long)set_v[i]);
+    o += (size_t)snprintf(b + o, cap - o, "[ledger]\n");
+    char *lg = blob_load("ledger");
+    if (lg) { wf_clean(lg); for (char *c = lg; *c && o < cap - 600; c++) b[o++] = *c; b[o] = 0; free(lg); if (o && b[o - 1] != '\n') b[o++] = '\n', b[o] = 0; }
     o += (size_t)snprintf(b + o, cap - o, "[items]\n");
-    for (int i = 0; i < ncoll && o < cap - 80; i++) o += item_line(b + o, cap - o, &coll[i]);
+    for (int i = 0; i < ncoll && o < cap - 100; i++) o += item_line(b + o, cap - o, &coll[i]);
     return b;
 }
 static void progress_load(void);
-static bool world_file_apply(char *t) {   // replaces everything with what the file holds
-    if (strncmp(t, WF_HEAD, strlen(WF_HEAD)) != 0) return false;
-    char *items = strstr(t, "\n[items]\n"), *sets = strstr(t, "\n[settings]\n");
+static void tune_load(void);
+static void ctrl_load(void);
+static bool world_file_apply(char *t) {   // replaces everything with what the file holds, after checking it
+    if (!wf_clean(t) || strncmp(t, WF_HEAD, strlen(WF_HEAD)) != 0) return false;
+    char *items = strstr(t, "\n[items]\n"), *sets = strstr(t, "\n[settings]\n"), *lg = strstr(t, "\n[ledger]\n");
     if (!sets) return false;
     if (items) { *items = 0; items += 9; }
+    if (lg) { *lg = 0; lg += 10; }
     set_n = 0;
-    settings_parse(sets + 12);
+    bool any = false;
+    for (char *line = strtok(sets + 12, "\n"); line; line = strtok(NULL, "\n")) {
+        char *e = strchr(line, '=');
+        if (!e || set_n >= NSET) continue;
+        *e = 0;
+        if (!wf_key_ok(line)) continue;
+        long long v = strtoll(e + 1, NULL, 10);
+        if (v > INT32_MAX) v = INT32_MAX;
+        if (v < INT32_MIN) v = INT32_MIN;
+        snprintf(set_k[set_n], 16, "%s", line);
+        set_v[set_n++] = (int32_t)v;
+        any |= !strcmp(line, "gr_wany");
+    }
+    if (!any) settings_set("gr_wany", 1);   // saved before Start Area defaulted to City: it keeps its old start
     set_dirty = true;
     settings_flush();
+    blob_save("ledger", lg ? lg : "");
+    lg_loaded = false; lg_n = lg_total = lg_best = lg_worst = 0; lg_best_nm[0] = lg_worst_nm[0] = 0;
     blob_save("items", items ? items : "");
     coll_load();
     progress_load();
+    tune_load(); ctrl_load();
     build_player();
     world_remake = true; world_rebuild(); world_remake = false; world_dirty = false;
     return true;
 }
-// Each save gets a name. The web page downloads it as that name. A handheld or computer keeps it in a worlds folder
-// beside the settings file, and Load lists them all.
-#ifndef __EMSCRIPTEN__
+// The saves: named files in the worlds folder, or named entries in the browser's storage, with the same list either way.
 #define NWL 96
 static char wl_name[NWL][28];
 static int wl_n, wl_sel;
+static char wl_cur[28];   // the save being played, kept in its own little file
+static void wl_cur_load(void) { char *c = blob_load("wname"); wl_cur[0] = 0; if (c) { wf_clean(c); char *nl = strchr(c, '\n'); if (nl) *nl = 0; if (c[0]) wf_name_clean(c, wl_cur); free(c); } }
+static void wl_cur_set(const char *n) { snprintf(wl_cur, sizeof wl_cur, "%s", n); blob_save("wname", n); }
+static int wl_cmp(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
+#ifndef __EMSCRIPTEN__
 static void worlds_dir(char *out, size_t n) {
     const char *home = getenv("GR_HOME");
     if (home && home[0]) snprintf(out, n, "%s/worlds", home); else snprintf(out, n, "worlds");
 }
-static void world_path(const char *name, char *out, size_t n) {   // only plain letters, digits, spaces, dashes and apostrophes reach the file name
+static void world_path(const char *name, char *out, size_t n) {
     char d[1024], clean[28];
     worlds_dir(d, sizeof d);
-    int k = 0;
-    for (const char *c = name; *c && k < 27; c++) clean[k++] = (isalnum((unsigned char)*c) || *c == ' ' || *c == '-' || *c == '\'') ? *c : '_';
-    clean[k] = 0;
+    wf_name_clean(name, clean);
     snprintf(out, n, "%s/%s.txt", d, clean);
 }
-static int wl_cmp(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
+#endif
 static void world_list_scan(void) {
+    wl_n = 0;
+#ifdef __EMSCRIPTEN__
+    char *l = blob_load("wlist");
+    if (l) { wf_clean(l); for (char *p = strtok(l, "\n"); p && wl_n < NWL; p = strtok(NULL, "\n")) if (p[0]) { wf_name_clean(p, wl_name[wl_n]); char *t = NULL; char key[40]; snprintf(key, sizeof key, "w_%s", wl_name[wl_n]); if ((t = blob_load(key))) { free(t); wl_n++; } } free(l); }
+#else
     char d[1024];
     worlds_dir(d, sizeof d);
-    wl_n = 0;
     DIR *dir = opendir(d);
     if (dir) {
         struct dirent *e;
@@ -1087,110 +1147,171 @@ static void world_list_scan(void) {
         }
         closedir(dir);
     }
+#endif
     qsort(wl_name, (size_t)wl_n, sizeof wl_name[0], wl_cmp);
 }
-#endif
-static void world_name_next(char *out, size_t n) {   // World 1, World 2, the first name not used yet
+static bool wf_exists(const char *name) { world_list_scan(); for (int i = 0; i < wl_n; i++) if (!strcasecmp(wl_name[i], name)) return true; return false; }
+static bool wf_write(const char *name, const char *txt) {   // a save by name, true when it was kept
+    char clean[28];
+    wf_name_clean(name, clean);
 #ifdef __EMSCRIPTEN__
-    snprintf(out, n, "Grode Road World");
-#else
-    for (int k = 1; k < 1000; k++) {
-        char p[1100];
-        snprintf(out, n, "World %d", k);
-        world_path(out, p, sizeof p);
-        FILE *f = fopen(p, "rb");
-        if (!f) return;
-        fclose(f);
-    }
-#endif
-}
-static void world_file_save_as(const char *name) {
-    char *b = world_file_text();
-    if (!b) return;
-#ifdef __EMSCRIPTEN__
-    char fn[40];
-    snprintf(fn, sizeof fn, "%s.txt", name);
-    web_download(fn, b);
-    snprintf(wf_msg, sizeof wf_msg, "Saved %s, Look in Downloads", name);
+    char key[40];
+    snprintf(key, sizeof key, "w_%s", clean);
+    if (!ls_try_set_k(key, txt)) return false;   // the browser's storage is full
+    world_list_scan();
+    bool have = false;
+    for (int i = 0; i < wl_n; i++) have |= !strcasecmp(wl_name[i], clean);
+    if (!have && wl_n < NWL) snprintf(wl_name[wl_n++], 28, "%s", clean);
+    char l[NWL * 30] = "";
+    for (int i = 0; i < wl_n; i++) { strcat(l, wl_name[i]); strcat(l, "\n"); }
+    return ls_try_set_k("wlist", l);
 #else
     char d[1024], p[1100], tmp[1110];
     worlds_dir(d, sizeof d);
     mkdir(d, 0755);
-    world_path(name, p, sizeof p);
-    FILE *old = fopen(p, "rb");
-    bool was = old != NULL;
-    if (old) fclose(old);
+    world_path(clean, p, sizeof p);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
     FILE *f = fopen(tmp, "wb");
-    if (!f) { snprintf(wf_msg, sizeof wf_msg, "Could Not Save %s", name); free(b); return; }
-    fwrite(b, 1, strlen(b), f);
-    fclose(f);
-    rename(tmp, p);
-    snprintf(wf_msg, sizeof wf_msg, was ? "Saved Over %s" : "Saved %s", name);
+    if (!f) return false;
+    size_t n = strlen(txt);
+    bool ok = fwrite(txt, 1, n, f) == n;
+    ok &= fclose(f) == 0;
+    if (ok) ok = rename(tmp, p) == 0;
+    return ok;
 #endif
+}
+static char *wf_read(const char *name) {
+    char clean[28];
+    wf_name_clean(name, clean);
+#ifdef __EMSCRIPTEN__
+    char key[40];
+    snprintf(key, sizeof key, "w_%s", clean);
+    return blob_load(key);
+#else
+    char p[1100];
+    world_path(clean, p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    if (n < 0 || n > WF_MAX) { fclose(f); return NULL; }
+    char *t = malloc((size_t)n + 1);
+    if (t) { size_t got = fread(t, 1, (size_t)n, f); t[got] = 0; }
+    fclose(f);
+    return t;
+#endif
+}
+static void world_name_next(char *out, size_t n) {   // the game being played, or World 1, World 2, the first name not used yet
+    wl_cur_load();
+    if (wl_cur[0]) { snprintf(out, n, "%s", wl_cur); return; }
+    world_list_scan();
+    for (int k = 1; k < 1000; k++) {
+        snprintf(out, n, "World %d", k);
+        bool used = false;
+        for (int i = 0; i < wl_n; i++) used |= !strcasecmp(wl_name[i], out);
+        if (!used) return;
+    }
+}
+static bool wf_keep_current(char *kept, size_t n) {   // the game being played goes into its own save before another one is loaded
+    world_name_next(kept, n);
+    char *b = world_file_text();
+    if (!b) return false;
+    bool ok = wf_write(kept, b);
     free(b);
+    return ok;
+}
+static void world_file_save_as(const char *name) {
+    char clean[28];
+    wf_name_clean(name, clean);
+    bool was = wf_exists(clean);
+    char *b = world_file_text();
+    if (!b) return;
+    bool ok = wf_write(clean, b);
+    free(b);
+    if (ok) { wl_cur_set(clean); snprintf(wf_msg, sizeof wf_msg, was ? "Saved Over %s" : "Saved %s", clean); }
+    else snprintf(wf_msg, sizeof wf_msg, "Could Not Save %s", clean);
 }
 static void world_file_load(void) {
-#ifdef __EMSCRIPTEN__
-    web_pick_file();
-    snprintf(wf_msg, sizeof wf_msg, "Pick a World File");
-#else
     world_list_scan();
+#ifndef __EMSCRIPTEN__
     char *old = blob_load("world");   // the one file the first version kept, shown at the end of the list
     if (old) { free(old); if (wl_n < NWL) snprintf(wl_name[wl_n++], 28, "%s", "\x01"); }
-    if (!wl_n) { snprintf(wf_msg, sizeof wf_msg, "No Saved Worlds Yet"); return; }
-    if (wl_sel >= wl_n) wl_sel = 0;
-    state = ST_WLIST;
 #endif
+    if (!wl_n) { snprintf(wf_msg, sizeof wf_msg, "No Saved Games Yet"); return; }
+    wl_cur_load();
+    wl_sel = 0;
+    for (int i = 0; i < wl_n; i++) if (!strcasecmp(wl_name[i], wl_cur)) wl_sel = i;
+    state = ST_WLIST;
 }
 static void wlist_key(uint16_t c) {
-#ifndef __EMSCRIPTEN__
     if (c == K_UP) wl_sel = (wl_sel + wl_n - 1) % wl_n;
     else if (c == K_DOWN) wl_sel = (wl_sel + 1) % wl_n;
     else if (c == K_ENTER) {
-        char *t = NULL;
         bool first = wl_name[wl_sel][0] == 1;
-        if (first) t = blob_load("world");
-        else {
-            char p[1100];
-            world_path(wl_name[wl_sel], p, sizeof p);
-            FILE *f = fopen(p, "rb");
-            if (f) {
-                fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-                t = malloc((size_t)n + 1);
-                if (t) { size_t got = fread(t, 1, (size_t)n, f); t[got] = 0; }
-                fclose(f);
-            }
-        }
         state = ST_WORLD;
-        if (!t) { snprintf(wf_msg, sizeof wf_msg, "Could Not Open That World"); return; }
-        if (world_file_apply(t)) snprintf(wf_msg, sizeof wf_msg, "Loaded %s", first ? "Old World File" : wl_name[wl_sel]);
-        else snprintf(wf_msg, sizeof wf_msg, "That File Is Not a World File");
+        if (!first && !strcasecmp(wl_name[wl_sel], wl_cur)) { snprintf(wf_msg, sizeof wf_msg, "Already Playing %s", wl_cur); return; }
+        char *t = first ? blob_load("world") : wf_read(wl_name[wl_sel]);
+        if (!t) { snprintf(wf_msg, sizeof wf_msg, "Could Not Open That Game"); return; }
+        char kept[28];
+        if (!wf_keep_current(kept, sizeof kept)) { snprintf(wf_msg, sizeof wf_msg, "Could Not Keep This Game, Nothing Loaded"); free(t); return; }
+        if (world_file_apply(t)) {
+            wl_cur_set(first ? "" : wl_name[wl_sel]);
+            snprintf(wf_msg, sizeof wf_msg, "Kept %s, Loaded %s", kept, first ? "Old World File" : wl_name[wl_sel]);
+        } else snprintf(wf_msg, sizeof wf_msg, "That File Is Not a Saved Game");
         free(t);
     } else if (c == K_ESC || c == K_M || c == K_LEFT) state = ST_WORLD;
-#else
-    (void)c;
+}
+static void row_world(int i, int x0, int x1, int y, bool on) {
+    text(F0, wl_name[i][0] == 1 ? "Old World File" : wl_name[i], x0, y + 1, on ? GOLD : WHITE);
+    if (!strcasecmp(wl_name[i], wl_cur)) text(F0, "Playing", x1 - text_w(F0, "Playing"), y + 1, rgb565(150, 230, 150));
+}
+static void draw_wlist(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "Load Game", RW / 2, 4, GOLD);
+    char b[48];
+    snprintf(b, sizeof b, wl_n == 1 ? "1 saved game." : "%d saved games.", wl_n);
+    text_c(F0, b, RW / 2, 20, DIM);
+    list_rows(wl_n, wl_sel, 20, RW - 20, 34, (RH - 34 - 38) / 12, row_world);
+    text_c(F0, "The game you are playing is kept first.", RW / 2, RH - 24, DIM);
+    if (KEY_HINTS) text(F0, "Enter Loads   Esc Back", 10, RH - 12, DIM);
+}
+static void world_backup_download(void) {   // the browser saves the game being played as a file, to keep somewhere safe
+#ifdef __EMSCRIPTEN__
+    char nm[28], fn[40];
+    world_name_next(nm, sizeof nm);
+    snprintf(fn, sizeof fn, "%s.txt", nm);
+    char *b = world_file_text();
+    if (!b) return;
+    web_download(fn, b);
+    free(b);
+    snprintf(wf_msg, sizeof wf_msg, "Look in Downloads for %s", fn);
 #endif
 }
-#ifndef __EMSCRIPTEN__
-static void row_world(int i, int x0, int x1, int y, bool on) { (void)x1; text(F0, wl_name[i][0] == 1 ? "Old World File" : wl_name[i], x0, y + 1, on ? GOLD : WHITE); }
-#endif
-static void draw_wlist(void) {
-#ifndef __EMSCRIPTEN__
-    darken(0, 0, RW, RH);
-    text_c(F1, "Load World File", RW / 2, 4, GOLD);
-    char b[48];
-    snprintf(b, sizeof b, wl_n == 1 ? "1 saved world" : "%d saved worlds", wl_n);
-    text_c(F0, b, RW / 2, 20, DIM);
-    list_rows(wl_n, wl_sel, 20, RW - 20, 34, (RH - 34 - 26) / 12, row_world);
-    if (KEY_HINTS) text(F0, "Enter Loads   Esc Back", 10, RH - 12, DIM);
+static void world_backup_upload(void) {
+#ifdef __EMSCRIPTEN__
+    web_pick_file();
+    snprintf(wf_msg, sizeof wf_msg, "Pick a Saved Game File");
 #endif
 }
 static void world_file_poll(void) {   // a file picked in the browser arrives a moment later
 #ifdef __EMSCRIPTEN__
     char *t = web_take_file();
     if (!t) return;
-    snprintf(wf_msg, sizeof wf_msg, world_file_apply(t) ? "World File Loaded" : "That File Is Not a World File");
+    if (t[0] == 1) { snprintf(wf_msg, sizeof wf_msg, t[1] == 'B' ? "That File Is Too Big to Be a Save" : "Could Not Read That File"); free(t); return; }
+    char nm[28], kept[28];
+    char *nl = strchr(t, '\n');   // the first line is the file's own name, put there by the page
+    if (!nl) { free(t); return; }
+    *nl = 0;
+    wf_name_clean(t, nm);
+    char *body = nl + 1;
+    if (!wf_clean(body) || strncmp(body, WF_HEAD, strlen(WF_HEAD)) != 0) { snprintf(wf_msg, sizeof wf_msg, "That File Is Not a Saved Game"); free(t); return; }
+    if (!wf_keep_current(kept, sizeof kept)) { snprintf(wf_msg, sizeof wf_msg, "Could Not Keep This Game, Nothing Loaded"); free(t); return; }
+    char *copy = strdup(body);
+    if (copy && world_file_apply(copy)) {
+        wf_write(nm, body);   // the uploaded game joins the list under its file name
+        wl_cur_set(nm);
+        snprintf(wf_msg, sizeof wf_msg, "Kept %s, Loaded %s", kept, nm);
+    } else snprintf(wf_msg, sizeof wf_msg, "That File Is Not a Saved Game");
+    free(copy);
     free(t);
 #endif
 }
@@ -1267,7 +1388,10 @@ static void ctrl_save(void);
 static void ctrl_load(void) {
     int bv = settings_get("gr_bv", 1);
     if (bv >= 4) {
-        for (int i = 0; i < CA_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_b%d", i); ca_btn[i] = settings_get(k, CA_DEF[i]); snprintf(k, sizeof k, "gr_k%d", i); ca_key[i] = settings_get(k, 0); }
+        for (int i = 0; i < CA_N; i++) {   // a button or key number out of range is left off
+            char k[8]; snprintf(k, sizeof k, "gr_b%d", i); ca_btn[i] = settings_get(k, CA_DEF[i]); if (ca_btn[i] < -1 || ca_btn[i] > 127) ca_btn[i] = -1;
+            snprintf(k, sizeof k, "gr_k%d", i); ca_key[i] = settings_get(k, 0); if (ca_key[i] < 0 || ca_key[i] >= 512) ca_key[i] = 0;
+        }
         return;
     }
     // Saved in an older order, with Change View fourth and Fly last: moved to the new order, and buttons still on old defaults to the new ones
@@ -1288,7 +1412,7 @@ static void ctrl_load(void) {
         for (int i = 0; i < O_N; i++) if (i != O_VIEW && i != O_FLY && ob[i] == SDL_CONTROLLER_BUTTON_X) y_free = false;
         if (ob[O_FLY] == BT_L1R1 && y_free) ob[O_FLY] = SDL_CONTROLLER_BUTTON_X;
     }
-    for (int i = 0, j = 0; i < O_N; i++) if (i != O_VIEW) { ca_btn[j] = ob[i]; ca_key[j] = ok[i]; j++; }   // Change View is gone, Nearer and Farther cover every view
+    for (int i = 0, j = 0; i < O_N; i++) if (i != O_VIEW) { ca_btn[j] = ob[i] < -1 || ob[i] > 127 ? -1 : ob[i]; ca_key[j] = ok[i] < 0 || ok[i] >= 512 ? 0 : ok[i]; j++; }   // Change View is gone, Nearer and Farther cover every view
     for (int a = 0; a < CA_N; a++) for (int c = a + 1; c < CA_N; c++) if (ca_btn[c] >= 0 && ca_btn[c] == ca_btn[a]) ca_btn[c] = -1;   // never two actions on one button
     settings_set("gr_bv", 4); settings_set("gr_b11", 0); settings_set("gr_k11", 0);
     ctrl_save();

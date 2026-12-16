@@ -8,7 +8,7 @@ static uint32_t wseed = 777u;   // the world number, kept in the settings
 // ---------- the World page: how the land is made. Each row has five steps, the middle one is normal.
 enum { WO_HILLS, WO_CURVES, WO_RAMPS, WO_BRIDGES, WO_OBST, WO_TRAFFIC, WO_SCENERY, WO_AREA, WO_SAUCERS, WO_N };
 static int wo[WO_N] = {2, 2, 2, 2, 2, 2, 2, 2, 2};
-static bool wo_any_start = true;
+static bool wo_any_start = false;   // a new world starts in a city unless Start Area is Anywhere
 static const float WO_VAL[WO_N][5] = {
     {0.3f, 0.65f, 1.0f, 1.5f, 2.2f},       // hills, height of the land
     {0.25f, 0.6f, 1.0f, 1.5f, 2.0f},       // road curves

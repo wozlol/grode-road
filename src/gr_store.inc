@@ -183,12 +183,14 @@ static void coll_load(void) {
         Item it; int c, t, v, z, n = 0;
         memset(&it, 0, sizeof it);
         if (sscanf(line, "%d %d %d %d %f %f %n", &c, &t, &v, &z, &it.ox, &it.oz, &n) < 6 || n <= 0) continue;
-        it.cat = (uint8_t)c; it.type = (uint8_t)t; it.var = (uint8_t)v; it.zone = (uint8_t)(z % ZN_N);
+        if (t < 0 || t > 255 || !isfinite(it.ox) || !isfinite(it.oz) || fabsf(it.ox) > 1e7f || fabsf(it.oz) > 1e7f) continue;   // nothing odd from a file gets in
+        (void)c; it.type = (uint8_t)t; it.var = (uint8_t)v; it.zone = (uint8_t)(((z % ZN_N) + ZN_N) % ZN_N);
         if (line[n] == '$') { int pp, m = 0; if (sscanf(line + n, "$%d %n", &pp, &m) >= 1 && m > 0) { it.paid = pp; n += m; } }
         if (line[n] == '^') { it.rare = 1; n++; while (line[n] == ' ') n++; }
         if (line[n] == '~') { int a, b, c2, d, e, m = 0; unsigned tx = 0; if ((sscanf(line + n, "~%d,%d,%d,%d,%d,%u~ %n", &a, &b, &c2, &d, &e, &tx, &m) >= 6 && m > 0) || (tx = 0, sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0)) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; it.tex = tx; n += m; } }
         snprintf(it.name, sizeof it.name, "%s", line + n);
         if (item_cat(it.type) < 0) continue;
+        it.cat = (uint8_t)item_cat(it.type);   // the kind always follows the thing, never the file
         coll[ncoll++] = it;
     }
     free(s);
