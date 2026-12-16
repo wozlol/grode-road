@@ -39,11 +39,33 @@ static bool host_exit;
 static void platform_exit(void) { host_exit = true; }
 #endif
 
-static void new_seed(void) {
+static int start_mix(void) {   // how many kinds of town the four stores nearest the start are
+    static Site ss[300];
+    float x = ns_x(0, 0);
+    int n = store_near(x, 0, 7000, ss, 300), k = 0;
+    bool seen_z[ZN_N] = {false};
+    for (int t = 0; t < 4 && n > 0; t++) {
+        int bi = 0; float bd = 1e18f;
+        for (int i = 0; i < n; i++) { float d = (ss[i].x - x) * (ss[i].x - x) + ss[i].z * ss[i].z; if (d < bd) { bd = d; bi = i; } }
+        if (!seen_z[ss[bi].zone]) { seen_z[ss[bi].zone] = true; k++; }
+        ss[bi] = ss[--n];
+    }
+    return k;
+}
+static void new_seed(void) {   // a new world, picked so the four nearest stores are four different kinds of town
     have_spot = false;
-    int ws = (int)(entropy() & 0x7FFFFFFF) | 1;
-    settings_set("gr_seed", ws);
-    wseed = (uint32_t)ws;
+    int best = 0, bk = -1;
+    double t0 = SDL_GetTicks();
+    for (int t = 0; t < 80; t++) {
+        int ws = (int)(entropy() & 0x7FFFFFFF) | 1;
+        wseed = (uint32_t)ws;
+        int k = start_mix();
+        if (k > bk) { bk = k; best = ws; }
+        if (k >= 4) break;
+    }
+    if (getenv("GR_SEEDLOG")) SDL_Log("new world: %d kinds of town nearest, %.0f ms", bk, SDL_GetTicks() - t0);
+    settings_set("gr_seed", best);
+    wseed = (uint32_t)best;
 }
 // After a World page change: everything near is made again from the new rules and the car goes back on a road.
 static void world_rebuild(void) {
@@ -115,8 +137,7 @@ static void handle_key(uint16_t c) {
         }
         else if (c == K_DOWN || (c == K_S && !fly.on)) pc.cruise = false;   // a tap on the brake ends cruise, like a real car. Flying, Brake sinks and Down tips back, so only Down ends it
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
-        else if (c == K_F || c == K_Y) fly_toggle();
-        else if (c == K_ENTER && !fly.on) fly_toggle();   // Enter takes off, then climbs while held. It never lands, Backslash does
+        else if ((c == K_F || c == K_Y || c == K_ENTER) && !fly.on) fly_toggle();   // Fly takes off, then climbs while held. Going all the way down lands
         else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = true; } } else hood = false; view_save(); }   // nearer, all the way into the car
         else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else if (!hood) hood = true; else { view = 1; zoom = 0; } view_save(); }   // farther, out of the car to behind it
         break;
@@ -212,17 +233,32 @@ static void game_frame(float dt) {
         if (test_gas > 0) test_gas--;
         float gas = kdown(K_UP) || kdown(K_W) || test_gas > 0 ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
-        static bool low_was = true;   // a lower button held from before the flight never lands, it must be pressed again
+        // Flying has a usual height, the one it pops up to, 3 m over what is below. Tapping Fly takes off and rises to it. Holding Fly again climbs above it.
+        // Going down stops at it, like a notch, and pressing down again there lands.
+        static bool low_was = true, low_hold, rising, up_armed, was_fly;   // a button held from before never lands or climbs, it must be pressed again
+        if (fly.on && !was_fly) { rising = true; up_armed = false; low_hold = false; }
+        was_fly = fly.on;
         if (!fly.on) low_was = true;
-        if (fly.on) {   // flying: arrows or D-pad tip the nose, Gas climbs and Brake sinks
+        if (fly.on) {   // flying: arrows or D-pad tip the nose, Fly climbs and Brake sinks
             float pin = (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);
-            bool up = kdown(K_W) || kdown(K_ENTER), down = kdown(K_S) || kdown(K_BSLASH);   // Enter and Backslash climb and sink too, for one hand on the right of the keyboard
-            fly_update(dt, pin, st, up ? 1.0f : 0, down ? 1.0f : 0);
-            // Going lower stops at the lowest hover height, like a notch. Pressing any lower button again there lands.
+            bool up_k = kdown(K_W) || kdown(K_ENTER) || kdown(K_F) || kdown(K_Y);   // Fly held climbs, Gas too. Enter and Backslash too, for one hand on the right of the keyboard
+            if (!up_k) up_armed = true;
+            bool up = up_k && up_armed;
             bool low = kdown(K_S) || kdown(K_BSLASH) || kdown(K_DOWN);
-            bool at_notch = pc.p.y < floor_at(pc.p.x, pc.p.z, pc.p.y + 1) + 2.4f;
-            if (low && !low_was && at_notch && !kdown(K_ENTER) && !kdown(K_W)) fly_toggle();
+            float hov = floor_at(pc.p.x, pc.p.z, pc.p.y + 1) + 3;
+            bool at_notch = pc.p.y < hov + 1.0f;   // the pop settles a little over 3 m
+            if (up || low) rising = false;
+            if (rising && pc.p.y >= hov - 0.3f) rising = false;
+            if (!low) low_hold = false;
+            if (low && low_was && at_notch) low_hold = true;   // came down to the usual height with it held: stop there
+            bool land = low && !low_was && at_notch && !up;
             low_was = low;
+            bool sink = (kdown(K_S) || kdown(K_BSLASH)) && !low_hold;
+            float climb = up ? 1.0f : rising ? clampf((hov - pc.p.y) / 4, 0.15f, 1) : 0;   // eases in so it settles at the usual height
+            float sinkv = !sink ? 0 : low_was && pc.p.y > hov ? clampf((pc.p.y - hov) / 4, 0.15f, 1) : 1;
+            fly_update(dt, pin, st, climb, sinkv);
+            if (getenv("GR_FLYLOG")) { static int fc; if (++fc % 15 == 0) SDL_Log("fly h %.2f over floor, rising %d", pc.p.y - (hov - 3), rising); }
+            if (land) fly_toggle();
         } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
         static int test_hand = -1;
         if (test_hand < 0) test_hand = getenv("GR_HAND") != NULL;   // test: show the handbrake as held

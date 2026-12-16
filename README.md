@@ -14,7 +14,7 @@ Billboards along the roads, on rooftops and walls and at bus stops show photos o
 
 Somewhere near you is a treasure. Nothing points to it, you have to find it. It glows gold, a faint pillar of light rises from it, and a gold star turns high in the sky above it, so look for the star. On the map it is a big pulsing gold star. Driving into the treasure opens it and gives you coins, and a new one appears somewhere else. Smash things on the way for mayhem points, shown at the top right.
 
-The guide at the top of the screen points to the four nearest stores, nearest first, with the distance to each. Each arrow is in the color of the store's zone. Stores stand beside the roads with a neon sign in their zone's color, and each one is built in the style of its land. On the map they are small houses in the same colors.
+The guide at the top of the screen points to the four nearest stores, nearest first, with the distance to each. Each arrow is in the color of the store's zone. Stores stand beside the roads with a neon sign in their zone's color, and each one is built in the style of its land. On the map they are small houses in the same colors. A new world always starts with its four nearest stores in four different kinds of town, so there is trading to do from the first minute.
 
 The bar at the bottom left is your car's health. It refills slowly when you stay out of trouble. A badly beaten car smokes, and the screen edges flash red on a hard hit. If the car is wrecked you are back on the road in a few seconds.
 
@@ -30,7 +30,7 @@ If a treasure ever lands somewhere you cannot reach, open the menu and choose Sk
 
 ## Stores
 
-Stop in front of a store to go in. To go back in after you leave, pull away a few car lengths and stop in front again, or open the menu anywhere within 40 m of the store and choose Go Into Store. Each store sells what is around it: the very cars seen driving near it, the animals living nearby, the buildings and everything else, from hay bales to water towers. Everything is sold at the store nearest to it, so a car that drives on into the next town is for sale at that town's store instead. Pick a kind, then a thing, and buy it with your treasure coins. Animals all have names, like Mabel the Big Cow or Otis the Little Goat, and the thing you pick fills the screen behind the list, turning slowly so you can look it over. Hold Left or Right, or A or D, to turn it yourself. It goes back to turning by itself a moment after you let go. W and S move up and down the list like Up and Down. B or Esc goes back and A or Enter picks.
+Stop in front of a store to go in. To go back in after you leave, pull away a few car lengths and stop in front again, or open the menu anywhere within 40 m of the store and choose Go Into Store. Each store sells what is around it: the very cars seen driving near it, the animals living nearby, the buildings and everything else, from hay bales to water towers. Everything is sold at the store nearest to it, so a car that drives on into the next town is for sale at that town's store instead. Pick a kind, then a thing. It turns on the right beside the list. Press A or Enter and it moves to the middle, large, with its price on top and what it is worth at the nearest store of each kind of town on the right, the best one in gold. Up and Down still go through the things, Left and Right turn it, and W and S, or R2 and L2, tilt it, A and D, or R1 and L1, zoom. V, or X, shows the thing alone with nothing over it. Press A or Enter again to buy it with your treasure coins. Changed your mind? Right after buying, A or Enter takes it back for the full price, and anything bought on this visit sells back here for what you paid. Every thing remembers what you paid, so selling one shows Profit or Loss before you commit. Animals all have names, like Mabel the Big Cow or Otis the Little Goat. B or Esc goes back.
 
 What you buy goes into My Collection, in the store and the pause menu, along with the zone it came from. Choose a thing in My Collection and press Enter to rename it. For a car, Enter offers Drive, Change Look and Rename. A car you bought drives the way its kind does, a sports car fast and a bus slow, and Change Look opens the Car page for it. Type a new name, or on a handheld use Up and Down to change each letter and Left and Right to move. Sell things back at any store. A store pays more for things from far away, and more again for things from another zone, so you can trade your way to more coins or keep everything and build a collection. Stores do not take prizes.
 
@@ -61,8 +61,8 @@ What you buy goes into My Collection, in the store and the pause menu, along wit
 | Map | Select | Tab |
 | Menu | Start | Esc |
 | HUD on or off | Menu | H |
-| Fly or land | Y | F or Y |
-| Take off, fly up, fly down and land | | Enter and Backslash |
+| Fly, hold to climb | Y | F, Y or Enter |
+| Fly lower, again to land | Brake | S, Backslash or Down |
 | Quit | Menu and Start together | Alt F4 |
 
 Camera Nearer and Farther move through every view in one line. Nearest is down at the bumper with no car showing, then the driver seat with the hood in view, then five chase distances out to far behind the car. The View item in the menu steps through the same list. Cruise works flying too: it holds your forward speed, Up and Down still take over, and a tap on Down ends it. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
@@ -75,7 +75,7 @@ Pick a car in the garage: Steel Wedge, Low Wedge, Wide Strakes, or The Fin, a lo
 
 ## Flying
 
-Press Y, or F or Y on a keyboard, and the car lifts off and hovers. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Gas climbs and Brake sinks. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Press it again to land, or choose Land (Stop Flying) in the menu, which also gets you out of a saucer. For one hand on the right of a keyboard, Enter takes off and then climbs while held, and Backslash sinks while held. W and S climb and sink as well. Going lower always stops at the lowest hover height, and pressing any lower button again there lands.
+Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying height, about 3 m, and hovers. Press and hold it again to climb higher. Hold Brake, or S or Backslash, to come down. Coming down stops at the usual height, and pressing down again there lands. So two buttons do it all: Fly goes up, down comes down. D-pad Up and Down tip the nose to go forward and back. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Let go of everything and it levels out and hovers. You can land on flat roofs and drive around up there. Land (Stop Flying) in the menu lands at once, and also gets you out of a saucer.
 
 Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
