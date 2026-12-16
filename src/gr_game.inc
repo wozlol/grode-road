@@ -1632,7 +1632,7 @@ static void world_update(float dt) {
         }
         if (near_n) {
             float dx = near_st[0].x - pc.p.x, dz = near_st[0].z - pc.p.z;
-            if (dx * dx + dz * dz < 26 * 26) { if (at_key != near_st[0].key) { char b[48]; snprintf(b, sizeof b, "%s Store", ZONE_NAME[near_st[0].zone]); pop(b); msg2_t = 2.5f; at_key = near_st[0].key; } }
+            if (dx * dx + dz * dz < 26 * 26) { if (at_key != near_st[0].key) { char b[48]; snprintf(b, sizeof b, "%s", store_name(near_st[0].x, near_st[0].z)); pop(b); msg2_t = 2.5f; at_key = near_st[0].key; } }
             else if (dx * dx + dz * dz > 60 * 60 && at_key == near_st[0].key) at_key = 0;
         }
         store_check();
