@@ -50,6 +50,8 @@ static uint32_t tx_id;
 static uint8_t tx_cls, tx_role;
 static uint8_t tx_anim;   // 0 still, 1 breathe, 2 ripple, 3 pulse, set by the Fabric pick for each face
 static bool tx_skip;   // animals and prizes keep their own plain colors, no pattern
+static uint8_t tx_force;   // the confetti: one pattern on every face of every piece, in one accent color
+static rgb_t tx_force_c;
 #ifdef SDLGL
 static inline bool tx_live(void) { return gx[GX_ART] != TX_NONE; }
 #else
@@ -695,7 +697,8 @@ static void draw_mesh(const Mesh *m, const float *M, v3 t, rgb_t col, rgb_t col2
         uint16_t c16 = glow ? shade_glow(cc, fg) : shade_col(cc, k, fg);
         uint16_t e16 = neon_f > 0.4f ? shade_glow(edge_neon(cc), fg) : shade_col(cc, k * 0.45f, fg);
         if (tex && !(glow && !(f & PF_WIN && lamp_f <= 0.5f))) {   // its pattern laid flat on the side the face looks most toward, in the thing's own meters
-            if (gx[GX_ART] == TX_FABRIC) tx_pick_fabric(cc, slot, tx_part); else tx_pick_real(cc, slot, f);
+            if (tx_force) { tx_kind = tx_force; tx_str = 255; tx_acc_c = tx_force_c; tx_scale = 0.6f; tx_anim = 0; tx_gl = 0.5f; tx_ex = 16; }
+            else if (gx[GX_ART] == TX_FABRIC) tx_pick_fabric(cc, slot, tx_part); else tx_pick_real(cc, slot, f);
             const float *va = &m->v[tr[0] * 3], *vb = &m->v[tr[1] * 3], *vc = &m->v[tr[2] * 3];
             v3 la = V3(va[0] * ls0, va[1] * ls1, va[2] * ls2), lb = V3(vb[0] * ls0, vb[1] * ls1, vb[2] * ls2), lc = V3(vc[0] * ls0, vc[1] * ls1, vc[2] * ls2);
             v3 ln = vcross(vsub(lb, la), vsub(lc, la));
