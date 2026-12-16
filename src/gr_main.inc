@@ -128,7 +128,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_ESC || c == K_M) state = car_back;
         break;
     case ST_PLAY:
-        if (c == K_ESC || c == K_M) { state = ST_MENU; m_sel = 0; spot_save(); }
+        if (c == K_ESC || c == K_M) { state = ST_MENU; m_sel = 0; m_sub = false; spot_save(); }
         else if (c == K_TAB) { map_open(); state = ST_MAP; }
         else if (c == K_R && !pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Back on the Road"); }
         else if (c == K_CAPS && !pc.dead) {   // sets cruise at the speed now, like a real car, from 10 mph up
@@ -147,12 +147,15 @@ static void handle_key(uint16_t c) {
         int mi[MI_N], mn = menu_items(mi), it = mi[m_sel < mn ? m_sel : 0];
         if (c == K_UP) m_sel = (m_sel + mn - 1) % mn;
         else if (c == K_DOWN) m_sel = (m_sel + 1) % mn;
+        else if ((c == K_ESC || c == K_M) && m_sub) { m_sub = false; m_sel = 0; int mm[MI_N], k = menu_items(mm); for (int r = 0; r < k; r++) if (mm[r] == MI_SETTINGS) m_sel = r; }   // out of Settings, back on its row
         else if (c == K_ESC || c == K_M) state = ST_PLAY;
         else if (it == MI_OUTLINES && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { outlines = !outlines; settings_set("gr_edges", outlines); }
         else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
         else if (c == K_ENTER) {
             switch (it) {
             case MI_RESUME: state = ST_PLAY; break;
+            case MI_SETTINGS: m_sub = true; m_sel = 0; break;
+            case MI_BACK: handle_key(K_ESC); break;
             case MI_STORE: { const Site *st = store_by_door(); if (st) store_open(st); else state = ST_PLAY; break; }
             case MI_LAND: if (ufo_holds() || ufo.st == UF_BEAM) ufo_release(); else if (fly.on) fly_toggle(); state = ST_PLAY; break;
             case MI_MAP: map_open(); state = ST_MAP; break;
@@ -174,9 +177,10 @@ static void handle_key(uint16_t c) {
         break;
     }
     case ST_MAP:
-        if (c == K_UP && map_mpp > 2.5f) { map_mpp *= 0.5f; map_open(); }
-        else if (c == K_DOWN && map_mpp < 60) { map_mpp *= 2; map_open(); }
-        else if (c == K_ESC || c == K_TAB || c == K_M || c == K_ENTER) state = ST_PLAY;
+        if ((c == K_EQUAL || c == K_E || c == K_PGUP) && map_mpp > 2.5f) { map_mpp *= 0.5f; map_refresh(); }   // zoom in round the middle
+        else if ((c == K_MINUS || c == K_Q || c == K_PGDN) && map_mpp < 60) { map_mpp *= 2; map_refresh(); }
+        else if (c == K_ENTER || c == K_SPACE || c == K_C) map_open();   // back to the car
+        else if (c == K_ESC || c == K_TAB || c == K_M) state = ST_PLAY;
         break;
     case ST_HELP:
         if (c == K_ESC || c == K_ENTER || c == K_M) state = (state_t)page_back;
@@ -288,7 +292,7 @@ static void game_frame(float dt) {
     if (state == ST_PLAY || garage) world_update(dt);
     sky_update(dt, state == ST_PLAY || garage);
     chunks_update(pc.p.x, pc.p.z, 3);
-    if (state == ST_MAP) { map_work(10); draw_map(); return; }
+    if (state == ST_MAP) { map_pan(dt); map_work(10); draw_map(); return; }
     bool bare = !gx[GX_HUD] && !garage && !pc.dead;   // HUD off: nothing over the view
     // the camera
     // Screen Shake: Max is the full shake. Low and Medium keep small knocks nearly still and save the big shake for the worst hits

@@ -144,6 +144,7 @@ static void draw_hud(void) {
         int rw = (text_w(F0, m) > text_w(F0, c2) ? text_w(F0, m) : text_w(F0, c2)) + 8;
         gl_glass(RW - rw - 1, 1, RW - 1, 26, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y() - 1, RW - 1, msg2_y() + 10, 0);
+        if (msg2_t > 0 && msg3[0]) gl_glass(RW - text_w(F0, msg3) - 7, msg2_y() + 10, RW - 1, msg2_y() + 21, 0);
         if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
         if (navg) gl_glass(RW / 2 - nav_hw, 1, RW / 2 + nav_hw, 31, 1);
     }
@@ -155,6 +156,7 @@ static void draw_hud(void) {
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 15, rgb565(150, 230, 150));
     if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // points just won, under the score
+    if (msg2_t > 0 && msg3[0]) text(F0, msg3, RW - 4 - text_w(F0, msg3), msg2_y() + 11, msg3_col);
     // the guide to the four nearest stores: an arrow and the distance for each, in its zone's color, nearest first
     if (guide) for (int k = 0; k < near_n; k++) {
         Site *st = &near_st[k];
@@ -245,8 +247,10 @@ static void draw_garage(void) {
 }
 // ---------- the menu while driving
 static int view_idx(void);
-enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_COLL, MI_HELP, MI_EXIT, MI_N };
+enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_GARAGE, MI_SHOP, MI_COLL, MI_FOUND, MI_SETTINGS, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_BACK, MI_HELP, MI_EXIT, MI_N };
 static int m_sel;
+static bool m_sub;   // the Settings rows are showing in place of the main rows
+static inline bool mi_is_sub(int i) { return i >= MI_WORLD && i <= MI_BACK; }
 static const Site *store_by_door(void);
 static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
     int n = 0;
@@ -254,6 +258,7 @@ static int menu_items(int *out) {   // the rows shown now: Land only while flyin
         if (i == MI_LAND && !(fly.on || ufo_holds() || ufo.st == UF_BEAM)) continue;
         if (i == MI_STORE && !store_by_door()) continue;   // only beside a store
         if (i == MI_EXIT && MI_SHOWN < MI_N) continue;
+        if (mi_is_sub(i) != m_sub) continue;   // Settings opens its own short list, with Back at the end
         out[n++] = i;
     }
     return n;
@@ -269,7 +274,7 @@ static void draw_menu(void) {
     text_c(F1, "Paused", RW / 2, 34, GOLD);
     y0 = 54;
 #endif
-    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "Found List", "My Collection", "How to Play", "Exit"};
+    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Garage", "Free Shop", "My Collection", "Found List", "Settings", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back", "How to Play", "Exit"};
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
         int i = mi[r];
@@ -503,10 +508,52 @@ static rgb_t map_color(float x, float z) {
 }
 static Site map_st[300];
 static int map_ns;
-static void map_open(void) {
-    map_cx = pc.p.x; map_cz = pc.p.z; map_row = 0;
+static float map_scx, map_scz;   // where the store list was found from
+static void map_stores(void) {
     float R = fminf(RW * 0.5f * map_mpp * 1.3f, 9000);
     map_ns = store_near(map_cx, map_cz, R, map_st, 300);
+    map_scx = map_cx; map_scz = map_cz;
+}
+static void map_refresh(void) { map_row = 0; map_stores(); }   // drawn again from the top, a few rows a frame
+static void map_open(void) { map_cx = pc.p.x; map_cz = pc.p.z; map_refresh(); }
+static void map_px(int x, int row) {   // one 2 by 2 dot of the land
+    float wx = map_cx + (x - RW / 2) * map_mpp, wz = map_cz - (row - RH / 2) * map_mpp;
+    uint16_t c = c565(map_color(wx, wz));
+    for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) map_img[(row + dy) * RW + x + dx] = c;
+}
+// Moving around: the picture slides and only the strip that comes into view is worked out, so it follows the D-pad at once
+static void map_shift(int sx, int sy) {   // in screen dots, even numbers. Positive moves the view right and down
+    map_cx += sx * map_mpp; map_cz -= sy * map_mpp;
+    int valid = map_row > RH ? RH : map_row;
+    if (sy > 0) { if (sy < valid) memmove(map_img, map_img + sy * RW, (size_t)(valid - sy) * RW * 2); valid = valid - sy < 0 ? 0 : valid - sy; }
+    else if (sy < 0) {
+        int d = -sy, keep = valid + d > RH ? RH - d : valid;
+        if (keep > 0) memmove(map_img + d * RW, map_img, (size_t)keep * RW * 2);
+        valid = keep + d > RH ? RH : keep + d;
+        for (int r = 0; r < d && r < RH; r += 2) for (int x = 0; x < RW; x += 2) map_px(x, r);
+    }
+    if (sx) for (int r = 0; r < valid; r++) {
+        uint16_t *row = map_img + r * RW;
+        if (sx > 0 && sx < RW) memmove(row, row + sx, (size_t)(RW - sx) * 2);
+        else if (sx < 0 && -sx < RW) memmove(row - sx, row, (size_t)(RW + sx) * 2);
+    }
+    if (sx) for (int r = 0; r < valid; r += 2) { if (sx > 0) for (int x = RW - sx; x < RW; x += 2) map_px(x, r); else for (int x = 0; x < -sx; x += 2) map_px(x, r); }
+    map_row = valid;
+    float mx = map_cx - map_scx, mz = map_cz - map_scz;
+    if (mx * mx + mz * mz > (RW * map_mpp * 0.3f) * (RW * map_mpp * 0.3f)) map_stores();
+}
+static void map_pan(float dt) {   // held arrows or W A S D move the view, faster the longer they are held
+    static float fx, fy, held;
+    float vx = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
+    float vy = (kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0) - (kdown(K_UP) || kdown(K_W) ? 1.0f : 0);
+    if (!vx && !vy) { held = 0; fx = fy = 0; return; }
+    held += dt;
+    float sp = 70 + 160 * fminf(1, held);   // dots a second
+    fx += vx * sp * dt; fy += vy * sp * dt;
+    int sx = (int)fx / 2 * 2, sy = (int)fy / 2 * 2;
+    if (!sx && !sy) return;
+    fx -= sx; fy -= sy;
+    map_shift(sx, sy);
 }
 static void map_work(int rows) {
     for (int k = 0; k < rows && map_row < RH; k++, map_row += 2) {
@@ -583,10 +630,20 @@ static void draw_map(void) {
             for (int k = 0; k < 16; k++) { float a = k * 0.3927f + game_t; int px = (int)(sx + cosf(a) * (r + 4)), py = (int)(sy + sinf(a) * (r + 4)); fill_rect(px, py, px + 1, py + 1, ring); }
         }
     }
+    if (nav_on) {   // where the Navigator is going: a ring round that store
+        float sx, sy;
+        map_xy(nav_st.x, nav_st.z, &sx, &sy);
+        if (sx > -10 && sx < RW + 10 && sy > -10 && sy < RH + 10) for (int k = 0; k < 20; k++) { float a = k * 0.314f + game_t * 2; int qx = (int)(sx + cosf(a) * 9), qy = (int)(sy + sinf(a) * 9); fill_rect(qx, qy, qx + 2, qy + 2, GOLD); }
+    }
     float px, py;
     map_xy(pc.p.x, pc.p.z, &px, &py);
-    draw_arrow((int)px, (int)py, pc.yaw, 5, WHITE);
+    if (px > 2 && px < RW - 3 && py > 2 && py < RH - 3) draw_arrow((int)px, (int)py, pc.yaw, 5, WHITE);
+    else {   // the car is off the map: an arrow at the edge points back to it
+        float ax = px - RW / 2, ay = py - RH / 2, k = fminf((RW / 2 - 10) / fmaxf(fabsf(ax), 1), (RH / 2 - 14) / fmaxf(fabsf(ay), 1));
+        draw_arrow((int)(RW / 2 + ax * k), (int)(RH / 2 + ay * k), atan2f(ax, -ay), 5, WHITE);
+    }
+    fill_rect(RW / 2 - 3, RH / 2, RW / 2 + 4, RH / 2 + 1, rgb565(235, 235, 225)); fill_rect(RW / 2, RH / 2 - 3, RW / 2 + 1, RH / 2 + 4, rgb565(235, 235, 225));   // a small cross in the middle
     text(F0, "Map", 4, 3, WHITE);
-    snprintf(b, sizeof b, KEY_HINTS ? "Up Down Zoom   Esc Back" : "Up Down Zoom");
+    snprintf(b, sizeof b, KEY_HINTS ? "Arrows Move  + - Zoom  Enter Car  Esc Back" : "D-pad Move   L R Zoom   A Car");
     text(F0, b, 4, RH - 14, WHITE);
 }
