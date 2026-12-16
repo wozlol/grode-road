@@ -253,7 +253,9 @@ static void game_frame(float dt) {
         was_fly = fly.on;
         if (!fly.on) low_was = true;
         if (fly.on) {   // flying: Gas or Up flies forward, Down slows and backs up, Fly climbs and Brake sinks
-            float pin = (kdown(K_UP) || kdown(K_W) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);   // Gas stays the throttle: it flies forward
+            static int test_fwd = -1;
+            if (test_fwd < 0) test_fwd = getenv("GR_FLYFWD") != NULL;   // test: fly forward
+            float pin = (kdown(K_UP) || kdown(K_W) || test_fwd ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);   // Gas stays the throttle: it flies forward
             bool up_k = kdown(K_ENTER) || kdown(K_F) || kdown(K_Y);   // only Fly climbs. Enter and Backslash too, for one hand on the right of the keyboard
             if (!up_k) up_armed = true;
             bool up = up_k && up_armed;
@@ -328,16 +330,19 @@ static void game_frame(float dt) {
         // behind the car, between the two nearest distances
         float zc = fmaxf(vz, 0); int z0 = (int)zc; if (z0 > 3) z0 = 3;
         float csz = fmaxf(1, cdim.hl / 2.3f);   // a bus or a fire engine: the camera backs off to fit it
-        float zt = zc - z0, zd = lerpf(ZD[z0], ZD[z0 + 1], zt) * csz, zh = lerpf(ZH[z0], ZH[z0 + 1], zt) * (0.4f + 0.6f * csz);
+        static float fk;   // 0 driving, 1 flying, eased: flying the camera comes down a little and the car sits low on the screen, so the way ahead is clear
+        fk += ((fly.on && !ufo_holds() ? 1.0f : 0) - fk) * (1 - expf(-3.0f * dt));
+        float zt = zc - z0, zd = lerpf(ZD[z0], ZD[z0 + 1], zt) * csz, zh = lerpf(ZH[z0], ZH[z0 + 1], zt) * (0.4f + 0.6f * csz) * (1 - 0.4f * fk);
         v3 f = V3(sinf(cyaw), 0, cosf(cyaw));
+        zh += fk * fmaxf(0, -pc.pitch) * zd * 0.9f;   // flying with the nose down, the camera rises to see over the raised back of the car
         v3 te = vadd(pc.p, V3(-f.x * zd, zh, -f.z * zd));
         float gy = floor_at(te.x, te.z, te.y) + 0.7f;
         if (te.y < gy) te.y = gy;
         v3 tgt = vadd(pc.p, V3(f.x * 4, 1.0f, f.z * 4));
         v3 d = vsub(tgt, te);
         v3 dc = vsub(vadd(pc.p, V3(0, 0.6f, 0)), te);   // the car sits on the lower third line at every distance
-        float third = atanf((RH / 6.0f) / foc);
-        float tyaw = atan2f(d.x, d.z), tpit = atan2f(dc.y, sqrtf(dc.x * dc.x + dc.z * dc.z)) + third + (ufo_holds() ? pc.pitch : fly.on ? pc.pitch * 0.5f : 0);   // carried or flying: the view tips with the car
+        float third = atanf((RH * (1 / 6.0f + 0.16f * fk)) / foc);   // driving on the lower third line, flying near the bottom
+        float tyaw = atan2f(d.x, d.z), tpit = atan2f(dc.y, sqrtf(dc.x * dc.x + dc.z * dc.z)) + third + (ufo_holds() ? pc.pitch : 0);   // carried: the view tips with the car. Flying it stays level, so tipping the nose never drops the car into the middle of the view
         if (vz >= 0) { cam_set(te, tyaw + sx, tpit + sy, 0); own = 2; }
         else {   // inside the car, or on the way in or out
             v3 fe = vadd(pc.p, mat_v(pc.W, V3(cdim.eye_x, cdim.eye_y, cdim.eye_z)));
