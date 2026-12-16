@@ -73,6 +73,11 @@ static int RW = 320, RH = 240;   // the canvas for text, menus and the sky. The 
 
 // HID usages
 #define K_A 4
+#define K_C 6
+#define K_E 8
+#define K_Q 20
+#define K_PGUP 75
+#define K_PGDN 78
 #define K_D 7
 #define K_M 16
 #define K_H 11

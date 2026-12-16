@@ -30,7 +30,7 @@ If a treasure ever lands somewhere you cannot reach, open the menu and choose Sk
 
 ## Stores
 
-Stop in front of a store to go in. To go back in after you leave, pull away a few car lengths and stop in front again, or open the menu anywhere within 40 m of the store and choose Go Into Store. Each store sells what is around it: the very cars seen driving near it, the animals living nearby, the buildings and everything else, from hay bales to water towers. Everything is sold at the store nearest to it, so a car that drives on into the next town is for sale at that town's store instead. Pick a kind, then a thing. It turns on the right beside the list. Press A or Enter and it moves to the middle, large, with its price on top and what it is worth at the nearest store of each kind of town on the right, the best one in gold. Up and Down still go through the things, Left and Right turn it, and W and S, or R2 and L2, tilt it, A and D, or R1 and L1, zoom. V, or X, shows the thing alone with nothing over it. Press A or Enter again to buy it with your treasure coins. Changed your mind? Right after buying, A or Enter takes it back for the full price, and anything bought on this visit sells back here for what you paid. Every thing remembers what you paid, so selling one shows Profit or Loss before you commit. Animals all have names, like Mabel the Big Cow or Otis the Little Goat. B or Esc goes back.
+Stop in front of a store to go in. To go back in after you leave, pull away a few car lengths and stop in front again, or open the menu anywhere within 40 m of the store and choose Go Into Store. Each store sells what is around it in its own kind of town: the very cars seen driving near it, the animals living nearby, the buildings and everything else, from hay bales to water towers. A city store sells city things, a farm store farm things. Coming up to a store shows its name, with its town and the kind of town under it. Pick a kind, then a thing. It turns on the right beside the list. Press A or Enter and it moves to the middle, large, with its price on top and what it is worth at the nearest store of each kind of town on the right, the best one in gold. Up and Down still go through the things, Left and Right turn it, and W and S, or R2 and L2, tilt it, A and D, or R1 and L1, zoom. V, or X, shows the thing alone with nothing over it. Press A or Enter again to buy it with your treasure coins. Changed your mind? Right after buying, A or Enter takes it back for the full price, and anything bought on this visit sells back here for what you paid. Every thing remembers what you paid, so selling one shows Profit or Loss before you commit. Animals all have names, like Mabel the Big Cow or Otis the Little Goat. B or Esc goes back.
 
 What you buy goes into My Collection, in the store and the pause menu, along with the zone it came from. Choose a thing in My Collection and press Enter to rename it. For a car, Enter offers Drive, Change Look and Rename. A car you bought drives the way its kind does, a sports car fast and a bus slow, and Change Look opens the Car page for it. Type a new name, or on a handheld use Up and Down to change each letter and Left and Right to move. Sell things back at any store. A store pays more for things from far away, and more again for things from another zone, so you can trade your way to more coins or keep everything and build a collection. Stores do not take prizes.
 
@@ -82,6 +82,14 @@ Cities sometimes have a parking garage with two to four open decks. The ramps ru
 ## Saucers
 
 Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. The HUD says Saucer Has You while it carries you. It carries you about 30 m up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.
+
+## Pause Menu
+
+The pause menu keeps the things you use while driving at the top. Settings opens a shorter list with World, Sky and Weather, Graphics, Controls, View and Outlines, with Back at the end.
+
+## Map
+
+The map opens with the car in the middle. Hold the arrows, W A S D or the D-pad to move around it, faster the longer you hold. Plus and minus, or the shoulder buttons, zoom in and out round the middle. Enter, or A, brings it back to the car. When the car is off the map, an arrow at the edge points back to it. With the Navigator going, its store has a gold ring.
 
 ## Navigator
 

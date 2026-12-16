@@ -249,10 +249,6 @@ static bool store_nearest(float x, float z, Site *out) {
     *out = ss[bi];
     return true;
 }
-static bool store_owns(float x, float z) {   // the store being visited is the nearest store to this point
-    Site s;
-    return store_nearest(x, z, &s) && fabsf(s.x - st_cur.x) < 1 && fabsf(s.z - st_cur.z) < 1;
-}
 static void seen_update(void) {
     for (int i = 0; i < MAXVEH; i++) {
         Veh *v = &veh[i];
@@ -285,7 +281,7 @@ static void store_catalog(void) {   // everything made around the store, each lo
         it->zone = (uint8_t)st_cur.zone; it->ox = st_cur.x; it->oz = st_cur.z;
         item_name(it);
     }
-    for (int i = 0; i < CHN * CHN && ncat < 200; i++) if (chunks[i].ok && store_owns((chunks[i].cx + 0.5f) * CHUNK, (chunks[i].cz + 0.5f) * CHUNK)) for (int k = 0; k < chunks[i].n && ncat < 200; k++) {
+    for (int i = 0; i < CHN * CHN && ncat < 200; i++) if (chunks[i].ok && zone_at((chunks[i].cx + 0.5f) * CHUNK, (chunks[i].cz + 0.5f) * CHUNK) == st_cur.zone) for (int k = 0; k < chunks[i].n && ncat < 200; k++) {   // only land of the store's own kind of town, so a city store sells city things
         Obj *o = &chunks[i].o[k];
         if (item_cat(o->type) < 0) continue;
         float dx = o->x - st_cur.x, dz = o->z - st_cur.z;

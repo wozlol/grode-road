@@ -1578,6 +1578,8 @@ static void pad_button(int b) {
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: handle_key(K_RIGHT); break;
     default:
         if (state == ST_STORE && (b == SDL_CONTROLLER_BUTTON_X || b == SDL_CONTROLLER_BUTTON_Y)) handle_key(K_V);   // the item alone, or back
+        else if (state == ST_MAP && (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER || b == BT_R2)) handle_key(K_EQUAL);   // shoulders zoom: right in, left out
+        else if (state == ST_MAP && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == BT_L2)) handle_key(K_MINUS);
         else if (state == ST_MAP && b == ca_btn[CA_MAP]) handle_key(K_TAB);
         else if ((state == ST_MENU || state == ST_MAP) && b == ca_btn[CA_MENU]) handle_key(K_ESC);
         break;

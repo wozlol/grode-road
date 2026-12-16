@@ -202,7 +202,8 @@ static struct {
 } pc;
 static float shake, flash, game_t;
 static int mayhem, best_mayhem, coins, unlocked, chests;
-static char msg[48], msg2[48];
+static char msg[48], msg2[48], msg3[48];   // msg3: a second line under msg2, in its own color
+static uint16_t msg3_col;
 static float msg_t, msg2_t;
 static int cur_biome = -1, biome_wait;
 static bool outlines = true;
@@ -218,7 +219,7 @@ static Site near_st[4];   // the four nearest stores, nearest first, for the gui
 static int near_n;
 static bool nav_on;   // the Navigator is taking the car to one store
 static Site nav_st;
-static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; }
+static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; msg3[0] = 0; }
 static void add_mayhem(int pts) {
     mayhem += pts;
     char b[24];
@@ -1638,7 +1639,8 @@ static void world_update(float dt) {
         }
         if (near_n) {
             float dx = near_st[0].x - pc.p.x, dz = near_st[0].z - pc.p.z;
-            if (dx * dx + dz * dz < 26 * 26) { if (at_key != near_st[0].key) { char b[48]; snprintf(b, sizeof b, "%s", store_name(near_st[0].x, near_st[0].z)); pop(b); msg2_t = 2.5f; at_key = near_st[0].key; } }
+            if (dx * dx + dz * dz < 26 * 26) { if (at_key != near_st[0].key) { char b[48]; snprintf(b, sizeof b, "%s", store_name(near_st[0].x, near_st[0].z)); pop(b); msg2_t = 3; at_key = near_st[0].key;
+                rgb_t zc = ZONE_COL[near_st[0].zone]; snprintf(msg3, sizeof msg3, "%s, %s", town_name(near_st[0].x, near_st[0].z), ZONE_NAME[near_st[0].zone]); msg3_col = rgb565(CR(zc), CG(zc), CB(zc)); } }   // the town and its kind under the store's name
             else if (dx * dx + dz * dz > 60 * 60 && at_key == near_st[0].key) at_key = 0;
         }
         store_check();
