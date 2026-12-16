@@ -4,6 +4,7 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <emscripten/html5.h>
 #include <GLES2/gl2.h>
 #else
 #define SDL_USE_BUILTIN_OPENGL_DEFINITIONS 1
@@ -1615,6 +1616,10 @@ static void save_shot(const char *path) {
     }
     free(px);
 }
+#ifdef __EMSCRIPTEN__
+static EM_BOOL web_hidden(int t, const EmscriptenVisibilityChangeEvent *e, void *u) { (void)t; (void)u; if (e->hidden) { save_all(); settings_flush(); } return 0; }
+static const char *web_leave(int t, const void *e, void *u) { (void)t; (void)e; (void)u; save_all(); settings_flush(); return NULL; }
+#endif
 static void main_step(void) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -1964,6 +1969,8 @@ int main(int argc, char **argv) {
     }
     t_last = t_meter = SDL_GetPerformanceCounter();
 #ifdef __EMSCRIPTEN__
+    emscripten_set_visibilitychange_callback(NULL, 0, web_hidden);   // tab hidden or closed: save at once
+    emscripten_set_beforeunload_callback(NULL, web_leave);
     emscripten_set_main_loop(main_step, 0, 1);
 #else
     while (!sdl_quit) main_step();
