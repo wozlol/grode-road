@@ -156,6 +156,7 @@ static void handle_key(uint16_t c) {
             case MI_STORE: { const Site *st = store_by_door(); if (st) store_open(st); else state = ST_PLAY; break; }
             case MI_LAND: if (ufo_holds() || ufo.st == UF_BEAM) ufo_release(); else if (fly.on) fly_toggle(); state = ST_PLAY; break;
             case MI_MAP: map_open(); state = ST_MAP; break;
+            case MI_NAV: nav_open(); break;
             case MI_GARAGE: state = ST_TITLE; g_row = 0; break;
             case MI_SHOP: page_back = ST_MENU; s_row = 0; state = ST_SHOP; break;
             case MI_WORLD: page_back = ST_MENU; w_row = 0; state = ST_WORLD; break;
@@ -212,6 +213,7 @@ static void handle_key(uint16_t c) {
     case ST_COLL: coll_key(c); break;
     case ST_RENAME: rename_key(c); break;
     case ST_WLIST: wlist_key(c); break;
+    case ST_NAV: nav_key(c); break;
     case ST_GFX:
         if (c == K_UP) x_row = (x_row + GX_N - 1) % GX_N;
         else if (c == K_DOWN) x_row = (x_row + 1) % GX_N;
@@ -362,6 +364,7 @@ static void game_frame(float dt) {
     else if (state == ST_CAR) draw_car_page();
     else if (state == ST_SHOP) draw_shop();
     else if (state == ST_WORLD) draw_world_page();
+    else if (state == ST_NAV) draw_nav();
     else if (state == ST_SKY) draw_sky_page();
     else if (state == ST_GFX) draw_gfx_page();
     else if (state == ST_CTRL) draw_ctrl_page();

@@ -132,7 +132,10 @@ static void draw_hud(void) {
             if (line2) w2 = hx - 3; else w1 = hx - 3;
         }
     }
-    bool guide = !pc.dead && near_n > 0;
+    bool guide = !pc.dead && near_n > 0 && !nav_on, navg = !pc.dead && nav_on;
+    char nav_nm[40] = "";
+    int nav_hw = GUIDE_HW;
+    if (navg) { snprintf(nav_nm, sizeof nav_nm, "%s", store_name(nav_st.x, nav_st.z)); int w = text_w(F0, nav_nm) / 2 + 6; if (w > nav_hw) nav_hw = w; if (nav_hw > RW / 2 - 70) nav_hw = RW / 2 - 70; }
     if (glass) {   // glass panels behind each part: black for the numbers, gray for the guide, beige for the health bar
         gl_glass(1, 1, w1, 19, 0);
         if (w2) gl_glass(1, 20, w2, 33, 0);
@@ -142,6 +145,7 @@ static void draw_hud(void) {
         gl_glass(RW - rw - 1, 1, RW - 1, 26, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y() - 1, RW - 1, msg2_y() + 10, 0);
         if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
+        if (navg) gl_glass(RW / 2 - nav_hw, 1, RW / 2 + nav_hw, 31, 1);
     }
     text(F1, b, 4, 3, WHITE);
     text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
@@ -157,13 +161,25 @@ static void draw_hud(void) {
         float dx = st->x - pc.p.x, dz = st->z - pc.p.z;
         float ang = wrap_pi(atan2f(dx, dz) - pc.yaw);
         int dist = (int)sqrtf(dx * dx + dz * dz);
-        if (dist >= 1000) snprintf(b, sizeof b, "%d.%d km", dist / 1000, dist % 1000 / 100);
-        else snprintf(b, sizeof b, "%d m", dist);
+        snprintf(b, sizeof b, "%d.%d", dist / 1000, dist % 1000 / 100);   // km, said once on the Navigator page
         rgb_t zc = ZONE_COL[st->zone];
         uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
         int cx = RW / 2 - GUIDE_HW + 3 + (k & 1) * GUIDE_HW, cy = 2 + (k >> 1) * 14;
         draw_arrow(cx + 6, cy + 7, ang, 5, col);
         text(F0, b, cx + 14, cy + 3, col);
+    }
+    if (navg) {   // the Navigator: one arrow to the chosen store, its distance, and its name in its town's color
+        float dx = nav_st.x - pc.p.x, dz = nav_st.z - pc.p.z;
+        float ang = wrap_pi(atan2f(dx, dz) - pc.yaw);
+        int dist = (int)sqrtf(dx * dx + dz * dz);
+        snprintf(b, sizeof b, "%d.%d km", dist / 1000, dist % 1000 / 100);
+        rgb_t zc = ZONE_COL[nav_st.zone];
+        uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
+        int tw = 14 + text_w(F0, b), cx = RW / 2 - tw / 2;
+        draw_arrow(cx + 6, 9, ang, 5, col);
+        text(F0, b, cx + 14, 5, WHITE);
+        if (text_w(F0, nav_nm) > nav_hw * 2 - 6) nav_nm[(nav_hw * 2 - 6) / F0->w] = 0;
+        text_c(F0, nav_nm, RW / 2, 18, col);
     }
     // a hit: the screen's edges flash red for a moment, stronger the more damage the car has
     if (pc.hurt_t < 0.35f && !pc.dead && pc.hp < 100) {
@@ -229,7 +245,7 @@ static void draw_garage(void) {
 }
 // ---------- the menu while driving
 static int view_idx(void);
-enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_COLL, MI_HELP, MI_EXIT, MI_N };
+enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_GARAGE, MI_SHOP, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_ROAD, MI_FOUND, MI_COLL, MI_HELP, MI_EXIT, MI_N };
 static int m_sel;
 static const Site *store_by_door(void);
 static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
@@ -253,19 +269,80 @@ static void draw_menu(void) {
     text_c(F1, "Paused", RW / 2, 34, GOLD);
     y0 = 54;
 #endif
-    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "Found List", "My Collection", "How to Play", "Exit"};
+    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Garage", "Free Shop", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back on the Road", "Found List", "My Collection", "How to Play", "Exit"};
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
         int i = mi[r];
         char b[40];
         if (i == MI_OUTLINES) snprintf(b, sizeof b, "Outlines %s", outlines ? "On" : "Off");
         else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
+        else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
         else snprintf(b, sizeof b, "%s", MN[i]);
         int step = (RH - 4 - y0) / mn; if (step > 12) step = 12;
         int y = y0 + r * step;
         if (r == m_sel) { gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar()); }
         text_c(F0, b, RW / 2, y, r == m_sel ? GOLD : WHITE);
     }
+}
+// ---------- the Navigator: every store in reach, nearest first. Picking one points the way there, in place of the four arrows
+#define NV_MAX 60
+static Site nv_st[NV_MAX];
+static int nv_n, nv_sel;
+static int nv_cmp(const void *a, const void *b) {
+    const Site *p = a, *q = b;
+    float dp = (p->x - pc.p.x) * (p->x - pc.p.x) + (p->z - pc.p.z) * (p->z - pc.p.z), dq = (q->x - pc.p.x) * (q->x - pc.p.x) + (q->z - pc.p.z) * (q->z - pc.p.z);
+    return dp < dq ? -1 : dp > dq;
+}
+static void nav_open(void) {
+    static Site ss[400];
+    int n = store_near(pc.p.x, pc.p.z, 12000, ss, 400);
+    qsort(ss, (size_t)n, sizeof ss[0], nv_cmp);
+    nv_n = n < NV_MAX ? n : NV_MAX;
+    memcpy(nv_st, ss, sizeof(Site) * (size_t)nv_n);
+    nv_sel = 0;
+    state = ST_NAV;
+}
+static int nav_rows(void) { return nv_n + (nav_on ? 1 : 0); }   // with one going, Stop Navigating is first
+static void nav_key(uint16_t c) {
+    int n = nav_rows();
+    if (c == K_UP || c == K_W) { if (n) nv_sel = (nv_sel + n - 1) % n; }
+    else if (c == K_DOWN || c == K_S) { if (n) nv_sel = (nv_sel + 1) % n; }
+    else if (c == K_ESC || c == K_M || c == K_LEFT) state = ST_MENU;
+    else if ((c == K_ENTER || c == K_SPACE || c == K_RIGHT) && n) {
+        char b[48];
+        if (nav_on && nv_sel == 0) { nav_on = false; pop("Navigator Off"); }
+        else { nav_st = nv_st[nv_sel - (nav_on ? 1 : 0)]; nav_on = true; snprintf(b, sizeof b, "Going to %s", town_name(nav_st.x, nav_st.z)); pop(b); msg2_t = 2.5f; }
+        state = ST_PLAY;
+    }
+}
+static void draw_nav(void) {
+    darken(0, 0, RW, RH);
+    text_c(F1, "Navigator", RW / 2, 3, GOLD);
+    text_c(F0, nv_n ? "Stores nearest first, distances in km." : "No stores in reach.", RW / 2, 19, DIM);
+    int n = nav_rows(), y0 = 34, rh = 24, vis = (RH - y0 - 14) / rh, first = nv_sel - vis / 2;
+    if (first > n - vis) first = n - vis;
+    if (first < 0) first = 0;
+    for (int r = first; r < n && r < first + vis; r++) {
+        int y = y0 + (r - first) * rh;
+        bool on = r == nv_sel;
+        if (on) gloss_rect(6, y - 2, RW - 6, y + rh - 4, sel_bar());
+        if (nav_on && r == 0) { text(F0, "Stop Navigating", 12, y + 5, on ? GOLD : WHITE); continue; }
+        const Site *st = &nv_st[r - (nav_on ? 1 : 0)];
+        char b[64];
+        float dx = st->x - pc.p.x, dz = st->z - pc.p.z;
+        int d = (int)sqrtf(dx * dx + dz * dz);
+        snprintf(b, sizeof b, "%d.%d", d / 1000, d % 1000 / 100);
+        text(F0, b, RW - 12 - text_w(F0, b), y, on ? GOLD : WHITE);
+        char nm[40]; snprintf(nm, sizeof nm, "%s", store_name(st->x, st->z));
+        int fit = (RW - 30 - text_w(F0, b) - 12) / F0->w;
+        if (fit > 0 && fit < (int)sizeof nm) nm[fit] = 0;
+        text(F0, nm, 12, y, on ? GOLD : WHITE);
+        rgb_t zc = ZONE_COL[st->zone];
+        snprintf(b, sizeof b, "%s, %s", town_name(st->x, st->z), ZONE_NAME[st->zone]);
+        text(F0, b, 12, y + 10, rgb565(CR(zc), CG(zc), CB(zc)));
+        if (nav_on && st->key == nav_st.key) text(F0, "Going", RW - 12 - text_w(F0, "Going"), y + 10, rgb565(150, 230, 150));
+    }
+    if (KEY_HINTS) text(F0, "Enter Goes   Esc Back", 10, RH - 12, DIM);
 }
 // ---------- the Found List: every prize, named once it has been found
 static int f_page;

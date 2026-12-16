@@ -126,7 +126,7 @@ static float floor_at(float x, float z, float yref) {
 }
 
 // ---------- game state
-typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL, ST_RENAME, ST_WLIST } state_t;
+typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL, ST_RENAME, ST_WLIST, ST_NAV } state_t;
 static state_t state = ST_TITLE;
 static bool driving;   // a drive has started since the program came up
 static CarSpec spec = {0, 2, 0, 0, 0};
@@ -216,6 +216,8 @@ static void seen_update(void);
 static uint32_t veh_tex(uint32_t uid) { return hash2(uid, 0x7E57u) | 2u; }   // a traffic vehicle's texture seed, never 1, the garage car's
 static Site near_st[4];   // the four nearest stores, nearest first, for the guide at the top
 static int near_n;
+static bool nav_on;   // the Navigator is taking the car to one store
+static Site nav_st;
 static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; }
 static void add_mayhem(int pts) {
     mayhem += pts;
@@ -1623,6 +1625,10 @@ static void world_update(float dt) {
             static Site ss[160];
             int n = store_near(pc.p.x, pc.p.z, 4200, ss, 160);
             near_n = 0;
+            if (nav_on) {   // at the store's front the Navigator is done
+                float fx = nav_st.x + sinf(nav_st.yaw) * 10, fz = nav_st.z + cosf(nav_st.yaw) * 10, ax = pc.p.x - fx, az = pc.p.z - fz;
+                if (ax * ax + az * az < 30 * 30) { char b[48]; nav_on = false; snprintf(b, sizeof b, "Arrived at %s", store_name(nav_st.x, nav_st.z)); pop(b); msg2_t = 3; at_key = nav_st.key; }
+            }
             for (int k = 0; k < 4 && n > 0; k++) {
                 int bi = 0; float bd = 1e18f;
                 for (int i = 0; i < n; i++) { float d = (ss[i].x - pc.p.x) * (ss[i].x - pc.p.x) + (ss[i].z - pc.p.z) * (ss[i].z - pc.p.z); if (d < bd) { bd = d; bi = i; } }
