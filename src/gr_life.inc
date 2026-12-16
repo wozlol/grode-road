@@ -831,6 +831,21 @@ static void build_street_things(void) {
 }
 // a traffic light: a pole on the corner, an arm out over the lanes, and a head of three lamps facing the cars coming in
 static const rgb_t TL_R = C3(255, 40, 30), TL_Y = C3(255, 190, 20), TL_G = C3(40, 255, 110), TL_OFF = C3(40, 40, 36);
+// The big green road sign over a main road: a post each side, a beam, and the board. var: 0 and 1 a plain road, 2 and 3 a highway, odd ones on east to west roads.
+static void build_gantries(void) {
+    for (int v = 0; v < 4; v++) {
+        lib_begin();
+        float hw = v >= 2 ? 8.2f : 4.4f, span = 2 * (hw + 1.4f), mid = -span * 0.5f, bw = fminf(12, span - 2.0f), bh = bw / 4;
+        rgb_t steel = C3(150, 154, 160), green = C3(0, 104, 62);
+        P(M_BOX, 0.4f, 7.4f, 0.4f, 0, 3.7f, 0, steel);
+        P(M_BOX, 0.4f, 7.4f, 0.4f, -span, 3.7f, 0, steel);
+        P(M_BOX, span, 0.3f, 0.3f, mid, 7.1f, -0.25f, steel);
+        P(M_BOX, span, 0.2f, 0.2f, mid, 6.2f, -0.25f, steel);
+        P(M_BOX, bw, bh, 0.14f, mid, 6.4f + bh * 0.5f, 0, green);
+        lib_photo(mid, 6.4f + bh * 0.5f, 0.09f, bw * 0.5f - 0.05f, bh * 0.5f - 0.05f, 0);
+        lib_end(P_GANTRY);
+    }
+}
 static void build_tlights(void) {
     for (int v = 0; v < 2; v++) {
         lib_begin();
@@ -915,8 +930,11 @@ static void build_stores(void) {
         case 4: sg_seg(0, R, 0, -R, th, nc); sg_seg(-R * 0.7f, -R * 0.3f, 0, -R, th, nc); sg_seg(R * 0.7f, -R * 0.3f, 0, -R, th, nc); break;   // an arrow pointing down at the door
         default: sg_ring(8, R, R, 0.3927f, th, nc); break;
         }
-        rgb_t tc = cmix(nc, white, 0.55f);   // lettering, as short bright bars
-        if (shape != 4) for (int i = 0; i < 3; i++) { float y = (1 - i) * R * 0.32f, l = (i == 1 ? 0.75f : 0.5f) * R * (shape == 0 ? 1.4f : 0.9f); sg_seg(-l, y, l, y, 0.12f, tc); }
+        {   // the store's name across the board, both sides
+            float hw2 = (shape == 0 ? R * 1.6f : R * 1.18f), hh2 = hw2 / 4, nx = sinf(sg_yaw), nz = cosf(sg_yaw);
+            lib_photo(sg_x + nx * 0.1f, sg_y, sg_z + nz * 0.1f, hw2, hh2, sg_yaw);
+            lib_photo(sg_x - nx * 0.1f, sg_y, sg_z - nz * 0.1f, hw2, hh2, sg_yaw + PI_F);
+        }
         lib_end(P_STORE);
     }
 }

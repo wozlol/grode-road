@@ -709,6 +709,19 @@ static bool sphere_visible(v3 c, float r, float *z) {
     return fabsf(k.y) <= limy + r;
 }
 // The photos on billboards, bus stops and walls: each object shows its own, picked from its number.
+// The road crossed just past a big green sign: the sign faces the drivers coming to it, the crossing is behind it.
+static const char *gantry_name(const Obj *o) {
+    float fx = sinf(o->yaw), fz = cosf(o->yaw), rx = cosf(o->yaw), rz = -sinf(o->yaw);
+    float hw = (o->var >= 2 ? 8.2f : 4.4f) + 1.4f, cx = o->x - rx * hw - fx * 90, cz = o->z - rz * hw - fz * 90;
+    if (o->var & 1) {   // on an east to west road: the crossing road runs north to south
+        int k0 = (int)floorf(cx / NS_SP + 0.5f), bk = k0; float bd = 1e9f;
+        for (int k = k0 - 1; k <= k0 + 1; k++) { float d = fabsf(ns_x(k, cz) - cx); if (d < bd) { bd = d; bk = k; } }
+        return road_name(0, bk);
+    }
+    int j0 = (int)floorf(cz / EW_SP + 0.5f), bj = j0; float bd = 1e9f;
+    for (int j = j0 - 1; j <= j0 + 1; j++) { float d = fabsf(ew_z(j, cx) - cz); if (d < bd) { bd = d; bj = j; } }
+    return road_name(1, bj);
+}
 static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
     for (int k = 0; k < md->nph; k++) {
         const float *q = md->ph[k];
@@ -725,7 +738,12 @@ static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
             if (cc[i].z < NEAR_Z) goto next;
         }
         {
-            int idx = (int)(((o->id * 2654435761u) >> 8) + (uint32_t)k * 29u) % PH_N;
+            int idx = (int)(((o->id * 2654435761u) >> 8) + (uint32_t)k * 29u) % PH_N, slot = -1;
+            bool neon = false;
+#ifdef SDLGL
+            if (o->type == P_STORE) { rgb_t zc = ZONE_COL[zone_at(o->x, o->z) % ZN_N]; slot = sign_slot(store_name(o->x, o->z), rgb565(18, 18, 24), rgb565(CR(zc), CG(zc), CB(zc)), rgb565(18, 18, 24)); neon = true; }
+            else if (o->type == P_GANTRY) slot = sign_slot(gantry_name(o), rgb565(0, 104, 62), 0xFFFF, 0xFFFF);
+#endif
             float zc = (cc[0].z + cc[2].z) * 0.5f, fg = fog_of(zc);
             float lit = 0.62f + 0.38f * fmaxf(0, vdot(nw, sunW));
             uint16_t t = shade_col(C3(255, 255, 255), lit, 0);
@@ -734,7 +752,10 @@ static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
             float sx[4], sy[4], sw[4];
             for (int i = 0; i < 4; i++) { float iz = 1.0f / cc[i].z; sx[i] = midx + cc[i].x * iz * foc; sy[i] = midy - cc[i].y * iz * foc; sw[i] = iz; }
 #ifdef SDLGL
-            gl_photo(sx, sy, sw, idx, r, g, b, fg, 2);
+            if (neon) { r = g = b = 255; }   // the store's name glows, day and night
+            if (getenv("GR_SGDBG")) SDL_Log("sign draw type %d slot %d", o->type, slot);
+            if (slot >= 0) gl_sign(sx, sy, sw, slot, r, g, b, fg, 2);
+            else gl_photo(sx, sy, sw, idx, r, g, b, fg, 2);
 #else
             uint16_t col = shade_col(C3(PHOTO_AVG[idx][0], PHOTO_AVG[idx][1], PHOTO_AVG[idx][2]), lit, fg);
             put_tri(cc[0], cc[1], cc[2], col, 0, 0, 2); put_tri(cc[0], cc[2], cc[3], col, 0, 0, 2);

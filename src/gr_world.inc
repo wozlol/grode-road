@@ -307,7 +307,7 @@ enum { P_PINE, P_TREE, P_PALM, P_CACTUS, P_ROCK, P_BOULDER, P_MESA, P_BLDG, P_HO
        P_BOARD, P_PUMP, P_FUEL, P_WTOWER, P_UMBR, P_LIFEG, P_SHACK, P_CABIN, P_LOGS, P_DERRICK, P_MAILBOX, P_HYDRANT, P_CONE, P_BARREL,
        P_RANGER, P_SAUCER, P_PARKED, P_PARKBOAT, P_BUSSTOP, P_WINDMILL, P_TUMBLE, P_LOOT, P_RAMP, P_BRIDGE, P_BIRCH, P_AUTUMN, P_YUCCA, P_JOSHUA, P_GARAGE,
        P_COW, P_SHEEP, P_HORSE, P_GOAT, P_PIG, P_DEER, P_RABBIT, P_DOG, P_CAT, P_LIZARD, P_OSTRICH, P_CAMEL, P_LLAMA, P_BEAR, P_ZEBRA, P_GIRAFFE, P_ELEPHANT,
-       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_STORE, P_TLIGHT, P_FOUNTAIN, P_PLANTER, P_DUMPSTER, P_COUNT };
+       P_FFENCE, P_PRIZE, P_BIRD, P_ACACIA, P_STORE, P_TLIGHT, P_FOUNTAIN, P_PLANTER, P_DUMPSTER, P_GANTRY, P_COUNT };
 static inline bool is_animal(int t) { return t >= P_COW && t <= P_ELEPHANT; }
 static inline bool is_plant(int t) { return t == P_ACACIA || t == P_PINE || t == P_TREE || t == P_PALM || t == P_CACTUS || t == P_BIRCH || t == P_AUTUMN || t == P_YUCCA || t == P_JOSHUA; }
 // crad: the collision radius when the model's own is too big, like a tree crown. cls: 0 breaks at a touch, 1 breaks when hit fast, 2 stops the car,
@@ -334,7 +334,7 @@ static const PType PT[P_COUNT] = {
     [P_DOG] = {0.4f, 0.8f, 1, 0, 0, 0, 120}, [P_CAT] = {0.4f, 0.7f, 1, 0, 0, 0, 120}, [P_LIZARD] = {0.5f, 0.5f, 1, 0, 0, 0, 120}, [P_OSTRICH] = {0.5f, 2.4f, 1, 0, 0, 0, 180},
     [P_CAMEL] = {0.8f, 2.3f, 1, 0, 0, 0, 200}, [P_LLAMA] = {0.5f, 1.9f, 1, 0, 0, 0, 170}, [P_BEAR] = {0.7f, 1.4f, 1, 0, 0, 0, 170}, [P_ZEBRA] = {0.7f, 2.0f, 1, 0, 0, 0, 180},
     [P_GIRAFFE] = {0.8f, 5.2f, 1, 0, 0, 0, 260}, [P_ELEPHANT] = {1.4f, 3.2f, 1, 0, 0, 0, 260}, [P_ACACIA] = {0.5f, 7, 40, 1, 0, 60, 260}, [P_FFENCE] = {0, 1.3f, 4, 0, 0, 20, 130},
-    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0}, [P_STORE] = {0, 9, 30000, 2, 0, 0, 900}, [P_TLIGHT] = {0.25f, 6, 12, 1, 0, 60, 300}, [P_FOUNTAIN] = {2.6f, 3, 40, 1, 0, 200, 260}, [P_PLANTER] = {0.8f, 1.1f, 3, 0, 0, 20, 130},
+    [P_PRIZE] = {1.0f, 2, 1, 0, 0, 0, 260}, [P_BIRD] = {0, 0.3f, 1, 0, 0, 0, 0}, [P_STORE] = {0, 9, 30000, 2, 0, 0, 900}, [P_TLIGHT] = {0.25f, 6, 12, 1, 0, 60, 300}, [P_GANTRY] = {0.3f, 8, 400, 2, 0, 0, 700}, [P_FOUNTAIN] = {2.6f, 3, 40, 1, 0, 200, 260}, [P_PLANTER] = {0.8f, 1.1f, 3, 0, 0, 20, 130},
     [P_DUMPSTER] = {1.1f, 1.6f, 8, 0, 0, 60, 170},
 };
 #define GA_L 32.0f   // a parking garage: length, width, level height and the ramp lane on one long side
@@ -552,6 +552,7 @@ static void build_district_bldgs(void);
 static void build_street_things(void);
 static void build_birds(void);
 static void build_stores(void);
+static void build_gantries(void);
 static void build_animals2(void);
 static void build_props(void) {
     for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * (t == P_PRIZE ? NPRIZE_ALL : t == P_BLDG ? NVAR * 2 : NVAR));
@@ -928,7 +929,7 @@ static void build_props(void) {
         lib_end(P_PARKBOAT);
     }
     for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_photo(0, 1.45f, -0.72f, 1.2f, 0.75f, 0); lib_photo(0, 1.45f, -0.78f, 1.2f, 0.75f, PI_F); lib_end(P_BUSSTOP); }
-    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores(); build_tlights(); build_street_things();
+    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores(); build_tlights(); build_street_things(); build_gantries();
     for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
         static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
         int n = GN[v];
@@ -1162,6 +1163,26 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
                 Obj *o = chunk_add(c, P_TLIGHT, px, pz, YW[q], 1, 0);
                 add_free = false; force_var = -1;
                 if (o) o->y = ground_h(px, pz);
+            }
+        }
+    }
+    {   // big green signs over the main roads, one on each way into a crossing, naming the road crossed ahead
+        int k0 = (int)floorf(x0 / NS_SP + 0.5f) - 1, j0 = (int)floorf(z0 / EW_SP + 0.5f) - 1;
+        for (int k = k0; k <= k0 + 2; k++) for (int j = j0; j <= j0 + 2; j++) {
+            float xc, zc;
+            tl_at(k, j, &xc, &zc);
+            if (bridge_on(k, j)) continue;
+            for (int q = 0; q < 4; q++) {   // 0 from the south, 1 from the north, 2 from the west, 3 from the east
+                float gx, gz, yaw, hw;
+                if (q < 2) { gz = zc + (q == 0 ? -90.0f : 90.0f); gx = ns_x(k, gz); yaw = q == 0 ? PI_F : 0; hw = road_hw(0, k); }
+                else { gx = xc + (q == 2 ? -90.0f : 90.0f); gz = ew_z(j, gx); yaw = q == 2 ? -PI_F / 2 : PI_F / 2; hw = road_hw(1, j); }
+                float span = 2 * (hw + 1.4f), ox = gx + cosf(yaw) * span * 0.5f, oz = gz - sinf(yaw) * span * 0.5f;   // stands on its right hand post, so the road under it is clear
+                if (ox < x0 || ox >= x0 + CHUNK || oz < z0 || oz >= z0 + CHUNK || deck_h(gx, gz) > -1e8f || ground_h(gx, gz) < 0.3f) continue;
+                add_free = true; force_var = (hw > 6 ? 2 : 0) + (q < 2 ? 0 : 1);
+                Obj *o = chunk_add(c, P_GANTRY, ox, oz, yaw, 1, 0);
+                add_free = false; force_var = -1;
+                if (o) o->y = road_h(gx, gz);
+                if (getenv("GR_SGDBG")) SDL_Log("gantry %s at %.0f %.0f", o ? "added" : "refused", ox, oz);
             }
         }
     }

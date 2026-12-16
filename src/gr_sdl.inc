@@ -22,7 +22,7 @@
     X(void, glGenBuffers, (GLsizei, GLuint *)) X(void, glBindBuffer, (GLenum, GLuint)) X(void, glBufferData, (GLenum, GLsizeiptr, const void *, GLenum)) \
     X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) X(void, glEnableVertexAttribArray, (GLuint)) X(void, glDisableVertexAttribArray, (GLuint)) \
     X(void, glDrawArrays, (GLenum, GLint, GLsizei)) X(void, glGenTextures, (GLsizei, GLuint *)) X(void, glBindTexture, (GLenum, GLuint)) \
-    X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
+    X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) X(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *)) X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
     X(void, glActiveTexture, (GLenum)) X(void, glViewport, (GLint, GLint, GLsizei, GLsizei)) X(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
     X(void, glClear, (GLbitfield)) X(void, glEnable, (GLenum)) X(void, glDisable, (GLenum)) X(void, glDepthFunc, (GLenum)) X(void, glDepthMask, (GLboolean)) \
     X(void, glBlendFunc, (GLenum, GLenum)) X(void, glStencilFunc, (GLenum, GLint, GLuint)) X(void, glStencilOp, (GLenum, GLenum, GLenum)) \
@@ -57,6 +57,7 @@ GLFUNCS
 #define glGenTextures p_glGenTextures
 #define glBindTexture p_glBindTexture
 #define glTexImage2D p_glTexImage2D
+#define glTexSubImage2D p_glTexSubImage2D
 #define glTexParameteri p_glTexParameteri
 #define glActiveTexture p_glActiveTexture
 #define glViewport p_glViewport
@@ -150,6 +151,10 @@ static void gl_poly_tex(const float *sx, const float *sy, const float *sw, const
     }
 }
 static const char *VS_PH, *FS_PH;
+#define SG_W 512
+#define SG_H 128
+#define SG_N 16
+static GLuint tex_sign;   // the sheet of words on signs
 static GLuint prog_ph, tex_ph;
 static GLint u_sc_ph, u_tex_ph, u_fog_ph;
 static void gvc(GV *v, float x, float y, int r, int g, int b, int a);
@@ -564,6 +569,10 @@ static void gl_setup(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, PH_W * PH_COLS, PH_H * (PH_N / PH_COLS), 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, PHOTO_ATLAS);
+    tex_sign = gl_tex();   // the sheet of signs, filled as signs show up
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, SG_W, SG_H * SG_N, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, NULL);
     prog_d = gl_program(VS_T, FS_D); u_tex_d = glGetUniformLocation(prog_d, "u_tex"); u_p_d = glGetUniformLocation(prog_d, "u_p");
     prog_b = gl_program(VS_T, FS_B); u_tex_b = glGetUniformLocation(prog_b, "u_tex"); u_p_b = glGetUniformLocation(prog_b, "u_p");
     u_glow_p = glGetUniformLocation(prog_p, "u_glow"); u_q_p = glGetUniformLocation(prog_p, "u_q");
@@ -628,6 +637,61 @@ static void gl_photo(const float *sx, const float *sy, const float *sw, int idx,
         q->r = (uint8_t)r; q->g = (uint8_t)g; q->b = (uint8_t)b; q->a = (uint8_t)(fminf(1, fmaxf(0, fog)) * 255);
     }
 }
+// Sign faces: words drawn in the game's own letters on a small sheet of signs, made when a sign first shows and kept while it is in use.
+static uint16_t sg_px[SG_N][SG_W * SG_H];
+static uint32_t sg_key[SG_N], sg_used[SG_N], sg_frame = 1;
+static bool sg_dirty[SG_N];
+static PHV *sgv;
+static int sgn, sgcap;
+static int sign_slot(const char *s, uint16_t bg, uint16_t fg, uint16_t edge) {
+    uint32_t key = 2166136261u;
+    for (const char *p = s; *p; p++) key = (key ^ (uint8_t)*p) * 16777619u;
+    key = hash3(key, bg, (uint32_t)fg | ((uint32_t)edge << 16)) | 1u;
+    int old = 0;
+    for (int i = 0; i < SG_N; i++) { if (sg_key[i] == key) { sg_used[i] = sg_frame; return i; } if (sg_used[i] < sg_used[old]) old = i; }
+    uint16_t *px = sg_px[old];
+    for (int i = 0; i < SG_W * SG_H; i++) px[i] = bg;
+    if (edge != bg) for (int y = 4; y < SG_H - 4; y++) for (int x = 4; x < SG_W - 4; x++) if (y < 7 || y >= SG_H - 7 || x < 7 || x >= SG_W - 7) px[y * SG_W + x] = edge;   // a thin border inside the edge
+    // the biggest letters that fit: one line, or two split at the space nearest the middle
+    int n = (int)strlen(s), cut = -1;
+    for (int i = 0; i < n; i++) if (s[i] == ' ' && (cut < 0 || abs(i - n / 2) < abs(cut - n / 2))) cut = i;
+    const a11_font_t *fonts[2] = {F3, F1};
+    int best_h = 0, bf = 1, bs = 1, blines = 1;
+    for (int fi = 0; fi < 2; fi++) for (int lines = 1; lines <= (cut >= 0 ? 2 : 1); lines++) {
+        const a11_font_t *f = fonts[fi];
+        int len = lines == 1 ? n : (cut > n - cut - 1 ? cut : n - cut - 1);
+        for (int sc = 4; sc >= 1; sc--) if (len * f->w * sc <= SG_W - 28 && f->h * sc * lines + (lines - 1) * 6 <= SG_H - 22) { if (f->h * sc > best_h) { best_h = f->h * sc; bf = fi; bs = sc; blines = lines; } break; }
+    }
+    const a11_font_t *f = fonts[bf];
+    int sc = bs, lh = f->h * sc, ytop = (SG_H - lh * blines - (blines - 1) * 6) / 2;
+    for (int ln = 0; ln < blines; ln++) {
+        int a = blines == 1 ? 0 : ln == 0 ? 0 : cut + 1, e = blines == 1 ? n : ln == 0 ? cut : n, len = e - a;
+        int x0 = (SG_W - len * f->w * sc) / 2, y0 = ytop + ln * (lh + 6);
+        for (int i = 0; i < len; i++) {
+            const uint8_t *g = a11_font_glyph(f, (uint8_t)s[a + i]);
+            if (!g) continue;
+            for (int r = 0; r < f->h; r++) {
+                uint16_t bits = f->row_bytes == 1 ? (uint16_t)(g[r] << 8) : (uint16_t)((g[r * 2] << 8) | g[r * 2 + 1]);
+                for (int c = 0; c < f->w; c++) if (bits & (0x8000 >> c))
+                    for (int dy = 0; dy < sc; dy++) for (int dx = 0; dx < sc; dx++) { int xx = x0 + (i * f->w + c) * sc + dx, yy = y0 + r * sc + dy; if ((unsigned)xx < SG_W && (unsigned)yy < SG_H) px[yy * SG_W + xx] = fg; }
+            }
+        }
+    }
+    sg_key[old] = key; sg_used[old] = sg_frame; sg_dirty[old] = true;
+    return old;
+}
+static void gl_sign(const float *sx, const float *sy, const float *sw, int slot, int r, int g, int b, float fog, int bias) {
+    if (sgn + 6 > sgcap) { sgcap = (sgn + 6) * 2; sgv = realloc(sgv, sizeof(PHV) * (size_t)sgcap); }
+    float v0 = (float)slot / SG_N, dv = 1.0f / SG_N, eu = 0.5f / SG_W, ev = 0.5f / (SG_H * SG_N);
+    float U[4] = {eu, 1 - eu, 1 - eu, eu}, V[4] = {v0 + ev, v0 + ev, v0 + dv - ev, v0 + dv - ev};
+    static const int ID[6] = {0, 1, 2, 0, 2, 3};
+    for (int k = 0; k < 6; k++) {
+        int i = ID[k];
+        PHV *q = &sgv[sgn++];
+        q->x = sx[i]; q->y = sy[i]; q->z = zdepth(sw[i], bias); q->w = 1.0f / sw[i]; q->u = U[i]; q->v = V[i];
+        q->r = (uint8_t)r; q->g = (uint8_t)g; q->b = (uint8_t)b; q->a = (uint8_t)(fminf(1, fmaxf(0, fog)) * 255);
+    }
+}
 static const char *VS_PH =
     "attribute vec4 a_p; attribute vec4 a_c; attribute vec4 a_t; uniform vec2 u_sc; varying vec4 v_c; varying vec2 v_t;\n"
     "void main() { float w = a_p.w; gl_Position = vec4((a_p.x * u_sc.x - 1.0) * w, (1.0 - a_p.y * u_sc.y) * w, a_p.z * w, w); v_c = a_c; v_t = a_t.xy; }\n";
@@ -686,6 +750,23 @@ static void gl_present(void) {
         glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(PHV), (void *)16);
         glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(PHV), (void *)24);
         glDrawArrays(GL_TRIANGLES, 0, phn);
+        glDisableVertexAttribArray(3);
+        glUseProgram(prog_c);
+    }
+    if (sgn && !(dbg & 4)) {   // the words on store signs and road signs
+        glUseProgram(prog_ph);
+        glUniform2f(u_sc_ph, 2.0f / RW, 2.0f / RH);
+        glUniform3f(u_fog_ph, CR(fog_c) / 255.0f, CG(fog_c) / 255.0f, CB(fog_c) / 255.0f);
+        glUniform1i(u_tex_ph, 0);
+        glBindTexture(GL_TEXTURE_2D, tex_sign);
+        for (int i = 0; i < SG_N; i++) if (sg_dirty[i]) { glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i * SG_H, SG_W, SG_H, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, sg_px[i]); sg_dirty[i] = false; }
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(PHV) * (size_t)sgn), sgv, GL_STREAM_DRAW);
+        glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glEnableVertexAttribArray(3);
+        glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(PHV), (void *)0);
+        glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(PHV), (void *)16);
+        glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(PHV), (void *)24);
+        glDrawArrays(GL_TRIANGLES, 0, sgn);
         glDisableVertexAttribArray(3);
         glUseProgram(prog_c);
     }
@@ -802,7 +883,7 @@ static void gl_present(void) {
 static void gl_begin_frame(void) {
     for (int i = 0; i < BT_N; i++) bat[i].n = 0;
     dark_top = false;
-    txn = 0; phn = 0;
+    txn = 0; phn = 0; sgn = 0; sg_frame++;
     bg_have = false;
     flash_a = 0;
     canvas_clear();
@@ -1611,6 +1692,12 @@ int main(int argc, char **argv) {
             spawn_t = 1e9f;
         }
         if (getenv("GR_FACECHEST") && chest.on) { pc.yaw = atan2f(chest.p.x - pc.p.x, chest.p.z - pc.p.z); player_W(pc.W); }   // test: look toward the treasure
+        if (getenv("GR_GANTRY")) {   // test: on a north to south road, this many meters before the nearest crossing that is not a bridge
+            float bd = 1e18f, bz = 0; int bk = 0;
+            for (int k = -4; k <= 4; k++) for (int j = -6; j <= 6; j++) { float xc, zc; tl_at(k, j, &xc, &zc); if (!bridge_on(k, j) && ground_h(xc, zc) > 0.5f && xc * xc + zc * zc < bd) { bd = xc * xc + zc * zc; bz = zc; bk = k; } }
+            float z = bz - atoi(getenv("GR_GANTRY"));
+            place_on_road(ns_x(bk, z), z, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000);
+        }
         if (getenv("GR_TL")) {   // test: 50 m before the nearest crossing with traffic lights, on the north to south road, with traffic
             float bd = 1e18f, bx = 0, bz = 0; int bk = 0;
             for (int k = -8; k <= 8; k++) for (int j = -12; j <= 12; j++) { float xc, zc; if (tl_at(k, j, &xc, &zc) && xc * xc + zc * zc < bd) { bd = xc * xc + zc * zc; bx = xc; bz = zc; bk = k; } }
@@ -1735,6 +1822,7 @@ int main(int argc, char **argv) {
         }
         if (getenv("GR_BIRDS")) for (int k = 0; k < 3; k++) birds_flock(pc.p.x + sinf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6), pc.p.z + cosf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6));   // test: flocks just ahead
         if (getenv("GR_FLY") && !fly.on) fly_toggle();
+        if (getenv("GR_MAP")) { map_mpp = (float)atof(getenv("GR_MAP")); map_open(); state = ST_MAP; }   // test: the map at this many meters a dot
         if (getenv("GR_WCHECK")) {   // test: flush wheels moved on every car kind and look, then a second check that finds none left
             int tot = 0;
             for (int k = 0; k < V_KINDS; k++) { int m0 = wheel_moves; for (int v = 0; v < 32; v++) car_build(k, v); if (wheel_moves > m0) SDL_Log("kind %d: %d wheel moves", k, wheel_moves - m0); tot += wheel_moves - m0; }
