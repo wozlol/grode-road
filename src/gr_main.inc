@@ -183,7 +183,8 @@ static void handle_key(uint16_t c) {
         break;
     case ST_HELP:
         if (c == K_ESC || c == K_ENTER || c == K_M) { state = (state_t)page_back; h_page = 0; }
-        else if (c == K_LEFT || c == K_RIGHT || c == K_UP || c == K_DOWN) h_page ^= 1;
+        else if (c == K_RIGHT || c == K_DOWN) h_page = (h_page + 1) % 3;
+        else if (c == K_LEFT || c == K_UP) h_page = (h_page + 2) % 3;
         break;
     case ST_FOUND:
         if (c == K_ESC || c == K_ENTER || c == K_M) state = (state_t)page_back;

@@ -1,0 +1,294 @@
+{
+ "budget": 320,
+ "models": [
+  {
+   "name": "q_cow",
+   "kind": "cow",
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Cow.obj"
+  },
+  {
+   "name": "q_sheep",
+   "kind": "sheep",
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Sheep.obj"
+  },
+  {
+   "name": "q_horse",
+   "kind": "horse",
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Horse.obj"
+  },
+  {
+   "name": "q_llama",
+   "kind": "llama",
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Llama.obj"
+  },
+  {
+   "name": "q_pig",
+   "kind": "pig",
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Pig.obj"
+  },
+  {
+   "name": "q_zebra",
+   "kind": "zebra",
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Zebra.obj"
+  },
+  {
+   "name": "q_pug",
+   "kind": "dog",
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Pug.obj"
+  },
+  {
+   "name": "giraffe_80w8kwQU0QH",
+   "kind": "giraffe",
+   "file": "pp/giraffe_80w8kwQU0QH.glb"
+  },
+  {
+   "name": "giraffe_0VkNrGSGXOO",
+   "kind": "giraffe",
+   "file": "pp/giraffe_0VkNrGSGXOO.glb"
+  },
+  {
+   "name": "giraffe_gTFDiaGp8D",
+   "kind": "giraffe",
+   "file": "pp/giraffe_gTFDiaGp8D.glb",
+   "yaw": -90
+  },
+  {
+   "name": "elephant_a27MA0rXyyj",
+   "kind": "elephant",
+   "file": "pp/elephant_a27MA0rXyyj.glb"
+  },
+  {
+   "name": "elephant_cx0_TiCjDOx",
+   "kind": "elephant",
+   "file": "pp/elephant_cx0-TiCjDOx.glb"
+  },
+  {
+   "name": "elephant_9J_cG39KYFC",
+   "kind": "elephant",
+   "file": "pp/elephant_9J-cG39KYFC.glb",
+   "yaw": 90
+  },
+  {
+   "name": "elephant_3AfO8NwcxD",
+   "kind": "elephant",
+   "file": "pp/elephant_3AfO8NwcxD.glb",
+   "yaw": -90
+  },
+  {
+   "name": "camel_7XeLogrxLad",
+   "kind": "camel",
+   "file": "pp/camel_7XeLogrxLad.glb"
+  },
+  {
+   "name": "camel_cyuwV4fg0B1",
+   "kind": "camel",
+   "file": "pp/camel_cyuwV4fg0B1.glb"
+  },
+  {
+   "name": "camel_dDiBJRKP5ux",
+   "kind": "camel",
+   "file": "pp/camel_dDiBJRKP5ux.glb"
+  },
+  {
+   "name": "camel_57i2bNkXblU",
+   "kind": "camel",
+   "file": "pp/camel_57i2bNkXblU.glb"
+  },
+  {
+   "name": "bear_56ym_pyVnel",
+   "kind": "bear",
+   "file": "pp/bear_56ym_pyVnel.glb"
+  },
+  {
+   "name": "bear_0PXWfxfb0Hu",
+   "kind": "bear",
+   "file": "pp/bear_0PXWfxfb0Hu.glb"
+  },
+  {
+   "name": "bear_a4hZyH8vVph",
+   "kind": "bear",
+   "file": "pp/bear_a4hZyH8vVph.glb",
+   "yaw": -90
+  },
+  {
+   "name": "deer_fUo4AIcd8XR",
+   "kind": "deer",
+   "file": "pp/deer_fUo4AIcd8XR.glb"
+  },
+  {
+   "name": "deer_tQdzbZ1Cmw",
+   "kind": "deer",
+   "file": "pp/deer_tQdzbZ1Cmw.glb"
+  },
+  {
+   "name": "deer_T6Cs7tmMHJ",
+   "kind": "deer",
+   "file": "pp/deer_T6Cs7tmMHJ.glb"
+  },
+  {
+   "name": "deer_gSnNhVBbwg",
+   "kind": "deer",
+   "file": "pp/deer_gSnNhVBbwg.glb"
+  },
+  {
+   "name": "goat_d7dImmjtF8E",
+   "kind": "goat",
+   "file": "pp/goat_d7dImmjtF8E.glb"
+  },
+  {
+   "name": "goat_bSetPnvQB5G",
+   "kind": "goat",
+   "file": "pp/goat_bSetPnvQB5G.glb"
+  },
+  {
+   "name": "goat_fm86jjk4m7D",
+   "kind": "goat",
+   "file": "pp/goat_fm86jjk4m7D.glb"
+  },
+  {
+   "name": "rabbit_3vvONbRCuEF",
+   "kind": "rabbit",
+   "file": "pp/rabbit_3vvONbRCuEF.glb"
+  },
+  {
+   "name": "rabbit_9OBTRVYUSmt",
+   "kind": "rabbit",
+   "file": "pp/rabbit_9OBTRVYUSmt.glb"
+  },
+  {
+   "name": "rabbit_8_ZF1ZGRpk5",
+   "kind": "rabbit",
+   "file": "pp/rabbit_8_ZF1ZGRpk5.glb"
+  },
+  {
+   "name": "rabbit_Km89u3twcR",
+   "kind": "rabbit",
+   "file": "pp/rabbit_Km89u3twcR.glb"
+  },
+  {
+   "name": "ostrich_1LtIviy4khn",
+   "kind": "ostrich",
+   "file": "pp/ostrich_1LtIviy4khn.glb"
+  },
+  {
+   "name": "ostrich_dVhJSddeK67",
+   "kind": "ostrich",
+   "file": "pp/ostrich_dVhJSddeK67.glb"
+  },
+  {
+   "name": "lizard_eqjMAgmr_pM",
+   "kind": "lizard",
+   "file": "pp/lizard_eqjMAgmr-pM.glb"
+  },
+  {
+   "name": "lizard_0z3NJc5zAE",
+   "kind": "lizard",
+   "file": "pp/lizard_0z3NJc5zAE.glb"
+  },
+  {
+   "name": "cow_0OToIgkcVM7",
+   "kind": "cow",
+   "file": "pp/cow_0OToIgkcVM7.glb"
+  },
+  {
+   "name": "cow_26zM1outCr",
+   "kind": "cow",
+   "file": "pp/cow_26zM1outCr.glb"
+  },
+  {
+   "name": "cow_4w__VbcSECP",
+   "kind": "cow",
+   "file": "pp/cow_4w-_VbcSECP.glb"
+  },
+  {
+   "name": "sheep_dXBMV4AY2DL",
+   "kind": "sheep",
+   "file": "pp/sheep_dXBMV4AY2DL.glb"
+  },
+  {
+   "name": "sheep_49Y7E6vhRxL",
+   "kind": "sheep",
+   "file": "pp/sheep_49Y7E6vhRxL.glb"
+  },
+  {
+   "name": "sheep_8jHkcfv4tH",
+   "kind": "sheep",
+   "file": "pp/sheep_8jHkcfv4tH.glb"
+  },
+  {
+   "name": "horse_5ocnVSh_ZF_",
+   "kind": "horse",
+   "file": "pp/horse_5ocnVSh_ZF-.glb"
+  },
+  {
+   "name": "horse_qvTrSG9pZF",
+   "kind": "horse",
+   "file": "pp/horse_qvTrSG9pZF.glb"
+  },
+  {
+   "name": "horse_f0_m8hH9BI9",
+   "kind": "horse",
+   "file": "pp/horse_f0_m8hH9BI9.glb"
+  },
+  {
+   "name": "horse_2csviMCmO46",
+   "kind": "horse",
+   "file": "pp/horse_2csviMCmO46.glb"
+  },
+  {
+   "name": "pig_6XC3XssJIU_",
+   "kind": "pig",
+   "file": "pp/pig_6XC3XssJIU_.glb"
+  },
+  {
+   "name": "pig_brcb6xLELnz",
+   "kind": "pig",
+   "file": "pp/pig_brcb6xLELnz.glb"
+  },
+  {
+   "name": "pig_57fSWum6F1P",
+   "kind": "pig",
+   "file": "pp/pig_57fSWum6F1P.glb"
+  },
+  {
+   "name": "dog_0BnDT3T1wTE",
+   "kind": "dog",
+   "file": "pp/dog_0BnDT3T1wTE.glb"
+  },
+  {
+   "name": "dog_y4wdQpg767",
+   "kind": "dog",
+   "file": "pp/dog_y4wdQpg767.glb"
+  },
+  {
+   "name": "dog_wcWiuEqwzq",
+   "kind": "dog",
+   "file": "pp/dog_wcWiuEqwzq.glb"
+  },
+  {
+   "name": "cat_6dM1J6f6pm9",
+   "kind": "cat",
+   "file": "pp/cat_6dM1J6f6pm9.glb"
+  },
+  {
+   "name": "cat_4dXgbKLHD9",
+   "kind": "cat",
+   "file": "pp/cat_4dXgbKLHD9.glb"
+  },
+  {
+   "name": "cat_dBJgGEu5bHW",
+   "kind": "cat",
+   "file": "pp/cat_dBJgGEu5bHW.glb"
+  },
+  {
+   "name": "zebra_8Ut7mhb_aqK",
+   "kind": "zebra",
+   "file": "pp/zebra_8Ut7mhb-aqK.glb"
+  },
+  {
+   "name": "llama_bCVFD48i2l",
+   "kind": "llama",
+   "file": "pp/llama_bCVFD48i2l.glb"
+  }
+ ]
+}

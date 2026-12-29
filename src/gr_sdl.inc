@@ -2294,6 +2294,7 @@ int main(int argc, char **argv) {
             }
         }
         if (getenv("GR_PVIEW")) pview_first = atoi(getenv("GR_PVIEW"));
+        if (getenv("GR_ZOO")) { sscanf(getenv("GR_ZOO"), "%d,%d,%d", &pview_type, &pview_hi, &pview_first); if (pview_first < 0) pview_first = 0; }
         if (getenv("GR_BROW")) {   // test: four building looks from the number given (or another kind with GR_BTYPE), in a row high in the sky, facing the camera
             cam_sky = true; chunks_update(pc.p.x, pc.p.z, 1000);
             int v0 = atoi(getenv("GR_BROW")), ty = getenv("GR_BTYPE") ? atoi(getenv("GR_BTYPE")) : P_BLDG;

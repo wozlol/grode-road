@@ -145,7 +145,7 @@ static void draw_pools(int own_car);
 static int nitem, ndrop;
 
 static bool cam_sky;   // test: the camera high in the sky
-static int pview_first = -1;   // test GR_PVIEW=n: prizes n to n+15 in a 4 by 4 grid in front of a camera high in the sky
+static int pview_first = -1, pview_type = P_PRIZE, pview_hi;   // GR_ZOO=type,hi shows the looks of any kind, hi 1 the free models   // test GR_PVIEW=n: prizes n to n+15 in a 4 by 4 grid in front of a camera high in the sky
 static void cam_set(v3 p, float yaw, float pitch, float roll) {
     if (pview_first >= 0 || cam_sky) { p.y += 400; pitch = 0; roll = 0; }
     { static int top = -1; if (top < 0) top = getenv("GR_TOPCAM") ? atoi(getenv("GR_TOPCAM")) : 0; if (top > 0) { p.y += top; pitch = -1.1f; roll = 0; } }   // test: high up looking down
@@ -663,7 +663,7 @@ static void draw_roads(void) {
 
 // ---------- models
 static const rgb_t SLOT_C[8] = {0, C3(44, 60, 82), C3(28, 28, 30), C3(250, 245, 210), C3(220, 36, 30), 0, C3(196, 200, 206), 0};
-static float TV[64 * 3];
+static float TV[1024 * 3];
 static rgb_t win_col = C3(255, 214, 130);   // set per model at night
 static inline rgb_t edge_neon(rgb_t c) { return ((c >> 3) ^ (c >> 13)) & 1 ? C3(60, 230, 255) : C3(255, 70, 200); }
 // Draws one shape. M is the full turn and size into camera space, t is where its middle is in camera space.
@@ -813,6 +813,11 @@ static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
     next:;
     }
 }
+// The look to draw: the free model up close at Detail Medium and up, the built one far off and at Low.
+static inline const Model *model_near(const Obj *o, float dist) {
+    if (gx[GX_DETAIL] == 0 || !lib_hi_nv[o->type] || dist > 70 * det_mul() * (o->sc > 2 ? o->sc * 0.6f : 1)) return &lib[o->type][o->var];
+    return &lib_hi[o->type][o->var % lib_hi_nv[o->type]];
+}
 static float lod_mul = 1;
 static void draw_objects(void) {
     lod_mul = fmaxf(1, dist_mul());
@@ -860,7 +865,7 @@ static void draw_objects(void) {
                 for (int q = 0; q < n; q++) if ((tl[q].col == TL_R || tl[q].col == TL_Y || tl[q].col == TL_G) && tl[q].col != on) { tl[q].col = TL_OFF; tl[q].f &= (uint8_t)~PF_GLOW; }
                 draw_model(tl, n, W, p, o->sc, z, 0, o->flash > 0, 1);
             } else
-            draw_model(md->p, md->n, W, p, o->sc, z, 0, o->flash > 0, md->rad * o->sc > 6 ? 3 : 1);
+            { const Model *dm = model_near(o, z); draw_model(dm->p, dm->n, W, p, o->sc, z, 0, o->flash > 0, dm == md && md->rad * o->sc > 6 ? 3 : dm->n); }
             tx_skip = false;
             if (md->nph && z < 260) draw_photos(o, md, W, p);
             paint_id = 0; vary_k = 1; vary_w = 0; tx_cls = TC_THING;

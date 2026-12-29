@@ -8,7 +8,7 @@ Play it in your browser at https://woz.lol/groderoad/ or https://wozlol.github.i
 
 ![Grode Road at night in the rain](docs/grode-road.jpg)
 
-Billboards along the roads, on rooftops and walls and at bus stops show photos of cats and dogs. They are CC0 photos from iNaturalist observers, listed in [PHOTO_CREDITS.md](PHOTO_CREDITS.md).
+At Detail Medium and higher, animals seen up close are made from free low-poly models. Each kind has several models to start from, and every look bends its model its own way: longer or shorter legs, a longer or shorter body, stockier or slimmer, the neck and head higher or lower, the head bigger or smaller, and some graze with the head down. The coat takes the look's own color. Far off, and at Detail Low, the built shapes are drawn as before. The models are listed in [MODEL_CREDITS.md](MODEL_CREDITS.md) and on the Model Credits page in Help and Tips. Billboards along the roads, on rooftops and walls and at bus stops show photos of cats and dogs. They are CC0 photos from iNaturalist observers, listed in [PHOTO_CREDITS.md](PHOTO_CREDITS.md).
 
 ## How to Play
 

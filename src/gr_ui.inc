@@ -455,11 +455,11 @@ static void draw_found(void) {
     if (n == NPRIZE) snprintf(b, sizeof b, "All %d found.   Page %d of %d", NPRIZE, f_page + 1, pages); else snprintf(b, sizeof b, "%d of %d found.   Page %d of %d", n, NPRIZE, f_page + 1, pages);
     text_c(F0, b, RW / 2, RH - 10, DIM);
 }
-static int h_page;   // Help and Tips: 0 tips, 1 the controls
+static int h_page;   // Help and Tips: 0 tips, 1 the controls, 2 model credits
 static void help_controls(int y0);
 static void draw_help(void) {
     darken(0, 0, RW, RH);
-    text_c(F1, h_page ? "Help and Tips, Controls" : "Help and Tips", RW / 2, 4, GOLD);
+    text_c(F1, h_page == 2 ? "Model Credits" : h_page ? "Help and Tips, Controls" : "Help and Tips", RW / 2, 4, GOLD);
     if (h_page == 0) {
         static const char *const T[] = {
             "Treasure prizes go on the Found List.",
@@ -474,6 +474,19 @@ static void draw_help(void) {
             "The house sign marks your home town.",
             "Stuck? Pick Back on the Road in the menu.",
             "The game saves by itself.",
+        };
+        for (int i = 0; i < (int)(sizeof T / sizeof T[0]); i++) text(F0, T[i], 10, 24 + i * 14, WHITE);
+    } else if (h_page == 2) {   // the free models seen up close, CC-BY 3.0 asks for a credit
+        static const char *const T[] = {
+            "Up close, animals are made from free models.",
+            "CC-BY 3.0 models by Poly by Google,",
+            "elkiotbear, Pixel, jeremy, madtrollstudio,",
+            "alwayshasbean and Sherkiz.",
+            "CC0 models by Quaternius.",
+            "All were reshaped and recolored.",
+            "The full list is in MODEL_CREDITS.md",
+            "on GitHub at wozlol/grode-road.",
+            "Billboard photos: CC0, iNaturalist.",
         };
         for (int i = 0; i < (int)(sizeof T / sizeof T[0]); i++) text(F0, T[i], 10, 24 + i * 14, WHITE);
     } else help_controls(24);
