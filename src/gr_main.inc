@@ -104,27 +104,15 @@ static void world_backup_download(void);
 static void world_backup_upload(void);
 static void world_file_poll(void);
 static void handle_key(uint16_t c) {
+    if ((state == ST_COLL || state == ST_FOUND || state == ST_RUMOR) && (c == K_Q || c == K_E || c == K_TAB) && !gp_on && cl_menu < 0) {   // Inventory tabs
+        static const state_t TABS[3] = {ST_COLL, ST_FOUND, ST_RUMOR};
+        int i = state == ST_COLL ? 0 : state == ST_FOUND ? 1 : 2;
+        i = (i + (c == K_Q ? 2 : 1)) % 3;
+        cl_look = false; if (page_back != ST_STORE) st_view = 0; else st_view = 0;
+        state = TABS[i];
+        return;
+    }
     switch (state) {
-    case ST_TITLE:
-        if (c == K_UP) g_row = (g_row + GR_SHOWN - 1) % GR_SHOWN;
-        else if (c == K_DOWN) g_row = (g_row + 1) % GR_SHOWN;
-        else if (c == K_ENTER || c == K_SPACE || c == K_RIGHT) {
-            page_back = ST_TITLE;
-            switch (g_row) {
-            case GR_DRIVE: start_drive(); break;
-            case GR_CAR: c_row = 0; car_back = ST_TITLE; state = ST_CAR; break;
-            case GR_SHOP: s_row = 0; state = ST_SHOP; break;
-            case GR_WORLD: w_row = 0; state = ST_WORLD; break;
-            case GR_SKY: k_row = 0; state = ST_SKY; break;
-            case GR_GFX: x_row = 0; state = ST_GFX; break;
-            case GR_CTRL: ct_row = 0; ct_wait = 0; state = ST_CTRL; break;
-            case GR_HELP: state = ST_HELP; break;
-            case GR_FOUND: f_page = 0; state = ST_FOUND; break;
-            case GR_EXIT: platform_exit(); break;
-            }
-        }
-        else if (c == K_ESC) { if (driving) state = ST_PLAY; else platform_exit(); }
-        break;
     case ST_CAR:
         if (c == K_UP) c_row = (c_row + CARROW_N - 1) % CARROW_N;
         else if (c == K_DOWN) c_row = (c_row + 1) % CARROW_N;
@@ -148,36 +136,40 @@ static void handle_key(uint16_t c) {
         else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = true; } } else hood = false; view_save(); }   // nearer, all the way into the car
         else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else if (!hood) hood = true; else { view = 1; zoom = 0; } view_save(); }   // farther, out of the car to behind it
         break;
+    case ST_TITLE:
     case ST_MENU: {
+        bool title = state == ST_TITLE;
+        state_t here = state;
         int mi[MI_N], mn = menu_items(mi), it = mi[m_sel < mn ? m_sel : 0];
         if (c == K_UP) m_sel = (m_sel + mn - 1) % mn;
         else if (c == K_DOWN) m_sel = (m_sel + 1) % mn;
         else if ((c == K_ESC || c == K_M) && m_sub) { int was = m_sub == 1 ? MI_STUFF : m_sub == 2 ? MI_CARS : MI_SETTINGS; m_sub = 0; m_sel = 0; int mm[MI_N], k = menu_items(mm); for (int r = 0; r < k; r++) if (mm[r] == was) m_sel = r; }   // out of a short list, back on its row
-        else if (c == K_ESC || c == K_M) state = ST_PLAY;
+        else if (c == K_ESC || c == K_M) { if (!title) state = ST_PLAY; else if (driving) state = ST_PLAY; else platform_exit(); }
         else if (it == MI_OUTLINES && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { outlines = !outlines; settings_set("gr_edges", outlines); }
         else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
-        else if (c == K_ENTER) {
+        else if (c == K_ENTER || (title && c == K_SPACE)) {
+            page_back = here; car_back = here;   // each page goes back to the menu it came from
             switch (it) {
-            case MI_RESUME: state = ST_PLAY; break;
+            case MI_RESUME: if (title) start_drive(); else state = ST_PLAY; break;
             case MI_STUFF: case MI_CARS: case MI_SETTINGS: m_sub = mi_sub_of(it); m_sel = 0; break;
-            case MI_RUMORS: page_back = ST_MENU; rm_sel = 0; state = ST_RUMOR; break;
+            case MI_RUMORS: rm_sel = 0; state = ST_RUMOR; break;
             case MI_BACK: handle_key(K_ESC); break;
             case MI_STORE: { const Site *st = store_by_door(); if (st) store_open(st); else state = ST_PLAY; break; }
             case MI_LAND: if (ufo_holds() || ufo.st == UF_BEAM) ufo_release(); else if (fly.on) fly_toggle(); state = ST_PLAY; break;
             case MI_MAP: map_open(); state = ST_MAP; break;
             case MI_NAV: nav_open(); break;
-            case MI_GARAGE: state = ST_TITLE; g_row = 0; break;
-            case MI_SHOP: page_back = ST_MENU; s_row = 0; state = ST_SHOP; break;
-            case MI_WORLD: page_back = ST_MENU; w_row = 0; state = ST_WORLD; break;
-            case MI_SKY: page_back = ST_MENU; k_row = 0; state = ST_SKY; break;
-            case MI_GFX: page_back = ST_MENU; x_row = 0; state = ST_GFX; break;
-            case MI_CTRL: page_back = ST_MENU; ct_row = 0; ct_wait = 0; state = ST_CTRL; break;
-            case MI_TOUCH: page_back = ST_MENU; tp_row = 0; state = ST_TOUCH; break;
+            case MI_GARAGE: c_row = 0; state = ST_CAR; break;
+            case MI_SHOP: s_row = 0; state = ST_SHOP; break;
+            case MI_WORLD: w_row = 0; state = ST_WORLD; break;
+            case MI_SKY: k_row = 0; state = ST_SKY; break;
+            case MI_GFX: x_row = 0; state = ST_GFX; break;
+            case MI_CTRL: ct_row = 0; ct_wait = 0; state = ST_CTRL; break;
+            case MI_TOUCH: tp_row = 0; state = ST_TOUCH; break;
             case MI_SKIP: new_map(); state = ST_PLAY; break;
             case MI_ROAD: if (!pc.dead) place_on_road(pc.p.x, pc.p.z, pc.yaw); state = ST_PLAY; break;
-            case MI_HELP: page_back = ST_MENU; state = ST_HELP; break;
-            case MI_FOUND: page_back = ST_MENU; f_page = 0; state = ST_FOUND; break;
-            case MI_COLL: page_back = ST_MENU; cl_sel = 0; state = ST_COLL; break;
+            case MI_HELP: state = ST_HELP; break;
+            case MI_FOUND: f_page = 0; state = ST_FOUND; break;
+            case MI_COLL: cl_sel = 0; state = ST_COLL; break;
             case MI_EXIT: platform_exit(); break;
             }
         }
@@ -190,7 +182,8 @@ static void handle_key(uint16_t c) {
         else if (c == K_ESC || c == K_TAB || c == K_M) state = ST_PLAY;
         break;
     case ST_HELP:
-        if (c == K_ESC || c == K_ENTER || c == K_M) state = (state_t)page_back;
+        if (c == K_ESC || c == K_ENTER || c == K_M) { state = (state_t)page_back; h_page = 0; }
+        else if (c == K_LEFT || c == K_RIGHT || c == K_UP || c == K_DOWN) h_page ^= 1;
         break;
     case ST_FOUND:
         if (c == K_ESC || c == K_ENTER || c == K_M) state = (state_t)page_back;
@@ -393,10 +386,10 @@ static void game_frame(float dt) {
     else if (state == ST_COLL) draw_coll();
     else if (state == ST_RENAME) draw_rename();
     else if (state == ST_WLIST) draw_wlist();
+    else if (state == ST_HELP) draw_help();   // full pages, no driving gauges under them
+    else if (state == ST_FOUND) draw_found();
     else if (!bare) draw_hud();
     if (state == ST_MENU) draw_menu();
-    if (state == ST_HELP) draw_help();
-    if (state == ST_FOUND) draw_found();
     conf_draw(dt);   // over every page, so it keeps falling as the page changes
     touch_draw();
 }

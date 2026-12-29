@@ -1379,6 +1379,17 @@ static const char *key_name(int a) {
     snprintf(b[a], sizeof b[a], "%s", SDL_GetScancodeName((SDL_Scancode)ca_key[a]));
     return b[a][0] ? b[a] : "Key";
 }
+static const char *btn_name(int b);
+static void help_controls(int y0) {   // every driving action with its button and key, as set on the Controls page
+    text(F0, "Action", 10, y0, DIM); text(F0, "Button", RW / 2 - 20, y0, DIM); text(F0, "Key", RW - 90, y0, DIM);
+    for (int a = 0; a < CA_N; a++) {
+        int y = y0 + 14 + a * 13;
+        text(F0, CA_NAME[a], 10, y, WHITE);
+        text(F0, btn_name(ca_btn[a]), RW / 2 - 20, y, GOLD);
+        text(F0, key_name(a), RW - 90, y, GOLD);
+    }
+    text(F0, "Change any of them in Settings, Controls.", 10, y0 + 14 + CA_N * 13 + 4, DIM);
+}
 static const char *btn_name(int b) {
     switch (b) {
     case SDL_CONTROLLER_BUTTON_B: return "A";
@@ -1596,6 +1607,8 @@ static void pad_button(int b) {
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: handle_key(K_RIGHT); break;
     default:
         if (state == ST_STORE && (b == SDL_CONTROLLER_BUTTON_X || b == SDL_CONTROLLER_BUTTON_Y)) handle_key(K_V);   // the item alone, or back
+        else if ((state == ST_COLL || state == ST_FOUND || state == ST_RUMOR) && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == BT_L2)) handle_key(K_Q);   // Inventory tabs
+        else if ((state == ST_COLL || state == ST_FOUND || state == ST_RUMOR) && (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER || b == BT_R2)) handle_key(K_E);
         else if (state == ST_MAP && (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER || b == BT_R2)) handle_key(K_EQUAL);   // shoulders zoom: right in, left out
         else if (state == ST_MAP && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == BT_L2)) handle_key(K_MINUS);
         else if (state == ST_MAP && b == ca_btn[CA_MAP]) handle_key(K_TAB);
@@ -1616,9 +1629,9 @@ static const char *const TB_LABEL[TB_N] = {"Gas", "Brake", "Rocket", "Fly", "Han
 static const float TB_DEF[TB_N][2] = {{0.90f, 0.76f}, {0.75f, 0.85f}, {0.91f, 0.48f}, {0.77f, 0.60f}, {0.61f, 0.89f}, {0.06f, 0.10f}, {0.15f, 0.10f}, {0.94f, 0.25f}, {0.09f, 0.78f}, {0.25f, 0.78f}};
 static const float TB_R[TB_N] = {30, 25, 19, 19, 16, 13, 13, 13, 26, 26};
 static const uint16_t TB_KEY[TB_N] = {K_UP, K_DOWN, K_SPACE, K_F, K_LSHIFT, K_ESC, K_TAB, 0, K_LEFT, K_RIGHT};
-enum { PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_A, PB_B, PB_X, PB_PLUS, PB_MINUS, PB_DONE, PB_RESET, PB_N };
-static const uint16_t PB_KEY[PB_N] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ENTER, K_ESC, K_V, K_EQUAL, K_MINUS, 0, 0};
-static const char *const PB_LABEL[PB_N] = {"^", "v", "<", ">", "A", "B", "X", "+", "-", "Done", "Reset"};
+enum { PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_A, PB_B, PB_X, PB_PLUS, PB_MINUS, PB_TL, PB_TR, PB_DONE, PB_RESET, PB_N };
+static const uint16_t PB_KEY[PB_N] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ENTER, K_ESC, K_V, K_EQUAL, K_MINUS, K_Q, K_E, 0, 0};
+static const char *const PB_LABEL[PB_N] = {"^", "v", "<", ">", "A", "B", "X", "+", "-", "L", "R", "Done", "Reset"};
 enum { TS_MODE, TS_STEER, TS_SIZE, TS_OP, TS_SIDE, TS_VIB, TS_FULL, TS_MOVE, TS_RESET, TS_N };
 static int tc_set[6] = {0, 0, 1, 1, 0, 0};   // Touch Controls Auto, Steering Stick, Size Medium, Opacity Medium, Gas on the Right, Vibrate On
 static const int TS_COUNT[6] = {3, 2, 4, 4, 2, 2};
@@ -1670,6 +1683,7 @@ static bool pb_shown(int i) {
     if (i == PB_DONE || i == PB_RESET) return false;
     if (i == PB_X) return state == ST_STORE || state == ST_COLL;
     if (i == PB_PLUS || i == PB_MINUS) return state == ST_MAP;
+    if (i == PB_TL || i == PB_TR) return state == ST_COLL || state == ST_FOUND || state == ST_RUMOR;
     return true;
 }
 static void pb_xy(int i, float *x, float *y, float *r) {
@@ -1684,6 +1698,8 @@ static void pb_xy(int i, float *x, float *y, float *r) {
     case PB_X: *x = 0.91f * RW; *y = 0.47f * RH; *r = 15 * k; break;
     case PB_PLUS: *x = 0.91f * RW; *y = 0.47f * RH; *r = 15 * k; break;
     case PB_MINUS: *x = 0.78f * RW; *y = 0.56f * RH; *r = 15 * k; break;
+    case PB_TL: *x = 16 * k; *y = 14 * k; *r = 13 * k; break;
+    case PB_TR: *x = RW - 16 * k; *y = 14 * k; *r = 13 * k; break;
     case PB_DONE: *x = RW * 0.42f; *y = 30; *r = 18; break;
     default: *x = RW * 0.58f; *y = 30; *r = 18; break;
     }
@@ -2290,6 +2306,7 @@ int main(int argc, char **argv) {
             SDL_Log("wheel check: %d moves on traffic, %d left after, %d on garage cars", tot, left, sp);
         }
         if (getenv("GR_MENU")) { static Site ss[160]; int nn = store_near(pc.p.x, pc.p.z, 4200, ss, 160); near_n = 0; for (int i = 0; i < nn; i++) { float d = (ss[i].x - pc.p.x) * (ss[i].x - pc.p.x) + (ss[i].z - pc.p.z) * (ss[i].z - pc.p.z), d0 = near_n ? (near_st[0].x - pc.p.x) * (near_st[0].x - pc.p.x) + (near_st[0].z - pc.p.z) * (near_st[0].z - pc.p.z) : 1e18f; if (d < d0) { near_st[0] = ss[i]; near_n = 1; } } st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z; state = ST_MENU; m_sel = 0; }   // test: the pause menu, as if just out of the store   // test: start flying, after the place is picked
+        if (getenv("GR_KEYS")) for (const char *k = getenv("GR_KEYS"); *k; k++) handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'R' ? K_RIGHT : *k == 'Q' ? K_Q : *k == 'W' ? K_E : K_ESC);   // test: keys after the menu opens
         if (getenv("GR_FLEELOG")) { Obj *bo = NULL; float bd = 1e9f; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; float d = (o->x - pc.p.x) * (o->x - pc.p.x) + (o->z - pc.p.z) * (o->z - pc.p.z); if (o->alive && is_animal(o->type) && d < bd) { bd = d; bo = o; } } if (bo) obj_destroy(bo, pc.p, 0); }   // test: the nearest animal is hit
         if (getenv("GR_FACE")) { pc.yaw = atan2f(-0.9f, 0.42f) + atof(getenv("GR_FACE")) - 1; player_W(pc.W); }   // test: face the evening sun, plus an angle
     }

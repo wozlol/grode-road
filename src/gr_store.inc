@@ -805,7 +805,7 @@ static void draw_store(void) {
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
         text(F0, b, x0, 20, DIM);
-        static const char *const H[6] = {"Buy", "Sell", "My Collection", "Sets and Ledger", "Rumors Heard", "Leave"};
+        static const char *const H[6] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Leave"};
         for (int r = 0; r < 6; r++) { int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar()); text(F0, H[r], x0, y, r == st_sel[0] ? GOLD : WHITE); }
         int yy = y0 + 90;
         TownEv e = town_ev(&st_cur, t_day);
@@ -902,7 +902,7 @@ static void draw_coll(void) {
     char b[48];
     int worth = 0;
     for (int i = 0; i < ncoll; i++) worth += item_value(&coll[i]);
-    text_c(F1, "My Collection", pw / 2, 4, GOLD);
+    inv_tabs_draw();
     snprintf(b, sizeof b, "%d things, worth $%d at home", ncoll, worth);
     text(F0, b, 10, 20, DIM);
     prev_it = NULL;
@@ -1228,7 +1228,7 @@ static void draw_car_page(void) {
 static void draw_rumors(void) {
     rumor_load();
     darken(0, 0, RW, RH);
-    text_c(F1, "Rumors Heard", RW / 2, 4, GOLD);
+    inv_tabs_draw();
     char b[96];
     snprintf(b, sizeof b, rm_n == 1 ? "1 rumor. Rumors are not always true." : "%d rumors. Rumors are not always true.", rm_n);
     text_c(F0, b, RW / 2, 20, DIM);

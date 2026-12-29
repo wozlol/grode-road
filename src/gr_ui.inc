@@ -200,16 +200,13 @@ static void draw_hud(void) {
     if (pc.dead) { snprintf(b, sizeof b, "Back on the road in %d", (int)(4.99f - pc.dead_t)); text_c(F0, b, RW / 2, RH - 30, WHITE); }
 }
 
-// ---------- the garage, which is also the start screen. The first list only opens things, the Car page holds the choices.
-enum { GR_DRIVE, GR_CAR, GR_SHOP, GR_FOUND, GR_WORLD, GR_SKY, GR_GFX, GR_CTRL, GR_HELP, GR_EXIT, GR_N };
+// ---------- the garage, which is also the start screen. It shows the same menu as the pause menu, without the driving rows.
 #ifdef __EMSCRIPTEN__
 #define MI_SHOWN (MI_N - 1)   // a web page has no Exit
-#define GR_SHOWN (GR_N - 1)
 #else
 #define MI_SHOWN MI_N
-#define GR_SHOWN GR_N
 #endif
-static int g_row, c_row;
+static int c_row;
 #define CARROW_N 8   // Car, Paint, Wheels, Wing, Stripe, Pattern, Pattern Color, Lights
 static state_t car_back = ST_TITLE;   // where Esc on the Car page goes
 static int opt_count(int row) { return row == 0 ? 4 : row == 1 ? 24 : row == 2 ? 6 : row == 3 ? 3 : 6; }
@@ -224,6 +221,7 @@ static int locked_count(void) {
     for (int r = 1; r < 5; r++) for (int v = 0; v < opt_count(r); v++) n += !opt_ok(r, v);
     return n;
 }
+static void menu_rows(int y0);
 static void draw_garage(void) {
     char b[64];
 #ifdef SDLGL
@@ -238,12 +236,7 @@ static void draw_garage(void) {
     text_c(F0, b, RW / 2, 30, WHITE);
 #endif
     darken(0, 0, RW, RH);   // the whole view, like the pause menu, so the title and text glow
-    static const char *const ROWN[GR_N] = {"Drive", "Car", "Free Shop", "Found List", "World", "Sky and Weather", "Graphics", "Controls", "How to Play", "Exit"};
-    for (int r = 0; r < GR_SHOWN; r++) {
-        int y = 70 + r * 12;
-        if (r == g_row) gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar());
-        text_c(F0, r == GR_DRIVE && (driving || have_spot) ? "Back to Driving" : ROWN[r], RW / 2, y, r == g_row ? GOLD : WHITE);
-    }
+    menu_rows(70);
 }
 // ---------- the menu while driving
 static int view_idx(void);
@@ -258,9 +251,11 @@ static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 
 static int mi_sub_of(int i) { return i == MI_STUFF ? 1 : i == MI_CARS ? 2 : i == MI_SETTINGS ? 3 : 0; }
 static const Site *store_by_door(void);
 static bool touch_menu(void);
-static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
+static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page. The start screen has the same menu without the driving rows
     int n = 0;
+    bool title = state == ST_TITLE;
     for (int i = 0; i < MI_N; i++) {
+        if (title && (i == MI_STORE || i == MI_LAND || i == MI_MAP || i == MI_NAV || i == MI_SKIP || i == MI_ROAD)) continue;
         if (i == MI_LAND && !(fly.on || ufo_holds() || ufo.st == UF_BEAM)) continue;
         if (i == MI_STORE && !store_by_door()) continue;   // only beside a store
         if (i == MI_EXIT && MI_SHOWN < MI_N) continue;
@@ -281,9 +276,13 @@ static void draw_menu(void) {
     text_c(F1, "Paused", RW / 2, 34, GOLD);
     y0 = 54;
 #endif
-    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "My Stuff", "Car", "Saved Games and World", "Settings", "How to Play", "Exit",
-                                         "My Collection", "Found List", "Rumors Heard", "Garage", "Free Shop", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Outlines", "Back"};
-    static const char *const SUBN[4] = {"", "My Stuff", "Car", "Settings"};
+    menu_rows(y0);
+}
+// The one menu, on the start screen and when paused: the same rows, names and short lists in both
+static void menu_rows(int y0) {
+    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Inventory", "Car", "Saved Games and World", "Settings", "Help and Tips", "Exit",
+                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Outlines", "Back"};
+    static const char *const SUBN[4] = {"", "Inventory", "Car", "Settings"};
     if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
@@ -292,6 +291,7 @@ static void draw_menu(void) {
         if (i == MI_OUTLINES) snprintf(b, sizeof b, "Outlines %s", outlines ? "On" : "Off");
         else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
+        else if (i == MI_RESUME && state == ST_TITLE) snprintf(b, sizeof b, "%s", driving || have_spot ? "Back to Driving" : "Drive");
         else snprintf(b, sizeof b, "%s", MN[i]);
         int step = (RH - 4 - y0) / mn; if (step > 12) step = 12;
         int y = y0 + r * step;
@@ -406,12 +406,25 @@ static void draw_nav(void) {
 }
 // ---------- the Found List: every prize, named once it has been found
 static int f_page;
+// Inventory: Collection, Found List and Rumors Heard are tabs of one page. Q and E, Tab, the shoulder buttons or the touch L and R move between them
+static void inv_tabs_draw(void) {
+    static const char *const TN[3] = {"Collection", "Found List", "Rumors Heard"};
+    int cur = state == ST_COLL ? 0 : state == ST_FOUND ? 1 : 2, w = 0;
+    for (int i = 0; i < 3; i++) w += text_w(F0, TN[i]) + (i ? 24 : 0);
+    int x = RW / 2 - w / 2;
+    for (int i = 0; i < 3; i++) {
+        int tw = text_w(F0, TN[i]);
+        text(F0, TN[i], x, 4, i == cur ? GOLD : rgb565(150, 150, 165));
+        if (i == cur) fill_rect(x, 15, x + tw, 16, GOLD);
+        x += tw + 24;
+    }
+    if (!tc_on) { const char *l = KEY_HINTS ? "Q" : "L1", *r = KEY_HINTS ? "E" : "R1"; text(F0, l, RW / 2 - w / 2 - 14 - text_w(F0, l), 4, DIM); text(F0, r, RW / 2 + w / 2 + 14, 4, DIM); }
+}
 static void draw_found(void) {
     darken(0, 0, RW, RH);
     int n = found_count();
     char b[48];
-    if (n == NPRIZE) snprintf(b, sizeof b, "Found List  All %d Found", NPRIZE); else snprintf(b, sizeof b, "Found List  %d of %d", n, NPRIZE);
-    text_c(F1, b, RW / 2, 4, GOLD);
+    inv_tabs_draw();
     int pages = (NPRIZE + 31) / 32;
     if (f_page >= pages) f_page = 0;
     for (int k = 0; k < 32; k++) {
@@ -419,21 +432,41 @@ static void draw_found(void) {
         if (i >= NPRIZE) break;
         bool got = found_has(i);
         int x = k < 16 ? 8 : RW / 2 + 4, y = 24 + (k % 16) * 13;
-        snprintf(b, sizeof b, "%d  %s", i + 1, got ? prize_name(i) : "? ? ?");
+        char hn[40];   // not found yet: the first letter of each word, the rest as blanks, a hint of what to look for
+        snprintf(hn, sizeof hn, "%s", prize_name(i));
+        if (!got) for (int q = 0; hn[q]; q++) if (q > 0 && hn[q - 1] != ' ' && hn[q] != ' ' && hn[q] != '-') hn[q] = '_';
+        snprintf(b, sizeof b, "%d  %s", i + 1, hn);
         text(F0, b, x, y, got ? WHITE : DIM);
     }
-    if (pages > 1) { snprintf(b, sizeof b, "Page %d of %d", f_page + 1, pages); text_c(F0, b, RW / 2, RH - 10, DIM); }
+    if (n == NPRIZE) snprintf(b, sizeof b, "All %d found.   Page %d of %d", NPRIZE, f_page + 1, pages); else snprintf(b, sizeof b, "%d of %d found.   Page %d of %d", n, NPRIZE, f_page + 1, pages);
+    text_c(F0, b, RW / 2, RH - 10, DIM);
 }
+static int h_page;   // Help and Tips: 0 tips, 1 the controls
+static void help_controls(int y0);
 static void draw_help(void) {
     darken(0, 0, RW, RH);
-    text_c(F1, "How to Play", RW / 2, 4, GOLD);
-    static const char *const K[][2] = {{"Up W", "Gas"}, {"Down S", "Brake, Then Reverse"}, {"Left Right", "Steer, Turn in Place"}, {"Shift", "Handbrake"},
-                                       {"Caps", "Cruise, Down Cancels"}, {"Space Ctrl /", "Fire a Rocket"}, {"F Y Enter", "Fly, Hold to Climb"}, {"S \\", "Fly Lower, Again to Land"},
-                                       {"- =", "View Nearer or Farther"}, {"Tab", "Map"}, {"R", "Back on the Road"}, {"Esc M", "Menu"}};
-    for (int i = 0; i < 12; i++) { text(F0, K[i][0], 4, 22 + i * 12, GOLD); text(F0, K[i][1], 118, 22 + i * 12, WHITE); }
+    text_c(F1, h_page ? "Help and Tips, Controls" : "Help and Tips", RW / 2, 4, GOLD);
+    if (h_page == 0) {
+        static const char *const T[] = {
+            "Treasure prizes go on the Found List.",
+            "Stores sell what is made near them.",
+            "Far stores pay more. Other kinds of town too.",
+            "Rumors tell of sales and shows that pay more.",
+            "Inventory keeps every rumor you heard.",
+            "The Navigator finds stores near and far.",
+            "Teleport There skips the drive.",
+            "One car, animal, building and thing from",
+            "one kind of town make a set. It pays once.",
+            "The house sign marks your home town.",
+            "Stuck? Pick Back on the Road in the menu.",
+            "The game saves by itself.",
+        };
+        for (int i = 0; i < (int)(sizeof T / sizeof T[0]); i++) text(F0, T[i], 10, 24 + i * 14, WHITE);
+    } else help_controls(24);
+    text_c(F0, KEY_HINTS ? "Left Right Page   Esc Back" : "D-pad Page   B Back", RW / 2, RH - 12, DIM);
 }
 
-// ---------- the Free Shop: how the car drives, nothing to earn
+// ---------- Tuning: how the car drives, nothing to earn
 static int s_row;
 static const char *const PRESET_NAME[NPRESET + 1] = {"Stock", "Supercar", "Muscle Car", "Tuner", "Rally", "Electric", "Hypercar", "Monster Truck", "Custom"};
 static const char *const CURVE_NAME[5] = {"Low End Torque", "Even Pull", "Turbo Rush", "Electric Instant", "Truck Steady"};
@@ -466,7 +499,7 @@ static void shop_step(int dir) {
 }
 static void draw_shop(void) {
     darken(0, 0, RW, RH);
-    text_c(F1, "Free Shop", RW / 2, 4, GOLD);
+    text_c(F1, "Car Tuning", RW / 2, 4, GOLD);
     static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate"};
     for (int r = 0; r < SROW_N; r++) {
         char v[32], b[40];
