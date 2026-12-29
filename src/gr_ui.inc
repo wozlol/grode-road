@@ -319,13 +319,15 @@ static void nav_open(void) {
 }
 static int nav_rows(void) { return nv_n + (nav_on ? 1 : 0); }   // with one going, Stop Navigating is first
 // Going to a store from the Navigator or Rumors Heard: Drive There (picked first) points the way, Teleport There puts the car
-// in front of it at once. Every teleport is counted in the player's stats, kept with the coins as gr_tele.
+// in front of it at once, for the Teleport Tax: a share of what your things are worth at that store, bigger for a better place to trade.
 static int page_back;   // the screen Esc returns to
 static Site gp_site;
 static bool gp_on;
 static int gp_row;
 static void store_close(void);
-static void go_pick_open(const Site *s) { gp_site = *s; gp_on = true; gp_row = 0; }
+static int tele_tax(const Site *st, int *pct);
+static int gp_tax, gp_pct;
+static void go_pick_open(const Site *s) { gp_site = *s; gp_on = true; gp_row = 0; gp_tax = tele_tax(s, &gp_pct); }
 static void teleport_to(const Site *st) {
     if (ufo_holds() || ufo.st == UF_BEAM) ufo_release();
     if (fly.on) fly_toggle();
@@ -335,8 +337,6 @@ static void teleport_to(const Site *st) {
     pc.p.y = floor_at(pc.p.x, pc.p.z, 200) + 0.5f;
     pc.yaw = a + PI_F; pc.vel = V3(0, 0, 0); pc.spd = 0; pc.cruise = false;
     player_W(pc.W);
-    int n = settings_get("gr_tele", 0) + 1;
-    settings_set("gr_tele", n);
     nav_on = false;
     char b[48]; snprintf(b, sizeof b, "Teleported to %s", town_name(st->x, st->z)); pop(b); msg2_t = 2.5f;
 }
@@ -344,6 +344,8 @@ static void go_pick_key(uint16_t c) {   // returns to driving after either choic
     if (c == K_UP || c == K_DOWN || c == K_W || c == K_S) gp_row ^= 1;
     else if (c == K_ESC || c == K_M || c == K_LEFT) gp_on = false;
     else if (c == K_ENTER || c == K_SPACE) {
+        if (gp_row == 1 && coins < gp_tax) { char b[48]; snprintf(b, sizeof b, "Tax Needs $%d More", gp_tax - coins); pop(b); return; }   // stays open, Drive There still works
+        if (gp_row == 1 && gp_tax > 0) { coins -= gp_tax; settings_set("gr_coins", coins); }
         gp_on = false;
         if (state == ST_STORE || page_back == ST_STORE) store_close();
         state = ST_PLAY;
@@ -353,14 +355,16 @@ static void go_pick_key(uint16_t c) {   // returns to driving after either choic
 }
 static void go_pick_draw(void) {
     if (!gp_on) return;
-    int w = 150, x0 = RW / 2 - w / 2, y0 = RH / 2 - 30;
+    char b[48];
+    if (gp_tax > 0) snprintf(b, sizeof b, "Tax $%d, %d%% of your things", gp_tax, gp_pct); else snprintf(b, sizeof b, "No tax, nothing to carry.");
+    int w = text_w(F0, b) + 12; if (w < 150) w = 150;
+    int x0 = RW / 2 - w / 2, y0 = RH / 2 - 30;
     fill_rect(x0 - 8, y0 - 20, x0 + w + 8, y0 + 42, rgb565(12, 12, 18));   // a solid box, so the list behind never shows through
     for (int k = 0; k < 2; k++) { draw_line(x0 - 8 + k, y0 - 20 + k, x0 + w + 8 - k, y0 - 20 + k, GOLD); draw_line(x0 - 8 + k, y0 + 42 - k, x0 + w + 8 - k, y0 + 42 - k, GOLD); draw_line(x0 - 8 + k, y0 - 20 + k, x0 - 8 + k, y0 + 42 - k, GOLD); draw_line(x0 + w + 8 - k, y0 - 20 + k, x0 + w + 8 - k, y0 + 42 - k, GOLD); }
     text_c(F0, town_name(gp_site.x, gp_site.z), RW / 2, y0 - 14, GOLD);
     static const char *const G[2] = {"Drive There", "Teleport There"};
     for (int k = 0; k < 2; k++) { int y = y0 + k * 14; if (k == gp_row) gloss_rect(x0, y - 2, x0 + w, y + 11, sel_bar()); text_c(F0, G[k], RW / 2, y, k == gp_row ? GOLD : WHITE); }
-    char b[40]; snprintf(b, sizeof b, "Teleports Used: %d", settings_get("gr_tele", 0));
-    text_c(F0, b, RW / 2, y0 + 30, DIM);
+    text_c(F0, b, RW / 2, y0 + 30, gp_tax > coins ? rgb565(230, 120, 110) : DIM);
 }
 static void nav_key(uint16_t c) {
     if (gp_on) { go_pick_key(c); return; }

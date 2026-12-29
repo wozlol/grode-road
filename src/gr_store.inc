@@ -1071,8 +1071,6 @@ static void draw_store(void) {
         snprintf(b, sizeof b, "A set pays $%d once, Every Town $%d.", SET_PAY, SET_ALL_PAY);
         text(F0, b, x0, y + 12, DIM);
         lg_load();
-        snprintf(b, sizeof b, "Teleports Used: %d", settings_get("gr_tele", 0));
-        text(F0, b, RW - 8 - text_w(F0, b), y + 12, DIM);
         y += 30;
         text(F0, "Trade Ledger", x0, y, GOLD);
         if (!lg_n) text(F0, "Sell something you bought to start it.", x0, y + 12, DIM);
@@ -1691,4 +1689,17 @@ static void draw_bundle(void) {
     if (bd_own) { text_c(F0, KEY_HINTS ? "Esc Back   O Sort" : "B Back   Y Sort", RW / 2, RH - 12, DIM); return; }
     if (bd_arm) { snprintf(b, sizeof b, KEY_HINTS ? "Buy all %d for $%d? Enter Yes, Esc No" : "Buy all %d for $%d? A Yes, B No", n, tot); text_c(F0, b, RW / 2, RH - 12, GOLD); }
     else text_c(F0, KEY_HINTS ? "Enter Buy All   Esc Back   O Sort" : "A Buy All   B Back   Y Sort", RW / 2, RH - 12, DIM);
+}
+
+// Teleport Tax: a share of what your things would fetch at that store. The share grows with how good a place it is for them,
+// from 3% where they fetch little to 25% where they fetch three times their home price. Quick: one price per thing you have.
+static int tele_tax(const Site *st, int *pct) {
+    double worth = 0, base = 0;
+    for (int i = 0; i < ncoll; i++) { worth += sell_price(&coll[i], st); base += item_value(&coll[i]); }
+    float r = base > 0 ? (float)(worth / base) : 1;
+    int p = (int)lroundf(4 + (r - 0.6f) * 9);
+    if (p < 3) p = 3;
+    if (p > 25) p = 25;
+    *pct = p;
+    return (int)(worth * p / 100) / 5 * 5;
 }
