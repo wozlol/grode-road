@@ -930,7 +930,7 @@ static void build_props(void) {
         lib_end(P_PARKBOAT);
     }
     for (int v = 0; v < 2; v++) { lib_begin(); P(M_BOX, 3, 0.1f, 1.6f, 0, 2.6f, 0, C3(60, 120, 170))->role = 1; for (int s = -1; s <= 1; s += 2) P(M_BOX, 0.1f, 2.5f, 0.1f, s * 1.4f, 1.25f, -0.7f, C3(160, 160, 166)); P(M_BOX, 2.8f, 1.8f, 0.05f, 0, 1.4f, -0.75f, C3(120, 160, 190)); P(M_BOX, 2, 0.1f, 0.4f, 0, 0.5f, -0.5f, C3(110, 80, 55)); lib_photo(0, 1.45f, -0.72f, 1.2f, 0.75f, 0); lib_photo(0, 1.45f, -0.78f, 1.2f, 0.75f, PI_F); lib_end(P_BUSSTOP); }
-    build_farm(); build_animals(); build_animals2(); build_hi(); build_prizes(); build_birds(); build_stores(); build_tlights(); build_street_things(); build_gantries();
+    build_farm(); build_animals(); build_animals2(); build_prizes(); build_birds(); build_stores(); build_tlights(); build_street_things(); build_gantries();
     for (int v = 0; v < 6; v++) {   // parking garages: two to four open decks, the ramps run up one long side, all parallel
         static const uint8_t GN[6] = {2, 3, 3, 4, 2, 4};
         int n = GN[v];
@@ -955,6 +955,7 @@ static void build_props(void) {
     lib_begin(); P(M_BOX, 1.2f, 0.7f, 0.8f, 0, 0.35f, 0, C3(120, 76, 40)); P(M_BOX, 1.24f, 0.3f, 0.84f, 0, 0.82f, 0, C3(220, 180, 60)); PD(M_BOX, 0.2f, 0.2f, 0.05f, 0, 0.65f, 0.42f, C3(40, 40, 40)); lib_end(P_LOOT);
     build_ramps();
     build_bridges();
+    build_hi();   // last, once every built look is made
 }
 
 // ---------- chunks of things, made when they come near, kept while near

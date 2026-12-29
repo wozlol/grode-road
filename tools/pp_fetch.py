@@ -7,7 +7,10 @@ os.makedirs(out, exist_ok=True)
 idx = json.load(open(f"{out}/index.json")) if os.path.exists(f"{out}/index.json") else {}
 for term in terms:
     q, _, n = term.partition(":"); n = int(n or 6)
-    s = get(f"https://poly.pizza/search/{q}").decode("utf8", "replace")
+    s = ""
+    for _ in range(3):
+        try: s = get(f"https://poly.pizza/search/{q}").decode("utf8", "replace"); break
+        except Exception as e: print("  search retry", q, e, flush=True)
     hits = re.findall(r'"title":"([^"]{1,60})","alt":"[^"]*","creator":\{"username":"([^"]+)".{0,300}?"publicID":"([^"]+)","licence":"([^"]+)"', s)
     print(f"== {q}: {len(hits)} hits", flush=True)
     for title, crn, pid, lic in hits[:n]:

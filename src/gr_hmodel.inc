@@ -13,6 +13,13 @@ static const struct { const char *k; uint8_t t, graze; float leg, neck; } HKIND[
     {"cat", P_CAT, 0, 0.12f, 0.1f}, {"lizard", P_LIZARD, 0, 0.0f, 0.06f}, {"ostrich", P_OSTRICH, 1, 0.1f, 0.14f}, {"camel", P_CAMEL, 0, 0.1f, 0.12f},
     {"llama", P_LLAMA, 1, 0.1f, 0.14f}, {"bear", P_BEAR, 0, 0.1f, 0.08f}, {"zebra", P_ZEBRA, 1, 0.1f, 0.12f}, {"giraffe", P_GIRAFFE, 0, 0.1f, 0.14f},
     {"elephant", P_ELEPHANT, 0, 0.1f, 0.08f},
+    // things: leg is how much the lower part (a trunk, a post) stretches, neck how much the top widens or narrows
+    {"tree", P_TREE, 0, 0.18f, 0.16f}, {"pine", P_PINE, 0, 0.18f, 0.14f}, {"palm", P_PALM, 0, 0.2f, 0.14f}, {"cactus", P_CACTUS, 0, 0.18f, 0.14f},
+    {"birch", P_BIRCH, 0, 0.18f, 0.14f}, {"autumn", P_AUTUMN, 0, 0.18f, 0.16f}, {"acacia", P_ACACIA, 0, 0.16f, 0.16f}, {"joshua", P_JOSHUA, 0, 0.18f, 0.16f},
+    {"yucca", P_YUCCA, 0, 0.14f, 0.14f}, {"rock", P_ROCK, 0, 0.2f, 0.2f}, {"boulder", P_BOULDER, 0, 0.2f, 0.2f}, {"hay", P_HAY, 0, 0.1f, 0.1f},
+    {"lamp", P_LAMP, 0, 0.08f, 0.04f}, {"hydrant", P_HYDRANT, 0, 0.08f, 0.06f}, {"mailbox", P_MAILBOX, 0, 0.12f, 0.06f}, {"cone", P_CONE, 0, 0.08f, 0.06f},
+    {"barrel", P_BARREL, 0, 0.06f, 0.06f}, {"dumpster", P_DUMPSTER, 0, 0.06f, 0.06f}, {"umbr", P_UMBR, 0, 0.12f, 0.12f}, {"tumble", P_TUMBLE, 0, 0.15f, 0.15f},
+    {"fuel", P_FUEL, 0, 0.06f, 0.04f}, {"logs", P_LOGS, 0, 0.1f, 0.1f},
 };
 static inline float hsmooth(float a, float b, float x) { float t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 typedef struct { float kl, kb, kg, kn, kh, graze, H, leg, hz, hy; } HMorph;
@@ -39,9 +46,18 @@ static v3 hm_bend(const HMorph *m, v3 p) {   // p in model units: length 1 from 
     if (y < 0) y = 0;
     return V3(x, y, z);
 }
-static void hm_old_size(int type, int v, float *L, float *H, rgb_t *coat) {   // the built look's length, height and body color
+static v3 hm_bend_obj(const HMorph *m, v3 p) {   // a thing: height 1, the lower part stretches, the top widens, a little wider one way than the other
+    float lo = 0.35f, x = p.x, y = p.y, z = p.z;
+    float wt = hsmooth(lo * 0.8f, lo * 1.3f, y);
+    float kw = 1 + (m->kn - 1) * wt;
+    x *= kw * m->kg; z *= kw * (2 - m->kg) * m->kb;
+    y = y < lo ? y * m->kl : y + lo * (m->kl - 1);
+    y *= m->kh;
+    return V3(x, y, z);
+}
+static void hm_old_size(int type, int v, float *L, float *H, float *Wd, rgb_t *coat) {   // the built look's length, height, width across and body color
     const Model *md = &lib[type][v % (lib_nv[type] ? lib_nv[type] : 1)];
-    float z0 = 1e9f, z1 = -1e9f, y1 = 0, big = 0;
+    float z0 = 1e9f, z1 = -1e9f, x0 = 1e9f, x1 = -1e9f, y1 = 0, big = 0;
     *coat = md->n ? md->p[0].col : C3(160, 140, 120);
     for (int i = 0; i < md->n; i++) {
         const MPart *q = &md->p[i];
@@ -50,13 +66,15 @@ static void hm_old_size(int type, int v, float *L, float *H, rgb_t *coat) {   //
         for (int k = 0; k < q->m->nv; k++) {
             const float *a = &q->m->v[k * 3];
             float lx = a[0] * q->s[0], ly = a[1] * q->s[1], lz = a[2] * q->s[2];
-            float wy = q->R[3] * lx + q->R[4] * ly + q->R[5] * lz + q->o[1], wz = q->R[6] * lx + q->R[7] * ly + q->R[8] * lz + q->o[2];
+            float wx = q->R[0] * lx + q->R[1] * ly + q->R[2] * lz + q->o[0], wy = q->R[3] * lx + q->R[4] * ly + q->R[5] * lz + q->o[1], wz = q->R[6] * lx + q->R[7] * ly + q->R[8] * lz + q->o[2];
+            if (wx < x0) x0 = wx;
+            if (wx > x1) x1 = wx;
             if (wz < z0) z0 = wz;
             if (wz > z1) z1 = wz;
             if (wy > y1) y1 = wy;
         }
     }
-    *L = z1 > z0 ? z1 - z0 : 1; *H = y1 > 0 ? y1 : 1;
+    *L = z1 > z0 ? z1 - z0 : 1; *H = y1 > 0 ? y1 : 1; *Wd = fmaxf(*L, x1 > x0 ? x1 - x0 : 1);
 }
 static void build_hi(void) {
     for (unsigned ki = 0; ki < sizeof HKIND / sizeof HKIND[0]; ki++) {
@@ -82,9 +100,15 @@ static void build_hi(void) {
                 if (z > 0.3f && y > 0.55f * hH) { hz += z; hy += y; hn++; }
             }
             mo.H = hH; mo.leg = 0.45f * hH; mo.hz = hn ? hz / hn : 0.4f; mo.hy = hn ? hy / hn : 0.8f * hH;
-            float oL, oH; rgb_t coat;
-            hm_old_size(type, v, &oL, &oH, &coat);
+            float oL, oH, oW; rgb_t coat;
+            hm_old_size(type, v, &oL, &oH, &oW, &coat);
             float sc = 0.5f * (oL + oH / (hH > 0.05f ? hH : 0.05f));   // as long and as tall as the built look, on average
+            if (hm->obj) {   // a thing: as tall as the built look, and near as wide
+                float hw = 0;
+                for (int i = 0; i < hm->np; i++) for (int k = 0; k < hm->p[i].nv; k++) { float x = fabsf(hm->p[i].v[k * 3] / 16384.0f), z = fabsf(hm->p[i].v[k * 3 + 2] / 16384.0f); hw = fmaxf(hw, fmaxf(x, z)); }
+                sc = 0.75f * oH + 0.25f * (hw > 0.02f ? oW / (2 * hw) : oH);
+                mo.kg = 1 + r[2] * 0.08f; mo.kb = 1 + r[1] * 0.08f; mo.kh = 1 + r[4] * 0.06f; mo.graze = 0;
+            }
             Model *M = &lib_hi[type][v];
             *M = lib[type][v];   // the same reach and height for hits and shadows
             M->p = xalloc(sizeof(MPart) * hm->np); M->n = hm->np; M->nph = 0;
@@ -95,7 +119,8 @@ static void build_hi(void) {
                 ms->v = xalloc((size_t)hp->nv * 12);
                 ms->t = (uint16_t *)hp->t; ms->tf = (uint8_t *)hp->tf;
                 for (int k = 0; k < hp->nv; k++) {
-                    v3 p = hm_bend(&mo, V3(hp->v[k * 3] / 16384.0f, hp->v[k * 3 + 1] / 16384.0f, hp->v[k * 3 + 2] / 16384.0f));
+                    v3 p0 = V3(hp->v[k * 3] / 16384.0f, hp->v[k * 3 + 1] / 16384.0f, hp->v[k * 3 + 2] / 16384.0f);
+                    v3 p = hm->obj ? hm_bend_obj(&mo, p0) : hm_bend(&mo, p0);
                     ms->v[k * 3] = p.x * sc; ms->v[k * 3 + 1] = p.y * sc; ms->v[k * 3 + 2] = p.z * sc;
                 }
                 MPart *q = &M->p[i];
@@ -103,7 +128,13 @@ static void build_hi(void) {
                 q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
                 rgb_t c = C3(hp->r, hp->g, hp->b);
                 float j = 0.9f + 0.2f * ((hash3(h, (uint32_t)i, 11u) & 255) / 255.0f);
-                q->col = q->col2 = hp->role ? cmix(c, coat, 0.55f) : cscale(c, j);
+                if (hp->role == 2) {   // no color of its own: the built look's part nearest its height
+                    const Model *od = &lib[type][v];
+                    float want = hp->r / 250.0f * oH, bd = 1e9f;
+                    c = coat;
+                    for (int k = 0; k < od->n; k++) { float d = fabsf(od->p[k].o[1] - want); if (d < bd && !(od->p[k].f & PF_GLOW)) { bd = d; c = od->p[k].col; } }
+                    q->col = q->col2 = cscale(c, j);
+                } else q->col = q->col2 = hp->role ? cmix(c, coat, 0.55f) : cscale(c, j);
             }
         }
     }

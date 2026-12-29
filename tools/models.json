@@ -289,6 +289,223 @@
    "name": "llama_bCVFD48i2l",
    "kind": "llama",
    "file": "pp/llama_bCVFD48i2l.glb"
+  },
+  {
+   "name": "o_tree_tree1",
+   "kind": "tree",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Tree1.obj",
+   "obj": 1,
+   "budget": 140
+  },
+  {
+   "name": "o_tree_tree3",
+   "kind": "tree",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Tree3.obj",
+   "obj": 1,
+   "budget": 140
+  },
+  {
+   "name": "o_tree_tree4",
+   "kind": "tree",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Tree4.obj",
+   "obj": 1,
+   "budget": 140
+  },
+  {
+   "name": "o_palm_bigpalmtree",
+   "kind": "palm",
+   "file": "x/desert/DesertPack/OBJ/BigPalmTree.obj",
+   "obj": 1,
+   "budget": 120
+  },
+  {
+   "name": "o_palm_smallpalmtree",
+   "kind": "palm",
+   "file": "x/desert/DesertPack/OBJ/SmallPalmTree.obj",
+   "obj": 1,
+   "budget": 120
+  },
+  {
+   "name": "o_cactus_cactus",
+   "kind": "cactus",
+   "file": "x/desert/DesertPack/OBJ/Cactus.obj",
+   "obj": 1,
+   "budget": 80
+  },
+  {
+   "name": "o_cactus_cactus2",
+   "kind": "cactus",
+   "file": "x/desert/DesertPack/OBJ/Cactus2.obj",
+   "obj": 1,
+   "budget": 80
+  },
+  {
+   "name": "o_cactus_cactus3",
+   "kind": "cactus",
+   "file": "x/desert/DesertPack/OBJ/Cactus3.obj",
+   "obj": 1,
+   "budget": 80
+  },
+  {
+   "name": "o_rock_rock1",
+   "kind": "rock",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Rock1.obj",
+   "obj": 1,
+   "budget": 50
+  },
+  {
+   "name": "o_boulder_rock1",
+   "kind": "boulder",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Rock1.obj",
+   "obj": 1,
+   "budget": 50
+  },
+  {
+   "name": "o_rock_rock2",
+   "kind": "rock",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Rock2.obj",
+   "obj": 1,
+   "budget": 50
+  },
+  {
+   "name": "o_boulder_rock2",
+   "kind": "boulder",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Rock2.obj",
+   "obj": 1,
+   "budget": 50
+  },
+  {
+   "name": "o_rock_rock3",
+   "kind": "rock",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Rock3.obj",
+   "obj": 1,
+   "budget": 50
+  },
+  {
+   "name": "o_boulder_rock3",
+   "kind": "boulder",
+   "file": "x/nature3/Nature pack vol.3/OBJ/Rock3.obj",
+   "obj": 1,
+   "budget": 50
+  },
+  {
+   "name": "o_cone_trafficcone",
+   "kind": "cone",
+   "file": "x/transport/Public Transport/OBJ/TrafficCone.obj",
+   "obj": 1,
+   "budget": 40
+  },
+  {
+   "name": "o_pine_2Qo_fmVKuSG",
+   "kind": "pine",
+   "file": "ppo/pine%20tree_2Qo-fmVKuSG.glb",
+   "obj": 1,
+   "budget": 100
+  },
+  {
+   "name": "o_autumn_2lRubrT6Na",
+   "kind": "autumn",
+   "file": "ppo/autumn%20tree_2lRubrT6Na.glb",
+   "obj": 1,
+   "budget": 140
+  },
+  {
+   "name": "o_autumn_0rx_H4qbwBp",
+   "kind": "autumn",
+   "file": "ppo/autumn%20tree_0rx_H4qbwBp.glb",
+   "obj": 1,
+   "budget": 140
+  },
+  {
+   "name": "o_acacia_0j86RMO4kQC",
+   "kind": "acacia",
+   "file": "ppo/acacia_0j86RMO4kQC.glb",
+   "obj": 1,
+   "budget": 140
+  },
+  {
+   "name": "o_acacia_uLxXsCfYb7",
+   "kind": "acacia",
+   "file": "ppo/acacia_uLxXsCfYb7.glb",
+   "obj": 1,
+   "budget": 140
+  },
+  {
+   "name": "o_joshua_1_3Ur2_LAs8",
+   "kind": "cactus",
+   "file": "ppo/joshua%20tree_1_3Ur2-LAs8.glb",
+   "obj": 1,
+   "budget": 100
+  },
+  {
+   "name": "o_yucca_e0AbYA90ux5",
+   "kind": "yucca",
+   "file": "ppo/yucca_e0AbYA90ux5.glb",
+   "obj": 1,
+   "budget": 100
+  },
+  {
+   "name": "o_hydrant_2VLGEGO1HFI",
+   "kind": "hydrant",
+   "file": "ppo/fire%20hydrant_2VLGEGO1HFI.glb",
+   "obj": 1,
+   "budget": 80
+  },
+  {
+   "name": "o_hydrant_DKkMQbEklp",
+   "kind": "hydrant",
+   "file": "ppo/fire%20hydrant_DKkMQbEklp.glb",
+   "obj": 1,
+   "budget": 80
+  },
+  {
+   "name": "o_mailbox_5S86YsVBun8",
+   "kind": "mailbox",
+   "file": "ppo/mailbox_5S86YsVBun8.glb",
+   "obj": 1,
+   "budget": 60
+  },
+  {
+   "name": "o_barrel_ONdghDBByN",
+   "kind": "barrel",
+   "file": "ppo/barrel_ONdghDBByN.glb",
+   "obj": 1,
+   "budget": 60
+  },
+  {
+   "name": "o_barrel_zjCQP1TAci",
+   "kind": "barrel",
+   "file": "ppo/barrel_zjCQP1TAci.glb",
+   "obj": 1,
+   "budget": 60
+  },
+  {
+   "name": "o_barrel_1orHe0kCc1",
+   "kind": "barrel",
+   "file": "ppo/barrel_1orHe0kCc1.glb",
+   "obj": 1,
+   "budget": 60
+  },
+  {
+   "name": "o_dumpster_ASkP8wjEGs",
+   "kind": "dumpster",
+   "file": "ppo/dumpster_ASkP8wjEGs.glb",
+   "obj": 1,
+   "budget": 80
+  },
+  {
+   "name": "o_dumpster_8s2mfCSvF6t",
+   "kind": "dumpster",
+   "file": "ppo/dumpster_8s2mfCSvF6t.glb",
+   "obj": 1,
+   "budget": 80
+  },
+  {
+   "name": "o_tumble_0ySmwTitJrP",
+   "kind": "tumble",
+   "file": "ppo/tumbleweed_0ySmwTitJrP.glb",
+   "obj": 1,
+   "budget": 80
   }
  ]
 }

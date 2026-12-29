@@ -14,6 +14,8 @@ def mtl_colors(path):
         if not p: continue
         if p[0] == "newmtl": cur = " ".join(p[1:])
         elif p[0] == "Kd" and cur is not None: cols[cur] = tuple(min(255, int(float(x) * 255 + 0.5)) for x in p[1:4])
+    if cols and all(c == (163, 163, 163) for c in cols.values()):   # left plain gray: each material gets a marker color, painted later from the built look
+        for i, k in enumerate(cols): cols[k] = (255, 0, 255 - 60 * i)
     return cols
 
 def read_obj(path):
@@ -108,12 +110,12 @@ def rot_y(deg):
     a = math.radians(deg); c, s = math.cos(a), math.sin(a)
     return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
-def normalize(T, yaw, up):
+def normalize(T, yaw, up, norm="l"):
     if up == "z": T = T[..., [0, 2, 1]] * np.array([1, 1, -1])
     T = T @ rot_y(yaw).T
     P = T.reshape(-1, 3)
     lo, hi = P.min(0), P.max(0)
-    L = hi[2] - lo[2]
+    L = hi[2] - lo[2] if norm == "l" else hi[1] - lo[1]
     T = (T - np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])) / L
     return T
 
@@ -271,7 +273,7 @@ def main():
     for m in cfg["models"]:
         src = os.path.join(root, "assets_src", m["file"])
         T, C = read_glb(src) if src.endswith(".glb") else read_obj(src)
-        T = normalize(T, m.get("yaw", 0), m.get("up", "y"))
+        T = normalize(T, m.get("yaw", 0), m.get("up", "y"), "h" if m.get("obj") else "l")
         A = tri_area(T)
         keep = A > 1e-9
         T, C, A = T[keep], C[keep], A[keep]
@@ -283,30 +285,44 @@ def main():
         preview(T, C, os.path.join(out_prev, name + ".png"))
         parts = []
         coat = int(np.argmax([g[1] for g in groups]))
+        Hm = T.reshape(-1, 3)[:, 1].max()
+        marks = [g for g in range(len(groups)) if groups[g][0][0] > 240 and groups[g][0][1] < 15]
+        sels = []
         for g in range(len(groups)):
             sel = lab == g
             if not sel.any(): continue
+            if g in marks and len(marks) == 1:   # one plain material: cut it in height bands, each painted from the built look at its height
+                cy = T[:, :, 1].mean(1) / max(Hm, 1e-6)
+                for a, b in ((-1, 0.45), (0.45, 0.72), (0.72, 2)):
+                    s2 = sel & (cy >= a) & (cy < b)
+                    if s2.sum() >= 2: sels.append((g, s2))
+            else: sels.append((g, sel))
+        for g, sel in sels:
             V, I, tf = part_mesh(T[sel])
             if len(V) > 1000: print("too many corners", name, len(V)); sys.exit(1)
-            parts.append((V, I, tf, tuple(int(round(x)) for x in groups[g][0]), 1 if g == coat else 0))
+            col = tuple(int(round(x)) for x in groups[g][0])
+            role = 1 if g == coat else 0
+            if col[0] > 240 and col[1] < 15:   # a marker color: role 2 plus where it sits, from 0 at the feet to 250 at the top
+                role = 2; col = (int(min(250, max(0, V[:, 1].mean() / max(1e-6, T.reshape(-1, 3)[:, 1].max()) * 250))), 0, 0)
+            parts.append((V, I, tf, col, role))
         P = T.reshape(-1, 3)
         H = P[:, 1].max(); W = P[:, 0].max() - P[:, 0].min()
         front = P[P[:, 2] > 0.3]; head = front[:, 1].max() / H if len(front) else 0
         print(f"{name:24s} {m['kind']:9s} tris {len(T):4d} parts {len(parts)} height {H:.2f} width {W:.2f} head {head:.2f}")
-        models.append((name, m["kind"], parts, H))
+        models.append((name, m["kind"], parts, H, 1 if m.get("obj") else 0))
     with open(os.path.join(root, "src", "gr_models.h"), "w") as f:
         f.write("// Made by tools/mdl_conv.py from free models, see MODEL_CREDITS.md. Each model faces +Z, feet at 0, length 1.\n")
-        f.write("// Corners are in 1/16384 of the length. role 1: the main coat, which takes each look's own color.\n")
+        f.write("// Corners are in 1/16384 of the length. role 1: the main coat, which takes each look's own color. role 2: no color of its own, r is its height in 250ths, painted from the built look's part at that height.\n")
         f.write("typedef struct { uint16_t nv, nt; const int16_t *v; const uint16_t *t; const uint8_t *tf; uint8_t r, g, b, role; } HPart;\n")
-        f.write("typedef struct { const char *name, *kind; uint8_t np; const HPart *p; } HModel;\n")
-        for mi, (name, kind, parts, H) in enumerate(models):
+        f.write("typedef struct { const char *name, *kind; uint8_t np, obj; const HPart *p; } HModel;   // obj 1: a thing, height 1 instead of length 1\n")
+        for mi, (name, kind, parts, H, ob) in enumerate(models):
             for pi, (V, I, tf, col, role) in enumerate(parts):
                 q = np.clip(np.round(V * 16384), -32767, 32767).astype(int).ravel()
                 f.write(f"static const int16_t hm{mi}_{pi}v[] = {{{','.join(map(str, q))}}};\n")
                 f.write(f"static const uint16_t hm{mi}_{pi}t[] = {{{','.join(map(str, I.ravel()))}}};\n")
                 f.write(f"static const uint8_t hm{mi}_{pi}f[] = {{{','.join(map(str, tf))}}};\n")
             f.write(f"static const HPart hm{mi}p[] = {{" + ",".join(f"{{{len(V)},{len(I)},hm{mi}_{pi}v,hm{mi}_{pi}t,hm{mi}_{pi}f,{c[0]},{c[1]},{c[2]},{r}}}" for pi, (V, I, tf, c, r) in enumerate(parts)) + "};\n")
-        f.write("static const HModel HMODELS[] = {" + ",".join(f'{{"{n}","{k}",{len(p)},hm{i}p}}' for i, (n, k, p, H) in enumerate(models)) + "};\n")
+        f.write("static const HModel HMODELS[] = {" + ",".join(f'{{"{n}","{k}",{len(p)},{ob},hm{i}p}}' for i, (n, k, p, H, ob) in enumerate(models)) + "};\n")
         f.write(f"#define NHMODEL {len(models)}\n")
 
 main()
