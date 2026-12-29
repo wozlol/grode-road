@@ -92,7 +92,7 @@ static bool gl_load(void) {
 // ---------- batches of 3D faces
 typedef struct { float x, y, z; uint8_t r, g, b, a; } GV;
 typedef struct { GV *v; int n, cap; } Batch;
-enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_GLOW, BT_SOFT, BT_N };   // BT_SOFT: soft round puffs of smoke, dust and spray, blended over what is behind   // BT_GLOW: soft glows and flares, added to what is behind   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
+enum { BT_SOLID, BT_LINE, BT_SEE, BT_ADD, BT_HUD, BT_GLASS, BT_GLOW, BT_SOFT, BT_TOUCH, BT_N };   // BT_TOUCH: the touch buttons, see-through over everything   // BT_SOFT: soft round puffs of smoke, dust and spray, blended over what is behind   // BT_GLOW: soft glows and flares, added to what is behind   // BT_GLASS: the HUD glass panels, under the canvas text   // BT_HUD: sharp shapes over everything, at the full screen resolution
 static Batch bat[BT_N];
 static int scr_w = 640, scr_h = 480;   // the screen in pixels
 #define RW_MIN 240
@@ -879,6 +879,13 @@ static void gl_present(void) {
         glUniform1i(u_tex_g, 0); glUniform2f(u_px_g, 1.0f / RW, 1.0f / RH);
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
+    if (bat[BT_TOUCH].n) {   // the touch buttons over everything, see-through
+        glUseProgram(prog_c);
+        glUniform2f(u_sc_c, 2.0f / RW, 2.0f / RH);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        draw_batch(&bat[BT_TOUCH], GL_TRIANGLES);
+        glDisableVertexAttribArray(1);
+    }
     glDisable(GL_BLEND);
 }
 static void gl_begin_frame(void) {
@@ -1061,7 +1068,7 @@ static void wf_name_clean(const char *name, char *out) {   // only plain letters
 }
 static char *world_file_text(void) {
     settings_flush();
-    size_t cap = 16384 + NCOLL * 96 + 512, o = 0;
+    size_t cap = 16384 + NCOLL * 96 + RM_MAX * 80 + 1024, o = 0;
     char *b = malloc(cap);
     if (!b) return NULL;
     o += (size_t)snprintf(b + o, cap - o, "%s\n[settings]\n", WF_HEAD);
@@ -1069,6 +1076,9 @@ static char *world_file_text(void) {
     o += (size_t)snprintf(b + o, cap - o, "[ledger]\n");
     char *lg = blob_load("ledger");
     if (lg) { wf_clean(lg); for (char *c = lg; *c && o < cap - 600; c++) b[o++] = *c; b[o] = 0; free(lg); if (o && b[o - 1] != '\n') b[o++] = '\n', b[o] = 0; }
+    o += (size_t)snprintf(b + o, cap - o, "[rumors]\n");
+    char *rmb = blob_load("rumors");
+    if (rmb) { wf_clean(rmb); for (char *c = rmb; *c && o < cap - 600; c++) b[o++] = *c; b[o] = 0; free(rmb); if (o && b[o - 1] != '\n') b[o++] = '\n', b[o] = 0; }
     o += (size_t)snprintf(b + o, cap - o, "[items]\n");
     for (int i = 0; i < ncoll && o < cap - 100; i++) o += item_line(b + o, cap - o, &coll[i]);
     return b;
@@ -1080,7 +1090,9 @@ static bool world_file_apply(char *t) {   // replaces everything with what the f
     if (!wf_clean(t) || strncmp(t, WF_HEAD, strlen(WF_HEAD)) != 0) return false;
     char *items = strstr(t, "\n[items]\n"), *sets = strstr(t, "\n[settings]\n"), *lg = strstr(t, "\n[ledger]\n");
     if (!sets) return false;
+    char *rmk = strstr(t, "\n[rumors]\n");
     if (items) { *items = 0; items += 9; }
+    if (rmk) { *rmk = 0; rmk += 10; }
     if (lg) { *lg = 0; lg += 10; }
     set_n = 0;
     bool any = false;
@@ -1102,6 +1114,8 @@ static bool world_file_apply(char *t) {   // replaces everything with what the f
     blob_save("ledger", lg ? lg : "");
     lg_loaded = false; lg_n = lg_total = lg_best = lg_worst = 0; lg_best_nm[0] = lg_worst_nm[0] = 0;
     blob_save("items", items ? items : "");
+    blob_save("rumors", rmk ? rmk : "");
+    rm_loaded = false;   // read again, for the world just loaded
     coll_load();
     progress_load();
     tune_load(); ctrl_load();
@@ -1591,6 +1605,311 @@ static void pad_button(int b) {
 }
 static void pad_trigger(int axis) { pad_button(axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? BT_L2 : BT_R2); }
 
+// ---------- touch controls for phones and tablets
+// The buttons show when the screen is touched, or from the start on a phone or tablet, and hide again when keys or a game
+// pad are used (Auto). Driving: a stick that appears wherever the thumb lands on the steering side, or two arrows, and Gas,
+// Brake, Rocket, Fly, Handbrake, Menu, Map and View buttons that can each be dragged to a new place. Pages: a D-pad, A and B,
+// X for the item alone in a store and + and - on the map. Size, opacity, which side has the Gas, and vibration are settings.
+// A press works exactly like the key it stands for: held for as long as the finger stays on it.
+enum { TB_GAS, TB_BRAKE, TB_ROCKET, TB_FLY, TB_HAND, TB_MENU, TB_MAP, TB_CAM, TB_LEFT, TB_RIGHT, TB_N };
+static const char *const TB_LABEL[TB_N] = {"Gas", "Brake", "Rocket", "Fly", "Handbrake", "Menu", "Map", "View", "<", ">"};
+static const float TB_DEF[TB_N][2] = {{0.90f, 0.76f}, {0.75f, 0.85f}, {0.91f, 0.48f}, {0.77f, 0.60f}, {0.61f, 0.89f}, {0.06f, 0.10f}, {0.15f, 0.10f}, {0.94f, 0.25f}, {0.09f, 0.78f}, {0.25f, 0.78f}};
+static const float TB_R[TB_N] = {30, 25, 19, 19, 16, 13, 13, 13, 26, 26};
+static const uint16_t TB_KEY[TB_N] = {K_UP, K_DOWN, K_SPACE, K_F, K_LSHIFT, K_ESC, K_TAB, 0, K_LEFT, K_RIGHT};
+enum { PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_A, PB_B, PB_X, PB_PLUS, PB_MINUS, PB_DONE, PB_RESET, PB_N };
+static const uint16_t PB_KEY[PB_N] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ENTER, K_ESC, K_V, K_EQUAL, K_MINUS, 0, 0};
+static const char *const PB_LABEL[PB_N] = {"^", "v", "<", ">", "A", "B", "X", "+", "-", "Done", "Reset"};
+enum { TS_MODE, TS_STEER, TS_SIZE, TS_OP, TS_SIDE, TS_VIB, TS_FULL, TS_MOVE, TS_RESET, TS_N };
+static int tc_set[6] = {0, 0, 1, 1, 0, 0};   // Touch Controls Auto, Steering Stick, Size Medium, Opacity Medium, Gas on the Right, Vibrate On
+static const int TS_COUNT[6] = {3, 2, 4, 4, 2, 2};
+static const char *const TS_NAME[TS_N] = {"Touch Controls", "Steering", "Size", "Opacity", "Gas On", "Vibrate", "Full Screen", "Move Buttons", "Reset Button Places"};
+static const char *const TS_VAL[6][4] = {{"Auto", "Always", "Off"}, {"Stick", "Arrows"}, {"Small", "Medium", "Large", "Extra Large"}, {"Light", "Medium", "Strong", "Solid"}, {"Right", "Left"}, {"On", "Off"}};
+static const char *const TS_HELP[TS_N] = {"Auto shows them when you touch the screen.", "Stick appears where your thumb lands.", "How big the buttons are.", "How solid the buttons look.", "Puts Gas and Brake on the left instead.", "A short buzz on each press, on phones that can.", "Fills the whole screen, where the browser allows.", "Drag any driving button to a new place.", "Puts every driving button back where it began."};
+static int32_t tc_pos[TB_N];   // a moved button: x and y as thousandths of the screen, x*1000+y. -1: where it began
+static bool tc_seen, tc_edit, tc_loaded;
+typedef struct { SDL_FingerID id; int role; float x0, y0, x, y, t; bool on; } Finger;   // role: 0 to TB_N-1 a driving button, 100 the stick, 200+ a page button, 300+ dragging a button
+static Finger fg[10];
+static bool tk_hold[512];   // keys held by fingers
+static void touch_load(void) {
+    if (tc_loaded) return;
+    tc_loaded = true;
+    static const char *const K[6] = {"gr_tcm", "gr_tcs", "gr_tcz", "gr_tco", "gr_tch", "gr_tcv"};
+    for (int i = 0; i < 6; i++) { int v = settings_get(K[i], tc_set[i]); tc_set[i] = v < 0 || v >= TS_COUNT[i] ? tc_set[i] : v; }
+    for (int i = 0; i < TB_N; i++) { char k[12]; snprintf(k, sizeof k, "gr_tp%d", i); int32_t v = settings_get(k, -1); tc_pos[i] = v < 0 || v > 1000999 || v % 1000 > 1000 ? -1 : v; }
+}
+static void touch_save(void) {
+    static const char *const K[6] = {"gr_tcm", "gr_tcs", "gr_tcz", "gr_tco", "gr_tch", "gr_tcv"};
+    for (int i = 0; i < 6; i++) settings_set(K[i], tc_set[i]);
+    for (int i = 0; i < TB_N; i++) { char k[12]; snprintf(k, sizeof k, "gr_tp%d", i); settings_set(k, tc_pos[i]); }
+}
+#ifdef __EMSCRIPTEN__
+EM_JS(int, web_coarse, (void), { return (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ? 1 : 0; });
+EM_JS(void, web_vibrate, (int ms), { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} });
+EM_JS(int, web_fs_ok, (void), { var d = document; return (d.fullscreenEnabled || d.webkitFullscreenEnabled) ? 1 : 0; });
+EM_JS(void, web_fs_want, (void), { window.grWantFs = true; });   // the page asks on the finger or key coming up, which the browser counts as the player asking
+static bool touch_menu(void) { return true; }
+#else
+static int web_coarse(void) { return 0; }
+static void web_vibrate(int ms) { (void)ms; }
+static int web_fs_ok(void) { return 0; }
+static void web_fs_want(void) {}
+static bool touch_menu(void) { return tc_seen; }
+#endif
+static float tc_k(void) { static const float S[4] = {0.8f, 1.0f, 1.22f, 1.45f}; return S[tc_set[TS_SIZE]]; }
+static void tb_xy(int i, float *x, float *y) {   // where a driving button is now, in canvas units
+    float nx = tc_pos[i] >= 0 ? (tc_pos[i] / 1000) / 1000.0f : TB_DEF[i][0], ny = tc_pos[i] >= 0 ? (tc_pos[i] % 1000) / 1000.0f : TB_DEF[i][1];
+    if (tc_set[TS_SIDE]) nx = 1 - nx;
+    *x = nx * RW; *y = ny * RH;
+}
+static bool tb_shown(int i) {
+    if (i == TB_LEFT || i == TB_RIGHT) return tc_set[TS_STEER] == 1;
+    return true;
+}
+static bool pb_shown(int i) {
+    if (tc_edit) return i == PB_DONE || i == PB_RESET;
+    if (i == PB_DONE || i == PB_RESET) return false;
+    if (i == PB_X) return state == ST_STORE || state == ST_COLL;
+    if (i == PB_PLUS || i == PB_MINUS) return state == ST_MAP;
+    return true;
+}
+static void pb_xy(int i, float *x, float *y, float *r) {
+    float k = tc_k(), dx = 0.14f * RW, dy = 0.74f * RH, arm = 25 * k;
+    switch (i) {
+    case PB_UP: *x = dx; *y = dy - arm; *r = 14 * k; break;
+    case PB_DOWN: *x = dx; *y = dy + arm; *r = 14 * k; break;
+    case PB_LEFT: *x = dx - arm; *y = dy; *r = 14 * k; break;
+    case PB_RIGHT: *x = dx + arm; *y = dy; *r = 14 * k; break;
+    case PB_A: *x = 0.90f * RW; *y = 0.74f * RH; *r = 22 * k; break;
+    case PB_B: *x = 0.77f * RW; *y = 0.85f * RH; *r = 19 * k; break;
+    case PB_X: *x = 0.91f * RW; *y = 0.47f * RH; *r = 15 * k; break;
+    case PB_PLUS: *x = 0.91f * RW; *y = 0.47f * RH; *r = 15 * k; break;
+    case PB_MINUS: *x = 0.78f * RW; *y = 0.56f * RH; *r = 15 * k; break;
+    case PB_DONE: *x = RW * 0.42f; *y = 30; *r = 18; break;
+    default: *x = RW * 0.58f; *y = 30; *r = 18; break;
+    }
+    if (tc_set[TS_SIDE] && i < PB_DONE) *x = RW - *x;
+}
+static void tc_press(uint16_t k) {
+    if (tc_set[TS_VIB] == 0) web_vibrate(12);
+    if (k) handle_key(k);
+}
+static void touch_reset_fingers(void) { memset(fg, 0, sizeof fg); memset(tk_hold, 0, sizeof tk_hold); touch_steer = 0; }
+static void touch_update_on(void) {
+    touch_load();
+    bool was = tc_on;
+    tc_on = tc_set[TS_MODE] == 1 || (tc_set[TS_MODE] == 0 && tc_seen);
+    if (was && !tc_on) touch_reset_fingers();
+}
+static void touch_any_key(void) { if (tc_set[TS_MODE] == 0 && tc_seen) { tc_seen = false; touch_update_on(); } }   // a key or game pad: Auto hides the buttons
+static int tc_hit_tb(float px, float py, bool slide_only) {   // the driving button under a finger, generous by a fifth
+    int best = -1; float bd = 1e9f;
+    for (int i = 0; i < TB_N; i++) {
+        if (!tb_shown(i)) continue;
+        if (slide_only && i != TB_GAS && i != TB_BRAKE && i != TB_LEFT && i != TB_RIGHT) continue;
+        float x, y; tb_xy(i, &x, &y);
+        float r = TB_R[i] * tc_k() * 1.2f, d = (px - x) * (px - x) + (py - y) * (py - y);
+        if (d < r * r && d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+static int tc_hit_pb(float px, float py) {
+    for (int i = 0; i < PB_N; i++) {
+        if (!pb_shown(i)) continue;
+        float x, y, r; pb_xy(i, &x, &y, &r);
+        r *= 1.25f;
+        if ((px - x) * (px - x) + (py - y) * (py - y) < r * r) return i;
+    }
+    return -1;
+}
+static bool tc_steer_side(float px, float py) { return py > RH * 0.28f && (tc_set[TS_SIDE] ? px > RW * 0.55f : px < RW * 0.45f); }
+static void tc_finger_down(SDL_FingerID id, float px, float py) {
+    int s = -1;
+    for (int i = 0; i < 10; i++) if (!fg[i].on) { s = i; break; }
+    if (s < 0) return;
+    Finger *f = &fg[s];
+    memset(f, 0, sizeof *f);
+    f->id = id; f->on = true; f->x0 = f->x = px; f->y0 = f->y = py; f->role = -1;
+    if (tc_edit) {
+        int p = tc_hit_pb(px, py);
+        if (p == PB_DONE) { tc_edit = false; touch_save(); f->on = false; return; }
+        if (p == PB_RESET) { for (int i = 0; i < TB_N; i++) tc_pos[i] = -1; f->on = false; return; }
+        int b = tc_hit_tb(px, py, false);
+        if (b >= 0) f->role = 300 + b;
+        return;
+    }
+    if (state == ST_PLAY) {
+        int b = tc_hit_tb(px, py, false);
+        if (b >= 0) {
+            f->role = b;
+            if (b == TB_CAM) { if (tc_set[TS_VIB] == 0) web_vibrate(12); view_set(view_idx() + 1); view_save(); }
+            else { tc_press(TB_KEY[b]); tk_hold[TB_KEY[b]] = true; }
+            return;
+        }
+        if (tc_set[TS_STEER] == 0 && tc_steer_side(px, py)) { f->role = 100; return; }
+        return;
+    }
+    int p = tc_hit_pb(px, py);
+    if (p >= 0) { f->role = 200 + p; tc_press(PB_KEY[p]); tk_hold[PB_KEY[p]] = true; }
+}
+static void tc_recount(void) {   // the keys still held by some finger
+    memset(tk_hold, 0, sizeof tk_hold);
+    touch_steer = 0;
+    for (int i = 0; i < 10; i++) {
+        Finger *f = &fg[i];
+        if (!f->on) continue;
+        if (f->role >= 0 && f->role < TB_N && TB_KEY[f->role] && f->role != TB_MENU && f->role != TB_MAP) tk_hold[TB_KEY[f->role]] = true;
+        else if (f->role >= 200 && f->role < 200 + PB_N && PB_KEY[f->role - 200]) tk_hold[PB_KEY[f->role - 200]] = true;
+        else if (f->role == 100) {
+            float R = 34 * tc_k(), v = (f->x - f->x0) / R;
+            v = v < -1 ? -1 : v > 1 ? 1 : v;
+            float a = fabsf(v), dead = 0.12f;
+            touch_steer = a < dead ? 0 : (v > 0 ? 1 : -1) * (a - dead) / (1 - dead);
+        }
+    }
+}
+static void tc_finger_move(SDL_FingerID id, float px, float py) {
+    for (int i = 0; i < 10; i++) {
+        Finger *f = &fg[i];
+        if (!f->on || f->id != id) continue;
+        f->x = px; f->y = py;
+        if (f->role >= 300) {   // dragging a button to a new place, kept inside the screen
+            int b = f->role - 300;
+            float nx = fminf(0.97f, fmaxf(0.03f, px / RW)), ny = fminf(0.96f, fmaxf(0.05f, py / RH));
+            if (tc_set[TS_SIDE]) nx = 1 - nx;
+            tc_pos[b] = (int32_t)lrintf(nx * 1000) * 1000 + (int32_t)lrintf(ny * 1000);
+        } else if (f->role == TB_GAS || f->role == TB_BRAKE || f->role == TB_LEFT || f->role == TB_RIGHT) {   // a thumb slides from Gas to Brake, or arrow to arrow
+            int b = tc_hit_tb(px, py, true);
+            if (b >= 0 && b != f->role) { f->role = b; tc_press(TB_KEY[b]); }
+        } else if (f->role == 100) {
+            float R = 34 * tc_k(), dx = f->x - f->x0, dy = f->y - f->y0, d = sqrtf(dx * dx + dy * dy);
+            if (d > R * 1.6f) { f->x0 = f->x - dx / d * R * 1.6f; f->y0 = f->y - dy / d * R * 1.6f; }   // a thumb that runs far drags the stick along
+        }
+    }
+    tc_recount();
+}
+static void tc_finger_up(SDL_FingerID id) {
+    for (int i = 0; i < 10; i++) if (fg[i].on && fg[i].id == id) fg[i].on = false;
+    tc_recount();
+}
+static void touch_event(const SDL_Event *e) {
+    float px = e->tfinger.x * RW, py = e->tfinger.y * RH;
+    if (e->type == SDL_FINGERDOWN) {
+        if (!tc_seen) { tc_seen = true; touch_update_on(); }
+        if (!tc_on) return;
+        tc_finger_down(e->tfinger.fingerId, px, py);
+        tc_recount();
+    } else if (e->type == SDL_FINGERMOTION) { if (tc_on) tc_finger_move(e->tfinger.fingerId, px, py); }
+    else if (e->type == SDL_FINGERUP) tc_finger_up(e->tfinger.fingerId);
+}
+static void touch_hold(float dt) {   // after the game pad is read: the keys fingers hold, and the D-pad repeats while held
+    static bool init;
+    if (!init) { init = true; touch_load(); if (web_coarse() || getenv("GR_TOUCH")) tc_seen = true; touch_update_on(); }   // test: GR_TOUCH shows them on a computer
+    static int last_state = -1;
+    if ((int)state != last_state) {   // a new page: fingers held from the last one do nothing until lifted
+        if (last_state >= 0) for (int i = 0; i < 10; i++) if (fg[i].on && fg[i].role < 300) fg[i].role = -1;
+        last_state = (int)state;
+        tc_recount();
+    }
+    if (!tc_on) return;
+    for (int k = 0; k < 512; k++) if (tk_hold[k]) pad_k[k] = true;
+    for (int i = 0; i < 10; i++) {
+        Finger *f = &fg[i];
+        if (!f->on || f->role < 200 || f->role > 200 + PB_RIGHT) continue;
+        f->t += dt;
+        if (f->t > 0.4f) { f->t -= 0.11f; handle_key(PB_KEY[f->role - 200]); }   // held: it repeats like a key
+    }
+}
+// drawing: soft see-through discs over everything, the label in the canvas under them
+static void tc_disc(float cx, float cy, float r, int fr, int fgc, int fb, float fa, float ra) {
+    GV *v = bat_room(&bat[BT_TOUCH], 24 * 3 + 24 * 6);
+    float op = (0.35f + 0.22f * tc_set[TS_OP]) * (tc_set[TS_OP] == 3 ? 1.5f : 1);
+    int A = (int)fminf(255, 255 * fa * op), RA = (int)fminf(255, 255 * ra * op);
+    for (int i = 0; i < 24; i++) {
+        float a0 = i * 6.2832f / 24, a1 = (i + 1) * 6.2832f / 24;
+        float x0 = cx + cosf(a0) * r, y0 = cy + sinf(a0) * r, x1 = cx + cosf(a1) * r, y1 = cy + sinf(a1) * r;
+        gvc(v++, cx, cy - r * 0.3f, fr, fgc, fb, A); gvc(v++, x0, y0, fr / 2, fgc / 2, fb / 2, A); gvc(v++, x1, y1, fr / 2, fgc / 2, fb / 2, A);
+        float ri = r - 1.6f, xi0 = cx + cosf(a0) * ri, yi0 = cy + sinf(a0) * ri, xi1 = cx + cosf(a1) * ri, yi1 = cy + sinf(a1) * ri;
+        gvc(v++, xi0, yi0, 255, 255, 255, RA); gvc(v++, x0, y0, 255, 255, 255, RA); gvc(v++, x1, y1, 255, 255, 255, RA);
+        gvc(v++, xi0, yi0, 255, 255, 255, RA); gvc(v++, x1, y1, 255, 255, 255, RA); gvc(v++, xi1, yi1, 255, 255, 255, RA);
+    }
+}
+static bool tc_held_tb(int b) { for (int i = 0; i < 10; i++) if (fg[i].on && (fg[i].role == b || fg[i].role == 300 + b)) return true; return false; }
+static bool tc_held_pb(int p) { for (int i = 0; i < 10; i++) if (fg[i].on && fg[i].role == 200 + p) return true; return false; }
+static void touch_draw(void) {
+    if (!tc_on) return;
+    bool play = state == ST_PLAY || tc_edit;
+    if (play) {
+        for (int i = 0; i < TB_N; i++) {
+            if (!tb_shown(i)) continue;
+            float x, y; tb_xy(i, &x, &y);
+            float r = TB_R[i] * tc_k();
+            bool h = tc_held_tb(i);
+            int cr = i == TB_GAS ? 60 : i == TB_BRAKE ? 150 : i == TB_ROCKET ? 160 : i == TB_FLY ? 60 : 70, cg = i == TB_GAS ? 160 : i == TB_BRAKE ? 50 : i == TB_ROCKET ? 100 : i == TB_FLY ? 120 : 80, cb = i == TB_GAS ? 80 : i == TB_BRAKE ? 50 : i == TB_ROCKET ? 30 : i == TB_FLY ? 180 : 100;
+            tc_disc(x, y, h ? r * 0.92f : r, h ? 255 : cr, h ? 210 : cg, h ? 70 : cb, h ? 0.95f : 0.45f, 0.7f);   // held: gold
+            const a11_font_t *f = text_w(F0, TB_LABEL[i]) < r * 1.9f ? F0 : F0;
+            text_c(f, TB_LABEL[i], (int)x, (int)y - 4, WHITE);
+        }
+        if (tc_set[TS_STEER] == 0) {   // the stick where the thumb is, or a faint ring where it usually goes
+            Finger *sf = NULL;
+            for (int i = 0; i < 10; i++) if (fg[i].on && fg[i].role == 100) sf = &fg[i];
+            float R = 34 * tc_k();
+            if (sf && !tc_edit) {
+                tc_disc(sf->x0, sf->y0, R, 40, 44, 60, 0.35f, 0.5f);
+                float dx = fminf(R, fmaxf(-R, sf->x - sf->x0));
+                tc_disc(sf->x0 + dx, sf->y0, R * 0.45f, 230, 230, 240, 0.7f, 0.8f);
+            } else {
+                float x = (tc_set[TS_SIDE] ? 0.86f : 0.14f) * RW, y = 0.76f * RH;
+                tc_disc(x, y, R, 40, 44, 60, 0.18f, 0.3f);
+                text_c(F0, "Steer", (int)x, (int)y - 4, rgb565(200, 200, 210));
+            }
+        }
+    }
+    if (!play || tc_edit) for (int i = 0; i < PB_N; i++) {
+        if (!pb_shown(i)) continue;
+        float x, y, r; pb_xy(i, &x, &y, &r);
+        bool h = tc_held_pb(i);
+        tc_disc(x, y, h ? r * 0.92f : r, h ? 255 : 60, h ? 210 : 66, h ? 70 : 90, h ? 0.95f : 0.45f, 0.7f);
+        text_c(F0, PB_LABEL[i], (int)x, (int)y - 4, WHITE);
+    }
+    if (tc_edit) { text_c(F0, "Drag any button to move it.", RW / 2, 56, WHITE); }
+}
+// the Touch Controls page
+static void draw_touch_page(void) {
+    touch_load();
+    if (tc_edit) return;   // moving buttons: only the buttons and Done show, over the view
+    darken(0, 0, RW, RH);
+    text_c(F1, "Touch Controls", RW / 2, 4, GOLD);
+    for (int r = 0; r < TS_N; r++) {
+        char b[48];
+        int y = 26 + r * 14;
+        uint16_t col = r == tp_row ? GOLD : WHITE;
+        if (r == tp_row) gloss_rect(6, y - 2, RW - 6, y + 11, sel_bar());
+        text(F0, TS_NAME[r], 10, y, col);
+        if (r < 6) { snprintf(b, sizeof b, r == tp_row ? "< %s >" : "  %s", TS_VAL[r][tc_set[r]]); text(F0, b, 130, y, col); }
+        else if (r == TS_FULL && !web_fs_ok()) text(F0, "  Not in This Browser", 130, y, DIM);
+    }
+    text_c(F0, TS_HELP[tp_row], RW / 2, 26 + TS_N * 14 + 6, DIM);
+    if (tc_set[TS_MODE] == 2) text_c(F0, "Touch Controls are off. Touch the screen and turn them back on here.", RW / 2, 26 + TS_N * 14 + 20, DIM);
+    if (KEY_HINTS) text(F0, "Enter Changes   Esc Back", 10, RH - 12, DIM);
+}
+static void touch_page_key(uint16_t c) {
+    touch_load();
+    if (tc_edit) { if (c == K_ESC || c == K_ENTER) { tc_edit = false; touch_save(); } return; }
+    if (c == K_UP || c == K_W) tp_row = (tp_row + TS_N - 1) % TS_N;
+    else if (c == K_DOWN || c == K_S) tp_row = (tp_row + 1) % TS_N;
+    else if (c == K_ESC || c == K_M) state = (state_t)page_back;
+    else if (tp_row < 6 && (c == K_LEFT || c == K_RIGHT || c == K_ENTER || c == K_A || c == K_D)) {
+        int d = c == K_LEFT || c == K_A ? -1 : 1;
+        tc_set[tp_row] = (tc_set[tp_row] + d + TS_COUNT[tp_row]) % TS_COUNT[tp_row];
+        if (tp_row == TS_MODE && tc_set[TS_MODE] != 2) tc_seen = true;   // turned on from here: show them now
+        touch_save(); touch_update_on(); touch_reset_fingers();
+    } else if (c == K_ENTER) {
+        if (tp_row == TS_FULL) { if (web_fs_ok()) web_fs_want(); }
+        else if (tp_row == TS_MOVE) { tc_seen = true; touch_update_on(); if (tc_on) { touch_reset_fingers(); tc_edit = true; } }
+        else if (tp_row == TS_RESET) { for (int i = 0; i < TB_N; i++) tc_pos[i] = -1; touch_save(); pop("Buttons Back in Place"); }
+    }
+}
+
 // ---------- the main loop
 static SDL_Window *win;
 static Uint64 t_last, t_meter;
@@ -1639,7 +1958,9 @@ static void main_step(void) {
             }
             break;
         case SDL_TEXTINPUT: if (state == ST_RENAME) rename_text(e.text.text); break;
+        case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: touch_event(&e); break;
         case SDL_KEYDOWN:
+            if (!e.key.repeat) touch_any_key();
             if (e.key.keysym.scancode == SDL_SCANCODE_F4 && (e.key.keysym.mod & KMOD_ALT)) { platform_exit(); break; }
             if (e.key.keysym.scancode < 512) {
                 int sc = e.key.keysym.scancode, o = state == ST_PLAY ? key_owner(sc) : -1;
@@ -1649,7 +1970,7 @@ static void main_step(void) {
             }
             break;
         case SDL_CONTROLLERDEVICEADDED: if (!pad) pad = SDL_GameControllerOpen(e.cdevice.which); break;
-        case SDL_CONTROLLERBUTTONDOWN: pad_poll(); pad_button(e.cbutton.button); break;
+        case SDL_CONTROLLERBUTTONDOWN: touch_any_key(); pad_poll(); pad_button(e.cbutton.button); break;
         case SDL_CONTROLLERAXISMOTION:
             if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) { bool d = e.caxis.value > 16000; if (d && !trig_l) pad_trigger(e.caxis.axis); trig_l = d; }
             if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) { bool d = e.caxis.value > 16000; if (d && !trig_r) pad_trigger(e.caxis.axis); trig_r = d; }
@@ -1657,6 +1978,7 @@ static void main_step(void) {
         }
     }
     pad_poll();
+    touch_hold(1 / 60.0f);
     if (ct_wait && --ct_wait == 0) {}   // no button pressed in time: the old one stays
     if (wz_note_t > 0) wz_note_t -= 1 / 60.0f;
     Uint64 now = SDL_GetPerformanceCounter(), fq = SDL_GetPerformanceFrequency();

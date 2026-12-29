@@ -39,3 +39,5 @@ static void gl_hud_tri(float x0, float y0, float x1, float y1, float x2, float y
 static void draw_ctrl_page(void);
 static void ctrl_key(uint16_t c);
 static int ct_row, ct_wait;
+static bool tc_on;   // the touch buttons are showing
+static float touch_steer;   // the touch stick: -1 full left to 1 full right, 0 when not touched

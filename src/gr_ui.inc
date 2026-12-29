@@ -247,18 +247,25 @@ static void draw_garage(void) {
 }
 // ---------- the menu while driving
 static int view_idx(void);
-enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_GARAGE, MI_SHOP, MI_COLL, MI_FOUND, MI_SETTINGS, MI_WORLD, MI_SKY, MI_GFX, MI_CTRL, MI_VIEW, MI_OUTLINES, MI_BACK, MI_HELP, MI_EXIT, MI_N };
+// The pause menu, grouped the way big open world games do it: playing first (Resume, the store or landing when they apply, Map,
+// Navigator, the treasure and getting unstuck), then your things, your car, saved games and the world, settings, help, exit.
+// My Stuff, Car and Settings each open their own short list with Back at the end.
+enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_STUFF, MI_CARS, MI_WORLD, MI_SETTINGS, MI_HELP, MI_EXIT,
+       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_OUTLINES, MI_BACK, MI_N };
 static int m_sel;
-static bool m_sub;   // the Settings rows are showing in place of the main rows
-static inline bool mi_is_sub(int i) { return i >= MI_WORLD && i <= MI_BACK; }
+static int m_sub;   // 0 the main rows, or the short list showing in their place: 1 My Stuff, 2 Car, 3 Settings
+static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SHOP ? 2 : 3; }
+static int mi_sub_of(int i) { return i == MI_STUFF ? 1 : i == MI_CARS ? 2 : i == MI_SETTINGS ? 3 : 0; }
 static const Site *store_by_door(void);
+static bool touch_menu(void);
 static int menu_items(int *out) {   // the rows shown now: Land only while flying or carried, no Exit on a web page
     int n = 0;
     for (int i = 0; i < MI_N; i++) {
         if (i == MI_LAND && !(fly.on || ufo_holds() || ufo.st == UF_BEAM)) continue;
         if (i == MI_STORE && !store_by_door()) continue;   // only beside a store
         if (i == MI_EXIT && MI_SHOWN < MI_N) continue;
-        if (mi_is_sub(i) != m_sub) continue;   // Settings opens its own short list, with Back at the end
+        if (i == MI_TOUCH && !touch_menu()) continue;   // on the web, or once the screen has been touched
+        if (i == MI_BACK ? !m_sub : mi_group(i) != m_sub) continue;   // a short list shows only its own rows, with Back at the end
         out[n++] = i;
     }
     return n;
@@ -274,7 +281,10 @@ static void draw_menu(void) {
     text_c(F1, "Paused", RW / 2, 34, GOLD);
     y0 = 54;
 #endif
-    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Garage", "Free Shop", "My Collection", "Found List", "Settings", "World", "Sky and Weather", "Graphics", "Controls", "View", "Outlines", "Back", "How to Play", "Exit"};
+    static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "My Stuff", "Car", "Saved Games and World", "Settings", "How to Play", "Exit",
+                                         "My Collection", "Found List", "Rumors Heard", "Garage", "Free Shop", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Outlines", "Back"};
+    static const char *const SUBN[4] = {"", "My Stuff", "Car", "Settings"};
+    if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
         int i = mi[r];
@@ -308,16 +318,60 @@ static void nav_open(void) {
     state = ST_NAV;
 }
 static int nav_rows(void) { return nv_n + (nav_on ? 1 : 0); }   // with one going, Stop Navigating is first
+// Going to a store from the Navigator or Rumors Heard: Drive There (picked first) points the way, Teleport There puts the car
+// in front of it at once. Every teleport is counted in the player's stats, kept with the coins as gr_tele.
+static int page_back;   // the screen Esc returns to
+static Site gp_site;
+static bool gp_on;
+static int gp_row;
+static void store_close(void);
+static void go_pick_open(const Site *s) { gp_site = *s; gp_on = true; gp_row = 0; }
+static void teleport_to(const Site *st) {
+    if (ufo_holds() || ufo.st == UF_BEAM) ufo_release();
+    if (fly.on) fly_toggle();
+    float a = st->yaw;
+    pc.p = V3(st->x + sinf(a) * 24, 0, st->z + cosf(a) * 24);   // out front, facing the door, so a short roll forward goes in
+    chunks_update(pc.p.x, pc.p.z, 1000);
+    pc.p.y = floor_at(pc.p.x, pc.p.z, 200) + 0.5f;
+    pc.yaw = a + PI_F; pc.vel = V3(0, 0, 0); pc.spd = 0; pc.cruise = false;
+    player_W(pc.W);
+    int n = settings_get("gr_tele", 0) + 1;
+    settings_set("gr_tele", n);
+    nav_on = false;
+    char b[48]; snprintf(b, sizeof b, "Teleported to %s", town_name(st->x, st->z)); pop(b); msg2_t = 2.5f;
+}
+static void go_pick_key(uint16_t c) {   // returns to driving after either choice, Back closes the choice
+    if (c == K_UP || c == K_DOWN || c == K_W || c == K_S) gp_row ^= 1;
+    else if (c == K_ESC || c == K_M || c == K_LEFT) gp_on = false;
+    else if (c == K_ENTER || c == K_SPACE) {
+        gp_on = false;
+        if (state == ST_STORE || page_back == ST_STORE) store_close();
+        state = ST_PLAY;
+        if (gp_row == 0) { char b[48]; nav_st = gp_site; nav_on = true; snprintf(b, sizeof b, "Going to %s", town_name(gp_site.x, gp_site.z)); pop(b); msg2_t = 2.5f; }
+        else teleport_to(&gp_site);
+    }
+}
+static void go_pick_draw(void) {
+    if (!gp_on) return;
+    int w = 150, x0 = RW / 2 - w / 2, y0 = RH / 2 - 30;
+    darken(x0 - 6, y0 - 18, x0 + w + 6, y0 + 40);
+    text_c(F0, town_name(gp_site.x, gp_site.z), RW / 2, y0 - 14, GOLD);
+    static const char *const G[2] = {"Drive There", "Teleport There"};
+    for (int k = 0; k < 2; k++) { int y = y0 + k * 14; if (k == gp_row) gloss_rect(x0, y - 2, x0 + w, y + 11, sel_bar()); text_c(F0, G[k], RW / 2, y, k == gp_row ? GOLD : WHITE); }
+    char b[40]; snprintf(b, sizeof b, "Teleports Used: %d", settings_get("gr_tele", 0));
+    text_c(F0, b, RW / 2, y0 + 30, DIM);
+}
 static void nav_key(uint16_t c) {
+    if (gp_on) { go_pick_key(c); return; }
     int n = nav_rows();
     if (c == K_UP || c == K_W) { if (n) nv_sel = (nv_sel + n - 1) % n; }
     else if (c == K_DOWN || c == K_S) { if (n) nv_sel = (nv_sel + 1) % n; }
     else if (c == K_ESC || c == K_M || c == K_LEFT) state = ST_MENU;
     else if ((c == K_ENTER || c == K_SPACE || c == K_RIGHT) && n) {
         char b[48];
-        if (nav_on && nv_sel == 0) { nav_on = false; pop("Navigator Off"); }
-        else { nav_st = nv_st[nv_sel - (nav_on ? 1 : 0)]; nav_on = true; snprintf(b, sizeof b, "Going to %s", town_name(nav_st.x, nav_st.z)); pop(b); msg2_t = 2.5f; }
-        state = ST_PLAY;
+        (void)b;
+        if (nav_on && nv_sel == 0) { nav_on = false; pop("Navigator Off"); state = ST_PLAY; }
+        else go_pick_open(&nv_st[nv_sel - (nav_on ? 1 : 0)]);
     }
 }
 static void draw_nav(void) {
@@ -348,6 +402,7 @@ static void draw_nav(void) {
         if (nav_on && st->key == nav_st.key) text(F0, "Going", RW - 12 - text_w(F0, "Going"), y + 10, rgb565(150, 230, 150));
     }
     if (KEY_HINTS) text(F0, "Enter Goes   Esc Back", 10, RH - 12, DIM);
+    go_pick_draw();
 }
 // ---------- the Found List: every prize, named once it has been found
 static int f_page;
@@ -379,7 +434,7 @@ static void draw_help(void) {
 }
 
 // ---------- the Free Shop: how the car drives, nothing to earn
-static int s_row, page_back;   // page_back: the screen Esc returns to
+static int s_row;
 static const char *const PRESET_NAME[NPRESET + 1] = {"Stock", "Supercar", "Muscle Car", "Tuner", "Rally", "Electric", "Hypercar", "Monster Truck", "Custom"};
 static const char *const CURVE_NAME[5] = {"Low End Torque", "Even Pull", "Turbo Rush", "Electric Instant", "Truck Steady"};
 static const char *const STEER_NAME[5] = {"Slow", "Easy", "Normal", "Quick", "Sharp"};
@@ -644,6 +699,6 @@ static void draw_map(void) {
     }
     fill_rect(RW / 2 - 3, RH / 2, RW / 2 + 4, RH / 2 + 1, rgb565(235, 235, 225)); fill_rect(RW / 2, RH / 2 - 3, RW / 2 + 1, RH / 2 + 4, rgb565(235, 235, 225));   // a small cross in the middle
     text(F0, "Map", 4, 3, WHITE);
-    snprintf(b, sizeof b, KEY_HINTS ? "Arrows Move  + - Zoom  Enter Car  Esc Back" : "D-pad Move   L R Zoom   A Car");
+    snprintf(b, sizeof b, KEY_HINTS ? "Arrows Move  + - Zoom  Enter Car  Esc Back" : tc_on ? "D-pad Move   + - Zoom   A Car   B Back" : "D-pad Move   L R Zoom   A Car");
     text(F0, b, 4, RH - 14, WHITE);
 }

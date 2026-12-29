@@ -4,6 +4,10 @@
 // The spot: the world number, where the car is and which way it faces, the time of day and the drive's mayhem.
 // Kept every 15 seconds of driving, on going into and out of a store, on pausing, on leaving, on power off, and on the web when the tab is hidden or closed.
 static float spot_timer;
+static int tp_row;   // the row chosen on the Touch Controls page
+static void touch_page_key(uint16_t c);
+static void draw_touch_page(void);
+static void touch_draw(void);
 static void spot_save(void) {
     if (!driving) return;   // not driven since the start, the spot kept before stays
     spot_timer = 0;
@@ -129,7 +133,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_ESC || c == K_M) state = car_back;
         break;
     case ST_PLAY:
-        if (c == K_ESC || c == K_M) { state = ST_MENU; m_sel = 0; m_sub = false; spot_save(); }
+        if (c == K_ESC || c == K_M) { state = ST_MENU; m_sel = 0; m_sub = 0; spot_save(); }
         else if (c == K_TAB) { map_open(); state = ST_MAP; }
         else if (c == K_R && !pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Back on the Road"); }
         else if (c == K_CAPS && !pc.dead) {   // sets cruise at the speed now, like a real car, from 10 mph up
@@ -148,14 +152,15 @@ static void handle_key(uint16_t c) {
         int mi[MI_N], mn = menu_items(mi), it = mi[m_sel < mn ? m_sel : 0];
         if (c == K_UP) m_sel = (m_sel + mn - 1) % mn;
         else if (c == K_DOWN) m_sel = (m_sel + 1) % mn;
-        else if ((c == K_ESC || c == K_M) && m_sub) { m_sub = false; m_sel = 0; int mm[MI_N], k = menu_items(mm); for (int r = 0; r < k; r++) if (mm[r] == MI_SETTINGS) m_sel = r; }   // out of Settings, back on its row
+        else if ((c == K_ESC || c == K_M) && m_sub) { int was = m_sub == 1 ? MI_STUFF : m_sub == 2 ? MI_CARS : MI_SETTINGS; m_sub = 0; m_sel = 0; int mm[MI_N], k = menu_items(mm); for (int r = 0; r < k; r++) if (mm[r] == was) m_sel = r; }   // out of a short list, back on its row
         else if (c == K_ESC || c == K_M) state = ST_PLAY;
         else if (it == MI_OUTLINES && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { outlines = !outlines; settings_set("gr_edges", outlines); }
         else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
         else if (c == K_ENTER) {
             switch (it) {
             case MI_RESUME: state = ST_PLAY; break;
-            case MI_SETTINGS: m_sub = true; m_sel = 0; break;
+            case MI_STUFF: case MI_CARS: case MI_SETTINGS: m_sub = mi_sub_of(it); m_sel = 0; break;
+            case MI_RUMORS: page_back = ST_MENU; rm_sel = 0; state = ST_RUMOR; break;
             case MI_BACK: handle_key(K_ESC); break;
             case MI_STORE: { const Site *st = store_by_door(); if (st) store_open(st); else state = ST_PLAY; break; }
             case MI_LAND: if (ufo_holds() || ufo.st == UF_BEAM) ufo_release(); else if (fly.on) fly_toggle(); state = ST_PLAY; break;
@@ -167,6 +172,7 @@ static void handle_key(uint16_t c) {
             case MI_SKY: page_back = ST_MENU; k_row = 0; state = ST_SKY; break;
             case MI_GFX: page_back = ST_MENU; x_row = 0; state = ST_GFX; break;
             case MI_CTRL: page_back = ST_MENU; ct_row = 0; ct_wait = 0; state = ST_CTRL; break;
+            case MI_TOUCH: page_back = ST_MENU; tp_row = 0; state = ST_TOUCH; break;
             case MI_SKIP: new_map(); state = ST_PLAY; break;
             case MI_ROAD: if (!pc.dead) place_on_road(pc.p.x, pc.p.z, pc.yaw); state = ST_PLAY; break;
             case MI_HELP: page_back = ST_MENU; state = ST_HELP; break;
@@ -219,6 +225,8 @@ static void handle_key(uint16_t c) {
     case ST_RENAME: rename_key(c); break;
     case ST_WLIST: wlist_key(c); break;
     case ST_NAV: nav_key(c); break;
+    case ST_TOUCH: touch_page_key(c); break;
+    case ST_RUMOR: rumors_key(c); break;
     case ST_GFX:
         if (c == K_UP) x_row = (x_row + GX_N - 1) % GX_N;
         else if (c == K_DOWN) x_row = (x_row + 1) % GX_N;
@@ -247,6 +255,7 @@ static void game_frame(float dt) {
         if (test_gas > 0) test_gas--;
         float gas = kdown(K_UP) || kdown(K_W) || test_gas > 0 ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
+        if (touch_steer != 0) st = touch_steer;   // the touch stick steers by how far it is pushed
         // Flying has a usual height, the one it pops up to, 3 m over what is below. Tapping Fly takes off and rises to it. Holding Fly again climbs above it.
         // Going down stops at it, like a notch, and pressing down again there lands.
         static bool low_was = true, low_hold, rising, up_armed, was_fly;   // a button held from before never lands or climbs, it must be pressed again
@@ -375,6 +384,8 @@ static void game_frame(float dt) {
     else if (state == ST_SHOP) draw_shop();
     else if (state == ST_WORLD) draw_world_page();
     else if (state == ST_NAV) draw_nav();
+    else if (state == ST_TOUCH) draw_touch_page();
+    else if (state == ST_RUMOR) draw_rumors();
     else if (state == ST_SKY) draw_sky_page();
     else if (state == ST_GFX) draw_gfx_page();
     else if (state == ST_CTRL) draw_ctrl_page();
@@ -387,6 +398,7 @@ static void game_frame(float dt) {
     if (state == ST_HELP) draw_help();
     if (state == ST_FOUND) draw_found();
     conf_draw(dt);   // over every page, so it keeps falling as the page changes
+    touch_draw();
 }
 
 static int set_in(const char *k, int d, int hi) { int v = settings_get(k, d); return v < 0 || v > hi ? d : v; }   // a saved choice, or its default when out of range

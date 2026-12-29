@@ -14,7 +14,21 @@ static const char *const NM_KIND[ZN_N][6] = {{"Market", "Emporium", "Goods", "Ex
 static char *nm_buf(void) { static char b[8][40]; static int i; i = (i + 1) & 7; return b[i]; }   // a few names can be in use at once
 static uint32_t nm_hash(float x, float z, uint32_t salt) { return hash3((uint32_t)(int32_t)lrintf(x), (uint32_t)(int32_t)lrintf(z), wseed * 31u + salt); }
 // The town around a store, from the store's place. Half are one word like Maplewood, half have a word from their kind of land, like Cedar Falls.
+static bool store_nearest(float x, float z, Site *out);
+// The home town: the town of the store nearest where the world began. Its name always carries a little house sign, so it is easy to remember.
+static char home_nm[40];
+static uint32_t home_seed;
+static bool home_busy;
+static const char *town_name(float x, float z);
+static void home_find(void) {
+    if (home_busy || home_seed == wseed) return;
+    home_busy = true; home_seed = wseed; home_nm[0] = 0;
+    Site s;
+    if (store_nearest(ns_x(0, 0), 0, &s)) snprintf(home_nm, sizeof home_nm, "%s", town_name(s.x, s.z));
+    home_busy = false;
+}
 static const char *town_name(float x, float z) {
+    home_find();
     uint32_t h = nm_hash(x, z, 101u);
     int zn = zone_at(x, z);
     char *b = nm_buf();
@@ -24,6 +38,7 @@ static const char *town_name(float x, float z) {
     case 2: snprintf(b, 40, "%s %s", a, NM_ZS[zn][(h >> 20) % 5]); break;
     default: snprintf(b, 40, "%s%s %s", a, s, NM_ZS[zn][(h >> 20) % 5]); if (strlen(b) > 16) snprintf(b, 40, "%s%s", a, s); break;   // kept short enough for the price list
     }
+    if (!home_busy && home_nm[0] && !strcmp(b, home_nm) && strlen(b) < 37) strcat(b, " \x7f");   // the house sign
     return b;
 }
 // A store's own name: its town's, a family's, or a picture word, with the kind of shop its land has.

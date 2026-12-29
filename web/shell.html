@@ -2,26 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>Grode Road</title>
 <meta name="description" content="Grode Road, a procedural driving and destruction game. Drive anywhere, find treasure, smash things. Plays in the browser and on Linux handhelds.">
 <link rel="canonical" href="https://woz.lol/groderoad/">
 <style>
-html, body { margin: 0; height: 100%; background: #000; color: #9a9; font: 13px system-ui, sans-serif; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: #000; color: #9a9; font: 13px system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #wrap { position: absolute; inset: 0 0 22px 0; display: flex; align-items: center; justify-content: center; }
-canvas { display: block; image-rendering: auto; outline: none; }
+body.touch #wrap { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.touch #keys { display: none; }
+#turn { display: none; position: absolute; inset: 0; background: #000; color: #dda; font-size: 20px; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+@media (orientation: portrait) { body.touch #turn { display: flex; } }
+canvas { display: block; image-rendering: auto; outline: none; touch-action: none; }
 #keys { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; }
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="turn">Turn your phone sideways to play.</div>
 <div id="keys">Arrows or WASD drive, Space rocket, Shift handbrake, Caps cruise, F or Y fly, Enter and \ fly up and down, - and = view, H HUD, Tab map, Esc menu. A game pad works too. Change any button in Controls.</div>
 <script>
 var Module = { canvas: document.getElementById('canvas') };
 window.addEventListener('keydown', function (e) { if ([32, 37, 38, 39, 40, 9].indexOf(e.keyCode) >= 0) e.preventDefault(); });
 document.getElementById('canvas').focus();
+// A phone or tablet: the game shows its touch buttons, the key list goes and the canvas fills the screen inside the notch.
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+window.addEventListener('touchstart', function () { document.body.classList.add('touch'); fitCanvas(); }, { passive: true });
+document.addEventListener('touchmove', function (e) { if (e.target.id === 'canvas') e.preventDefault(); }, { passive: false });
+// Full Screen in Touch Controls asks here, as the finger or key comes up, which the browser counts as the player asking.
+function wantFs() {
+  if (!window.grWantFs) return;
+  window.grWantFs = false;
+  var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (f) { try { var p = f.call(d); if (p && p.then) p.then(function () { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {}); }).catch(function () {}); } catch (e) {} }
+}
+['touchend', 'keyup', 'mouseup'].forEach(function (t) { window.addEventListener(t, wantFs); });
 function fitCanvas() {   // fill the window, from square to three times as wide as tall
-  var c = document.getElementById('canvas'), w = window.innerWidth, h = window.innerHeight - 22;
+  var wr = document.getElementById('wrap'), c = document.getElementById('canvas'), w = wr.clientWidth || window.innerWidth, h = wr.clientHeight || (window.innerHeight - 22);
   if (w > h * 3) w = h * 3;
   if (w < h) h = w;
   c.style.width = Math.floor(w) + 'px'; c.style.height = Math.floor(h) + 'px';

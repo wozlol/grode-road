@@ -15,6 +15,7 @@ static int lookup(const a11_font_t *f, uint16_t cp) {
 // The letters are kept packed (no empty rows above and below, dots end to end), this puts one back into whole rows.
 static __thread uint8_t rows[32 * 2];
 const uint8_t *a11_font_glyph(const a11_font_t *f, uint16_t cp) {
+    if (cp == 0x7F) cp = 0x2302;   // the game's one byte for the house sign beside the home town
     int i = lookup(f, cp);
     if (i < 0) i = lookup(f, '?');
     if (i < 0) return NULL;

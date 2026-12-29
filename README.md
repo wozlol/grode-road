@@ -85,7 +85,7 @@ Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up 
 
 ## Pause Menu
 
-The pause menu keeps the things you use while driving at the top. Settings opens a shorter list with World, Sky and Weather, Graphics, Controls, View and Outlines, with Back at the end.
+The pause menu is grouped the way big open world games do it. Playing comes first: Resume, Go Into Store or Land when they apply, Map, Navigator, Skip This Treasure and Back on the Road. Then My Stuff (My Collection, Found List, Rumors Heard), Car (Garage, Free Shop), Saved Games and World, Settings (Sky and Weather, Graphics, Controls, Touch Controls, View, Outlines), How to Play and Exit. Each short list has Back at the end.
 
 ## Map
 
@@ -93,7 +93,19 @@ The map opens with the car in the middle. Hold the arrows, W A S D or the D-pad 
 
 ## Navigator
 
-Navigator in the menu lists every store in reach, nearest first, each with its town and the kind of town in that town's color, and its distance in km. Pick one and a single arrow at the top points the way there, with the distance and the store's name, in place of the four nearest store arrows. It turns off when you reach the store, or pick Stop Navigating at the top of the list.
+Navigator in the menu lists every store in reach, nearest first, each with its town and the kind of town in that town's color, and its distance in km. Pick one, then Drive There or Teleport There. Drive There points a single arrow at the top the way there, with the distance and the store's name, in place of the four nearest store arrows. It turns off when you reach the store, or pick Stop Navigating at the top of the list. Teleport There puts the car in front of the store at once, for when you only want to trade. Every teleport is counted, and Teleports Used shows in Sets and Ledger.
+
+## Rumors Heard
+
+Every rumor a store tells is kept in Rumors Heard, in each store and under My Stuff in the menu, newest first: the day, the town where you heard it, the town it is about, how far that is now, and what it said. Pick one to Drive There or Teleport There. A world from before this list starts with the first rumor its home town store told.
+
+## Home Town
+
+The town where your world began always shows a little house sign beside its name, everywhere a town is named.
+
+## Touch Controls
+
+On a phone or tablet the web game shows touch buttons, and they show on any screen the moment it is touched. Driving has a stick that appears wherever your thumb lands on the left half and steers by how far you push it, Gas, Brake, Rocket, Fly, Handbrake, Menu, Map and View. A thumb can slide from Gas to Brake without lifting. Pages have a D-pad that repeats while held, A and B, X for a thing alone in a store, and + and - on the map. Touch Controls in Settings sets Auto, Always or Off (Auto hides them when you use keys or a game pad), Stick or Arrows steering, four sizes, four opacities, Gas on the right or left, a short buzz on each press, Full Screen where the browser allows it, Move Buttons to drag any driving button to a new place, and Reset Button Places. Turn the phone sideways to play.
 
 ## Saved Games
 

@@ -398,6 +398,80 @@ static int tv_find(float x, float zz) {   // the nearest store of each kind of t
     if (getenv("GR_INSTORE")) SDL_Log("towns: %d stores in reach, %d kinds", n, k);
     return k;
 }
+// a rumor a store tells on one day, about a show or sale in another town that day, true most of the time. tv_ must be found from st first
+static bool rumor_at(const Site *st, int day, int *zout, TownEv *reo) {
+    int cand[ZN_N], nc = 0;
+    for (int z = 0; z < ZN_N; z++) if (tv_has[z] && tv_km[z] > 0.05f && town_ev(&tv_site[z], day).kind) cand[nc++] = z;
+    uint32_t h = hash3(st->key, (uint32_t)day, 0x4E55u);
+    int z = -1; TownEv re = {0, 0, 0};
+    if (nc && h % 5) { z = cand[(h >> 4) % (uint32_t)nc]; re = town_ev(&tv_site[z], day); }   // true
+    else if (h % 3 == 0) {   // made up
+        int tries = 0;
+        do { z = (int)((h >> 6) + tries) % ZN_N; tries++; } while ((!tv_has[z] || tv_km[z] < 0.05f) && tries < ZN_N);
+        if (tv_has[z] && tv_km[z] >= 0.05f) { re.kind = EV_SHOW; re.cat = (int)((h >> 10) % CT_N); re.pct = 30 + (int)((h >> 14) % 4) * 10; } else z = -1;
+    }
+    if (z < 0 || !re.kind) return false;
+    *zout = z; *reo = re;
+    return true;
+}
+// ---------- Rumors Heard: every rumor a store has told, newest first, kept with the world. Only numbers are kept, the
+// names are made again from the places, so nothing typed can get in
+#define RM_MAX 80
+typedef struct { int day; float hx, hz, ax, az; uint8_t kind, cat, pct; } Rumor;
+static Rumor rm[RM_MAX];
+static int rm_n, rm_sel;
+static bool rm_loaded;
+static uint32_t rm_seed;
+static void rumor_save(void) {
+    char *b = malloc(RM_MAX * 80 + 32);
+    if (!b) return;
+    int o = snprintf(b, 32, "seed %u\n", (unsigned)wseed);
+    for (int i = 0; i < rm_n; i++) o += snprintf(b + o, 80, "%d %.0f %.0f %.0f %.0f %d %d %d\n", rm[i].day, rm[i].hx, rm[i].hz, rm[i].ax, rm[i].az, rm[i].kind, rm[i].cat, rm[i].pct);
+    blob_save("rumors", b);
+    free(b);
+}
+static void rumor_add(int day, const Site *h, const Site *a, TownEv re, bool save) {
+    for (int i = 0; i < rm_n; i++) if (rm[i].day == day && fabsf(rm[i].hx - h->x) < 1 && fabsf(rm[i].hz - h->z) < 1) return;   // heard there that day already
+    if (rm_n == RM_MAX) { memmove(rm, rm + 1, sizeof rm[0] * (RM_MAX - 1)); rm_n--; }
+    Rumor *r = &rm[rm_n++];
+    r->day = day; r->hx = h->x; r->hz = h->z; r->ax = a->x; r->az = a->z; r->kind = (uint8_t)re.kind; r->cat = (uint8_t)re.cat; r->pct = (uint8_t)re.pct;
+    if (save) rumor_save();
+}
+static bool store_nearest(float x, float z, Site *out);
+static int tv_find(float x, float zz);
+static void rumor_load(void) {
+    if (rm_loaded && rm_seed == wseed) return;   // read again for a new or loaded world
+    rm_loaded = true; rm_seed = wseed; rm_n = 0;
+    char *s = blob_load("rumors");
+    unsigned sd = 0;
+    bool mine = false;
+    if (s) {
+        char *line = strtok(s, "\n");
+        if (line && sscanf(line, "seed %u", &sd) == 1 && sd == (unsigned)wseed) mine = true;   // kept for this world, not another
+        if (mine) for (line = strtok(NULL, "\n"); line && rm_n < RM_MAX; line = strtok(NULL, "\n")) {
+            Rumor r; int k, c, p;
+            if (sscanf(line, "%d %f %f %f %f %d %d %d", &r.day, &r.hx, &r.hz, &r.ax, &r.az, &k, &c, &p) != 8) continue;
+            if (r.day < 0 || k < EV_SHOW || k > EV_SLOW || c < 0 || c >= CT_N || p < 0 || p > 100 || !isfinite(r.hx) || !isfinite(r.hz) || !isfinite(r.ax) || !isfinite(r.az) || fabsf(r.hx) > 1e7f || fabsf(r.hz) > 1e7f || fabsf(r.ax) > 1e7f || fabsf(r.az) > 1e7f) continue;   // nothing odd from a file gets in
+            r.kind = (uint8_t)k; r.cat = (uint8_t)c; r.pct = (uint8_t)p;
+            rm[rm_n++] = r;
+        }
+        free(s);
+    }
+    if (mine) return;
+    // A world from before Rumors Heard: the store of the home town, where the world began, told the same rumors then as it would now,
+    // since a rumor is made from the store and the day. Its first one goes in the list.
+    Site home;
+    if (store_nearest(ns_x(0, 0), 0, &home) && tv_find(home.x, home.z)) {
+        for (int d = 0; d <= t_day && d < 4000; d++) { int z; TownEv re; if (rumor_at(&home, d, &z, &re)) { rumor_add(d, &home, &tv_site[z], re, false); break; } }
+        if (state == ST_STORE) tv_find(st_cur.x, st_cur.z);
+    }
+    rumor_save();
+}
+static void rumor_note(const Site *st) {   // going into a store: its rumor today goes in the list
+    rumor_load();
+    int z; TownEv re;
+    if (rumor_at(st, t_day, &z, &re)) rumor_add(t_day, st, &tv_site[z], re, true);
+}
 static bool cl_look, cl_far;   // My Collection: one thing large with its worth in each town. cl_far: away from a store, priced at the nearest one
 static void store_open(const Site *st) {
     st_cur = *st;
@@ -405,7 +479,9 @@ static void store_open(const Site *st) {
     if (getenv("GR_INSTORE")) { int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS; SDL_Log("store open: %d cars of %d seen, %d things", nc, nseen, ncat); }
     st_lv = 0; memset(st_sel, 0, sizeof st_sel); st_scroll = 0; prev_it = NULL; st_view = 0; st_just = -1;
     for (int i = 0; i < ncoll; i++) coll[i].ret = false;   // only what is bought on this visit can go back
+    rumor_load();   // first, it may look up the home town's store
     tv_find(st->x, st->z);
+    rumor_note(st);
     pc.spd = 0; pc.vel = V3(0, 0, 0); pc.cruise = false;
     state = ST_STORE;
     spot_save();   // the last store is always a safe place to come back to
@@ -438,7 +514,7 @@ static int sub_items(Item **out) {   // the items of the chosen kind
 static int owned_count(const Item *it) { int n = 0; for (int i = 0; i < ncoll; i++) n += coll[i].type == it->type && coll[i].var == it->var; return n; }
 static bool pv_full;   // the store page shows an item: the whole screen is dimmed behind it in 3D, the item stays bright
 static int st_rows(void) {
-    if (st_lv == 0) return 5;
+    if (st_lv == 0) return 6;
     if (st_lv == 5) return 0;
     if (st_lv == 1) return CT_N;
     if (st_lv == 2) return nsub;
@@ -544,6 +620,7 @@ static void store_key(uint16_t c) {
             else if (*s == 1) { st_lv = 4; st_sel[3] = 0; }
             else if (*s == 2) { page_back = ST_STORE; cl_sel = 0; state = ST_COLL; }
             else if (*s == 3) st_lv = 5;
+            else if (*s == 4) { page_back = ST_STORE; rm_sel = 0; state = ST_RUMOR; }
             else store_close();
         } else if (st_lv == 1) {
             st_cat = *s; nsub = 0;
@@ -728,23 +805,14 @@ static void draw_store(void) {
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
         text(F0, b, x0, 20, DIM);
-        static const char *const H[5] = {"Buy", "Sell", "My Collection", "Sets and Ledger", "Leave"};
-        for (int r = 0; r < 5; r++) { int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar()); text(F0, H[r], x0, y, r == st_sel[0] ? GOLD : WHITE); }
-        int yy = y0 + 76;
+        static const char *const H[6] = {"Buy", "Sell", "My Collection", "Sets and Ledger", "Rumors Heard", "Leave"};
+        for (int r = 0; r < 6; r++) { int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar()); text(F0, H[r], x0, y, r == st_sel[0] ? GOLD : WHITE); }
+        int yy = y0 + 90;
         TownEv e = town_ev(&st_cur, t_day);
         if (e.kind) { char eb[64]; ev_text(e, eb, sizeof eb); text(F0, "Today Here", x0, yy, GOLD); text(F0, eb, x0, yy + 12, e.kind == EV_SLOW ? rgb565(230, 120, 110) : rgb565(150, 230, 150)); yy += 30; }
         {   // a rumor about a show or sale in another town today, true most of the time
-            int cand[ZN_N], nc = 0;
-            for (int z = 0; z < ZN_N; z++) if (tv_has[z] && tv_km[z] > 0.05f && town_ev(&tv_site[z], t_day).kind) cand[nc++] = z;
-            uint32_t h = hash3(st_cur.key, (uint32_t)t_day, 0x4E55u);
-            int z = -1; TownEv re = {0, 0, 0};
-            if (nc && h % 5) { z = cand[(h >> 4) % (uint32_t)nc]; re = town_ev(&tv_site[z], t_day); }   // true
-            else if (h % 3 == 0) {   // made up
-                int tries = 0;
-                do { z = (int)((h >> 6) + tries) % ZN_N; tries++; } while ((!tv_has[z] || tv_km[z] < 0.05f) && tries < ZN_N);
-                if (tv_has[z] && tv_km[z] >= 0.05f) { re.kind = EV_SHOW; re.cat = (int)((h >> 10) % CT_N); re.pct = 30 + (int)((h >> 14) % 4) * 10; } else z = -1;
-            }
-            if (z >= 0 && re.kind) {
+            int z; TownEv re;
+            if (rumor_at(&st_cur, t_day, &z, &re)) {
                 char eb[64], rb[64];
                 ev_text(re, eb, sizeof eb);
                 snprintf(rb, sizeof rb, "Heard %s, %.1f km, has a", town_name(tv_site[z].x, tv_site[z].z), tv_km[z]);
@@ -777,6 +845,8 @@ static void draw_store(void) {
         snprintf(b, sizeof b, "A set pays $%d once, Every Town $%d.", SET_PAY, SET_ALL_PAY);
         text(F0, b, x0, y + 12, DIM);
         lg_load();
+        snprintf(b, sizeof b, "Teleports Used: %d", settings_get("gr_tele", 0));
+        text(F0, b, RW - 8 - text_w(F0, b), y + 12, DIM);
         y += 30;
         text(F0, "Trade Ledger", x0, y, GOLD);
         if (!lg_n) text(F0, "Sell something you bought to start it.", x0, y + 12, DIM);
@@ -1151,5 +1221,53 @@ static void draw_car_page(void) {
         int lk = locked_count();
         if (lk) { snprintf(b, sizeof b, "%d more in treasure chests", lk); text_c(F0, b, RW / 2, RH - 10, DIM); }
         else text_c(F0, "Everything unlocked", RW / 2, RH - 10, DIM);
+    }
+}
+
+// ---------- the Rumors Heard page: newest first, where each was heard and what it said. Enter goes there with the Navigator
+static void draw_rumors(void) {
+    rumor_load();
+    darken(0, 0, RW, RH);
+    text_c(F1, "Rumors Heard", RW / 2, 4, GOLD);
+    char b[96];
+    snprintf(b, sizeof b, rm_n == 1 ? "1 rumor. Rumors are not always true." : "%d rumors. Rumors are not always true.", rm_n);
+    text_c(F0, b, RW / 2, 20, DIM);
+    if (!rm_n) { text_c(F0, "Stores tell rumors about other towns.", RW / 2, 60, DIM); return; }
+    if (rm_sel >= rm_n) rm_sel = rm_n - 1;
+    int y0 = 36, vis = (RH - y0 - 20) / 26, top = rm_sel - vis / 2;
+    if (top > rm_n - vis) top = rm_n - vis;
+    if (top < 0) top = 0;
+    for (int r = 0; r < vis && top + r < rm_n; r++) {
+        int i = top + r, y = y0 + r * 26;
+        const Rumor *q = &rm[rm_n - 1 - i];   // newest first
+        bool on = i == rm_sel, today = q->day == t_day;
+        if (on) gloss_rect(6, y - 2, RW - 6, y + 23, sel_bar());
+        float dx = q->ax - pc.p.x, dz = q->az - pc.p.z;
+        snprintf(b, sizeof b, "Day %d, Heard in %s", q->day, town_name(q->hx, q->hz));
+        text(F0, b, 10, y, today ? GOLD : DIM);
+        if (today) text(F0, "Today", RW - 10 - text_w(F0, "Today"), y, GOLD);
+        char eb[64];
+        TownEv e = {q->kind, q->cat, q->pct};
+        ev_text(e, eb, sizeof eb);
+        snprintf(b, sizeof b, "%s, %.1f km: %s", town_name(q->ax, q->az), sqrtf(dx * dx + dz * dz) / 1000, eb);
+        text(F0, b, 10, y + 11, on ? WHITE : rgb565(200, 200, 210));
+    }
+    if (top > 0) text_c(F0, "^", RW / 2, y0 - 10, DIM);
+    if (top + vis < rm_n) text_c(F0, "v", RW / 2, y0 + vis * 26 - 4, DIM);
+    if (KEY_HINTS) text(F0, "Enter Goes There   Esc Back", 10, RH - 12, DIM);
+    else text(F0, "A Goes There   B Back", 10, RH - 12, DIM);
+    go_pick_draw();
+}
+static void rumors_key(uint16_t c) {
+    rumor_load();
+    if (gp_on) { go_pick_key(c); return; }
+    c = wasd(c);
+    if (c == K_UP && rm_n) rm_sel = (rm_sel + rm_n - 1) % rm_n;
+    else if (c == K_DOWN && rm_n) rm_sel = (rm_sel + 1) % rm_n;
+    else if (c == K_ESC || c == K_M || c == K_LEFT) state = (state_t)page_back;
+    else if ((c == K_ENTER || c == K_SPACE) && rm_n) {   // the Navigator takes the car to that town's store
+        const Rumor *q = &rm[rm_n - 1 - rm_sel];
+        Site s;
+        if (store_nearest(q->ax, q->az, &s)) go_pick_open(&s);
     }
 }

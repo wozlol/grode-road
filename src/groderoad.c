@@ -43,6 +43,8 @@ static uint32_t entropy(void) { return esp_random() ^ (uint32_t)esp_timer_get_ti
 #include "gr_plat.h"
 #if defined(__aarch64__) && defined(__linux__)
 #define KEY_HINTS 0   // the handheld: its buttons are known, no Enter or Esc hints at the bottom of pages
+#elif defined(__EMSCRIPTEN__)
+#define KEY_HINTS (!tc_on)   // with the touch buttons showing, hints name their A, B and X like a handheld
 #else
 #define KEY_HINTS 1
 #endif
