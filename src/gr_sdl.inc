@@ -2061,7 +2061,7 @@ static void main_step(void) {
         meter_frames = 0; work_ms = 0; present_ms = 0; swap_ms = 0; t_meter = now;
         settings_flush();
     }
-    if (auto_frames > 0 && --auto_frames == 0) { save_shot(getenv("GR_SHOT")); sdl_quit = true; }
+    if (auto_frames > 0 && --auto_frames == 0) { SDL_Log("shot taken, state %d", state); save_shot(getenv("GR_SHOT")); sdl_quit = true; }
 }
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
@@ -2263,8 +2263,8 @@ int main(int argc, char **argv) {
                     for (int k = 0; k < 80; k++) veh_spawn();   // the traffic that would have passed on the way in
                     seen_update();
                     store_open(st);
-                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : *k == 'O' ? K_O : K_ESC); }
-                    SDL_Log("catalog %d things, collection %d, coins %d", ncat, ncoll, coins);
+                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : *k == 'O' ? K_O : *k == 'V' ? K_V : K_ESC); }
+                    SDL_Log("catalog %d things, collection %d, coins %d, state %d page_back %d", ncat, ncoll, coins, state, page_back);
                 }
             }
         }

@@ -169,7 +169,7 @@ static void handle_key(uint16_t c) {
             case MI_ROAD: if (!pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); cover("Roadside Assistance Arrived"); } state = ST_PLAY; break;
             case MI_HELP: state = ST_HELP; break;
             case MI_FOUND: f_page = 0; state = ST_FOUND; break;
-            case MI_COLL: cl_sel = 0; state = ST_COLL; break;
+            case MI_COLL: cl_sel = 0; cl_lv = 0; cl_look = false; state = ST_COLL; break;
             case MI_EXIT: platform_exit(); break;
             }
         }
