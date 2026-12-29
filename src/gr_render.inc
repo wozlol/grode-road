@@ -790,8 +790,8 @@ static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
             int idx = (int)(((o->id * 2654435761u) >> 8) + (uint32_t)k * 29u) % PH_N, slot = -1;
             bool neon = false;
 #ifdef SDLGL
-            if (o->type == P_STORE) { rgb_t zc = ZONE_COL[zone_at(o->x, o->z) % ZN_N]; slot = sign_slot(store_name(o->x, o->z), rgb565(18, 18, 24), rgb565(CR(zc), CG(zc), CB(zc)), rgb565(18, 18, 24)); neon = true; }
-            else if (o->type == P_GANTRY) slot = sign_slot(gantry_name(o), rgb565(0, 104, 62), 0xFFFF, 0xFFFF);
+            if (o->type == P_STORE) { rgb_t zc = ZONE_COL[zone_at(o->x, o->z) % ZN_N]; slot = sign_slot(store_name(o->x, o->z), rgb565(18, 18, 24), rgb565(CR(zc), CG(zc), CB(zc)), rgb565(18, 18, 24), q[3] / q[4]); neon = true; }
+            else if (o->type == P_GANTRY) slot = sign_slot(gantry_name(o), rgb565(0, 104, 62), 0xFFFF, 0xFFFF, q[3] / q[4]);
 #endif
             float zc = (cc[0].z + cc[2].z) * 0.5f, fg = fog_of(zc);
             float lit = 0.62f + 0.38f * fmaxf(0, vdot(nw, sunW));

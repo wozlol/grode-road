@@ -644,37 +644,62 @@ static uint32_t sg_key[SG_N], sg_used[SG_N], sg_frame = 1;
 static bool sg_dirty[SG_N];
 static PHV *sgv;
 static int sgn, sgcap;
-static int sign_slot(const char *s, uint16_t bg, uint16_t fg, uint16_t edge) {
+// A sign's words, as big as they fit on a board of this shape (aspect: width over height). Up to three lines, split between words
+// so the longest line is as short as can be. The letters are stretched to fill, a little taller than the font at most, like sign lettering.
+static int sign_slot(const char *s, uint16_t bg, uint16_t fg, uint16_t edge, float aspect) {
     uint32_t key = 2166136261u;
     for (const char *p = s; *p; p++) key = (key ^ (uint8_t)*p) * 16777619u;
-    key = hash3(key, bg, (uint32_t)fg | ((uint32_t)edge << 16)) | 1u;
+    key = hash3(key ^ (uint32_t)(aspect * 64), bg, (uint32_t)fg | ((uint32_t)edge << 16)) | 1u;
     int old = 0;
     for (int i = 0; i < SG_N; i++) { if (sg_key[i] == key) { sg_used[i] = sg_frame; return i; } if (sg_used[i] < sg_used[old]) old = i; }
     uint16_t *px = sg_px[old];
     for (int i = 0; i < SG_W * SG_H; i++) px[i] = bg;
     if (edge != bg) for (int y = 4; y < SG_H - 4; y++) for (int x = 4; x < SG_W - 4; x++) if (y < 7 || y >= SG_H - 7 || x < 7 || x >= SG_W - 7) px[y * SG_W + x] = edge;   // a thin border inside the edge
-    // the biggest letters that fit: one line, or two split at the space nearest the middle
-    int n = (int)strlen(s), cut = -1;
-    for (int i = 0; i < n; i++) if (s[i] == ' ' && (cut < 0 || abs(i - n / 2) < abs(cut - n / 2))) cut = i;
-    const a11_font_t *fonts[2] = {F3, F1};
-    int best_h = 0, bf = 1, bs = 1, blines = 1;
-    for (int fi = 0; fi < 2; fi++) for (int lines = 1; lines <= (cut >= 0 ? 2 : 1); lines++) {
-        const a11_font_t *f = fonts[fi];
-        int len = lines == 1 ? n : (cut > n - cut - 1 ? cut : n - cut - 1);
-        for (int sc = 4; sc >= 1; sc--) if (len * f->w * sc <= SG_W - 28 && f->h * sc * lines + (lines - 1) * 6 <= SG_H - 22) { if (f->h * sc > best_h) { best_h = f->h * sc; bf = fi; bs = sc; blines = lines; } break; }
+    if (aspect < 0.3f) aspect = 0.3f;
+    float yk = SG_H * aspect / SG_W;   // texture rows for one unit of height, where one unit of width is one texture column
+    float mg = edge != bg ? 14 : 4, VW = SG_W - mg * 2, VH = SG_H / yk - mg * 2 / yk;   // the room for letters, in width units
+    const a11_font_t *f = F3;
+    int n = (int)strlen(s), sp[32], ns = 0;
+    for (int i = 0; i < n && ns < 32; i++) if (s[i] == ' ') sp[ns++] = i;
+    int best_cut[2] = {-1, -1}, best_lines = 1; float best_h = 0, best_w = 0;
+    for (int lines = 1; lines <= 3 && lines <= ns + 1; lines++) {
+        int ca, cb;   // try every split into this many lines
+        for (ca = lines > 1 ? 0 : -1; ca < (lines > 1 ? ns : 0); ca++) for (cb = lines > 2 ? ca + 1 : -1; cb < (lines > 2 ? ns : 0); cb++) {
+            int st[3], en[3];
+            st[0] = 0;
+            if (lines == 1) en[0] = n;
+            else if (lines == 2) { en[0] = sp[ca]; st[1] = sp[ca] + 1; en[1] = n; }
+            else { en[0] = sp[ca]; st[1] = sp[ca] + 1; en[1] = sp[cb]; st[2] = sp[cb] + 1; en[2] = n; }
+            int ml = 0;
+            for (int l = 0; l < lines; l++) if (en[l] - st[l] > ml) ml = en[l] - st[l];
+            if (ml <= 0) continue;
+            float cw = VW / ml, gap = VH * 0.08f, ch = (VH - gap * (lines - 1)) / lines;
+            float tall = cw * f->h / f->w * 1.35f;   // letters no taller than this for their width
+            if (ch > tall) ch = tall;
+            if (cw > ch * f->w / f->h * 1.1f) cw = ch * f->w / f->h * 1.1f;   // nor much wider than the font
+            if (ch > best_h + 0.01f) { best_h = ch; best_w = cw; best_lines = lines; best_cut[0] = ca; best_cut[1] = cb; }
+        }
     }
-    const a11_font_t *f = fonts[bf];
-    int sc = bs, lh = f->h * sc, ytop = (SG_H - lh * blines - (blines - 1) * 6) / 2;
-    for (int ln = 0; ln < blines; ln++) {
-        int a = blines == 1 ? 0 : ln == 0 ? 0 : cut + 1, e = blines == 1 ? n : ln == 0 ? cut : n, len = e - a;
-        int x0 = (SG_W - len * f->w * sc) / 2, y0 = ytop + ln * (lh + 6);
+    int st[3] = {0, 0, 0}, en[3] = {n, n, n};
+    if (best_lines >= 2) { en[0] = sp[best_cut[0]]; st[1] = sp[best_cut[0]] + 1; en[1] = n; }
+    if (best_lines == 3) { en[1] = sp[best_cut[1]]; st[2] = sp[best_cut[1]] + 1; en[2] = n; }
+    float gap = VH * 0.08f, tot = best_h * best_lines + gap * (best_lines - 1), y0 = (SG_H / yk - tot) * 0.5f;
+    for (int l = 0; l < best_lines; l++) {
+        int len = en[l] - st[l];
+        float x0 = (SG_W - len * best_w) * 0.5f, ly = y0 + l * (best_h + gap);
+        int ty0 = (int)(ly * yk), ty1 = (int)((ly + best_h) * yk);
         for (int i = 0; i < len; i++) {
-            const uint8_t *g = a11_font_glyph(f, (uint8_t)s[a + i]);
+            const uint8_t *g = a11_font_glyph(f, (uint8_t)s[st[l] + i]);
             if (!g) continue;
-            for (int r = 0; r < f->h; r++) {
+            int tx0 = (int)(x0 + i * best_w), tx1 = (int)(x0 + (i + 1) * best_w);
+            for (int yy = ty0; yy < ty1; yy++) {
+                if ((unsigned)yy >= SG_H) continue;
+                int r = (yy - ty0) * f->h / (ty1 - ty0 > 0 ? ty1 - ty0 : 1);
                 uint16_t bits = f->row_bytes == 1 ? (uint16_t)(g[r] << 8) : (uint16_t)((g[r * 2] << 8) | g[r * 2 + 1]);
-                for (int c = 0; c < f->w; c++) if (bits & (0x8000 >> c))
-                    for (int dy = 0; dy < sc; dy++) for (int dx = 0; dx < sc; dx++) { int xx = x0 + (i * f->w + c) * sc + dx, yy = y0 + r * sc + dy; if ((unsigned)xx < SG_W && (unsigned)yy < SG_H) px[yy * SG_W + xx] = fg; }
+                for (int xx = tx0; xx < tx1; xx++) {
+                    int c = (xx - tx0) * f->w / (tx1 - tx0 > 0 ? tx1 - tx0 : 1);
+                    if ((bits & (0x8000 >> c)) && (unsigned)xx < SG_W) px[yy * SG_W + xx] = fg;
+                }
             }
         }
     }

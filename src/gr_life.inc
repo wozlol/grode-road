@@ -678,6 +678,14 @@ static void sg_seg(float u1, float v1, float u2, float v2, float th, rgb_t col) 
 static void sg_ring(int n, float ru, float rv, float a0, float th, rgb_t col) {
     for (int i = 0; i < n; i++) { float a = a0 + 6.2832f * i / n, b = a0 + 6.2832f * (i + 1) / n; sg_seg(cosf(a) * ru, sinf(a) * rv, cosf(b) * ru, sinf(b) * rv, th, col); }
 }
+static void sg_ring_at(float cu, float cv, int n, float ru, float rv, float a0, float th, rgb_t col) {
+    for (int i = 0; i < n; i++) { float a = a0 + 6.2832f * i / n, b = a0 + 6.2832f * (i + 1) / n; sg_seg(cu + cosf(a) * ru, cv + sinf(a) * rv, cu + cosf(b) * ru, cv + sinf(b) * rv, th, col); }
+}
+static void sg_rect(float fx, float fy, float cut, float th, rgb_t col) {   // a tube round the board's edge, its corners cut by cut
+    sg_seg(-fx + cut, fy, fx - cut, fy, th, col); sg_seg(-fx + cut, -fy, fx - cut, -fy, th, col);
+    sg_seg(-fx, fy - cut, -fx, -fy + cut, th, col); sg_seg(fx, fy - cut, fx, -fy + cut, th, col);
+    if (cut > 0) { sg_seg(-fx, fy - cut, -fx + cut, fy, th, col); sg_seg(fx - cut, fy, fx, fy - cut, th, col); sg_seg(-fx, -fy + cut, -fx + cut, -fy, th, col); sg_seg(fx - cut, -fy, fx, -fy + cut, th, col); }
+}
 // Upscale buildings: glass towers, stepped towers with a crown, twin slabs joined high up, and low glass fronted shops
 // with a garden on the roof. Run-down buildings: brick walk-ups with a fire escape and boarded windows, warehouses with
 // a sawtooth roof, corner shops with a faded awning and a shutter, and narrow row houses with front steps.
@@ -921,17 +929,18 @@ static void build_stores(void) {
         }
         float bw = shape == 0 ? R * 3.4f : R * 2.4f, bh = shape == 0 ? R * 2.2f : R * 2.4f;
         PR(M_BOX, bw, bh, 0.12f, sg_x, sg_y, sg_z, sg_yaw, 0, 0, dark);   // the board behind the tubes
-        float th = 0.16f;
+        // A neon tube frames the board and the name fills the inside, like a real store sign. Each shape adds its own touch round the frame
+        float th = 0.16f, fx = bw * 0.5f - 0.15f, fy = bh * 0.5f - 0.15f, in = 0.24f;
         switch (shape) {
-        case 0: sg_seg(-R * 1.6f, -R, R * 1.6f, -R, th, nc); sg_seg(R * 1.6f, -R, R * 1.6f, R, th, nc); sg_seg(R * 1.6f, R, -R * 1.6f, R, th, nc); sg_seg(-R * 1.6f, R, -R * 1.6f, -R, th, nc); break;
-        case 1: sg_ring(14, R, R, 0, th, nc); break;
-        case 2: for (int i = 0; i < 10; i++) { float a = 1.5708f + 6.2832f * i / 10, b = 1.5708f + 6.2832f * (i + 1) / 10, ra = i & 1 ? R * 0.45f : R, rb = i & 1 ? R : R * 0.45f; sg_seg(cosf(a) * ra, sinf(a) * ra, cosf(b) * rb, sinf(b) * rb, th, nc); } break;
-        case 3: sg_ring(4, R * 1.15f, R, 0, th, nc); break;
-        case 4: sg_seg(0, R, 0, -R, th, nc); sg_seg(-R * 0.7f, -R * 0.3f, 0, -R, th, nc); sg_seg(R * 0.7f, -R * 0.3f, 0, -R, th, nc); break;   // an arrow pointing down at the door
-        default: sg_ring(8, R, R, 0.3927f, th, nc); break;
+        case 0: sg_rect(fx, fy, 0, th, nc); break;
+        case 1: sg_rect(fx, fy, 0, th, nc); sg_rect(fx - 0.26f, fy - 0.26f, 0, th * 0.7f, nc); in = 0.48f; break;   // a double line
+        case 2: sg_rect(fx, fy, 0, th, nc); for (int i = 0; i < 10; i++) { float a = 1.5708f + 6.2832f * i / 10, b = 1.5708f + 6.2832f * (i + 1) / 10, ra = i & 1 ? 0.25f : 0.55f, rb = i & 1 ? 0.55f : 0.25f; sg_seg(cosf(a) * ra, fy + 0.6f + sinf(a) * ra, cosf(b) * rb, fy + 0.6f + sinf(b) * rb, th, nc); } break;   // a star on top
+        case 3: sg_rect(fx, fy, 0, th, nc); sg_ring_at(-fx - 0.55f, 0, 4, 0.45f, 0.6f, 0, th, nc); sg_ring_at(fx + 0.55f, 0, 4, 0.45f, 0.6f, 0, th, nc); break;   // diamonds at the ends
+        case 4: sg_rect(fx, fy, 0, th, nc); sg_seg(0, -fy - 0.2f, 0, -fy - 1.4f, th, nc); sg_seg(-0.5f, -fy - 0.9f, 0, -fy - 1.4f, th, nc); sg_seg(0.5f, -fy - 0.9f, 0, -fy - 1.4f, th, nc); break;   // an arrow down at the door
+        default: sg_rect(fx, fy, 0.5f, th, nc); in = 0.34f; break;   // cut corners
         }
-        {   // the store's name across the board, both sides
-            float hw2 = (shape == 0 ? R * 1.6f : R * 1.18f), hh2 = hw2 / 4, nx = sinf(sg_yaw), nz = cosf(sg_yaw);
+        {   // the store's name filling the board inside the frame, both sides
+            float hw2 = fx - in, hh2 = fy - in, nx = sinf(sg_yaw), nz = cosf(sg_yaw);
             lib_photo(sg_x + nx * 0.1f, sg_y, sg_z + nz * 0.1f, hw2, hh2, sg_yaw);
             lib_photo(sg_x - nx * 0.1f, sg_y, sg_z - nz * 0.1f, hw2, hh2, sg_yaw + PI_F);
         }

@@ -83,10 +83,23 @@ static void item_name(Item *it) {
         snprintf(it->name, sizeof it->name, "%s%s%s %s", sz, sz[0] ? " " : "", color_word(c), TY_NAME[it->type]);
     }
 }
-// what a store pays: more for things from far off, more again from another zone
+// Each store's own trade, made from its place so it never changes: one kind of thing it sells cheap, and one kind of town
+// whose things it pays extra for. Plus a trend that changes each week: one kind of thing it pays more or less for that week.
+typedef struct { int cheap_cat, cheap_pct, fan_zone, fan_pct, wk_cat, wk_pct; } Trade;
+static Trade trade_of(const Site *st, int day) {
+    Trade t;
+    uint32_t h = hash3(st->key, wseed, 0x7A0Eu), w = hash3(st->key, (uint32_t)(day / 7), wseed + 0x3EEu);
+    t.cheap_cat = (int)(h % CT_N); t.cheap_pct = 10 + (int)((h >> 4) % 4) * 5;
+    t.fan_zone = (int)((h >> 8) % ZN_N); if (t.fan_zone == st->zone) t.fan_zone = (t.fan_zone + 3) % ZN_N;
+    t.fan_pct = 20 + (int)((h >> 12) % 3) * 10;
+    t.wk_cat = (int)(w % CT_N); t.wk_pct = (w >> 4) % 2 ? 15 + (int)((w >> 6) % 3) * 5 : -(15 + (int)((w >> 6) % 3) * 5);
+    return t;
+}
+// what a store pays: more for things from far off, more again from another zone, and its own liking for one kind of town
 static int sell_price(const Item *it, const Site *st) {
     float km = sqrtf((it->ox - st->x) * (it->ox - st->x) + (it->oz - st->z) * (it->oz - st->z)) / 1000;
-    float k = 0.6f * (1 + fminf(3, km * 0.3f)) * (it->zone != st->zone ? 1.5f : 1);
+    Trade tr = trade_of(st, 0);
+    float k = 0.6f * (1 + fminf(3, km * 0.3f)) * (it->zone != st->zone ? 1.5f : 1) * (it->zone == tr.fan_zone ? 1 + tr.fan_pct / 100.0f : 1);
     int v = (int)(item_value(it) * k);
     return v / 5 * 5;
 }
@@ -123,6 +136,7 @@ static int buy_at(const Item *it, const Site *st, int day) {   // what this stor
     TownEv e = town_ev(st, day);
     float v = (float)item_value(it);
     if (e.kind == EV_SALE && e.cat == it->cat) v *= 1 - e.pct / 100.0f;
+    { Trade tr = trade_of(st, day); if (tr.cheap_cat == it->cat) v *= 1 - tr.cheap_pct / 100.0f; }   // the kind it always sells cheap
     return round_price(v);
 }
 // Wanted: some stores want one kind of thing from one kind of town for three days, and pay more for it. Nearby stores tell of it.
@@ -139,6 +153,7 @@ static int sell_at(const Item *it, const Site *st, int day) {   // what this sto
     TownEv e = town_ev(st, day);
     float v = (float)sell_price(it, st);
     { int wc, wz, wp; if (wanted_at(st, day, &wc, &wz, &wp) && wc == it->cat && wz == it->zone) v *= 1 + wp / 100.0f; }
+    { Trade tr = trade_of(st, day); if (tr.wk_cat == it->cat) v *= 1 + tr.wk_pct / 100.0f; }   // this week's trend
     if (e.cat == it->cat) { if (e.kind == EV_SHOW) v *= 1 + e.pct / 100.0f; else if (e.kind == EV_SLOW) v *= 1 - e.pct / 100.0f; }
     return (int)v / 5 * 5;
 }
@@ -1408,14 +1423,17 @@ static bool nav_hint(const Site *st, char *b, size_t n, uint16_t *col) {
     *col = rgb565(150, 230, 150);
     if (nb == 1) { snprintf(b, n, "Best for your %s", coll[first].name); return true; }
     if (nb > 1) { snprintf(b, n, "Best for %d of your things", nb); return true; }
-    char tip[4][64]; int nt = 0;
+    char tip[6][64]; int nt = 0;
     TownEv e = town_ev(st, t_day);
     if (e.kind == EV_SALE) snprintf(tip[nt++], 64, "%s %d%% off today", CT_ONE[e.cat], e.pct);
     else if (e.kind == EV_SHOW) snprintf(tip[nt++], 64, "Pays %d%% more for %s today", e.pct, CT_ONE[e.cat]);
     else if (e.kind == EV_SLOW) snprintf(tip[nt++], 64, "Pays %d%% less for %s today", e.pct, CT_ONE[e.cat]);
     int wc, wz, wp;
     if (wanted_at(st, t_day, &wc, &wz, &wp)) snprintf(tip[nt++], 64, "Wants %s %s, pays %d%% more", ZONE_NAME[wz], CT_ONE[wc], wp);
-    snprintf(tip[nt++], 64, "Good place to buy %s things", ZONE_NAME[st->zone]);
+    Trade tr = trade_of(st, t_day);
+    snprintf(tip[nt++], 64, "%s always %d%% cheaper here", CT_ONE[tr.cheap_cat], tr.cheap_pct);
+    snprintf(tip[nt++], 64, "Pays %d%% extra for %s things", tr.fan_pct, ZONE_NAME[tr.fan_zone]);
+    snprintf(tip[nt++], 64, tr.wk_pct > 0 ? "Pays %d%% more for %s this week" : "Pays %d%% less for %s this week", abs(tr.wk_pct), CT_ONE[tr.wk_cat]);
     int pick = (int)(hash3(st->key, (uint32_t)t_day, 0x71Bu) % (uint32_t)nt);   // a different tip on different days
     snprintf(b, n, "%s", tip[pick]);
     *col = rgb565(200, 200, 210);
