@@ -1,5 +1,5 @@
 // ---------- stores: a catalog of what was made around each store, to buy, sell and collect. Included by groderoad.c.
-typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; int32_t paid; bool ret; uint8_t rare; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought. paid: what it was bought for, 0 not known. ret: bought on this visit, so it can go back for what was paid
+typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; int32_t paid; bool ret; uint8_t rare, gone; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought. paid: what it was bought for, 0 not known. ret: bought on this visit, so it can go back for what was paid
 enum { CT_CARS, CT_ANIMALS, CT_BUILDINGS, CT_ASSORTED, CT_N };
 static const char *const CT_NAME[CT_N] = {"Cars", "Animals", "Buildings", "Assorted"};
 #define IT_CAR 200   // item types from here up are vehicle kinds
@@ -406,12 +406,14 @@ static void store_catalog(void) {   // everything made around the store, each lo
         if (item_cat(o->type) < 0) continue;
         float dx = o->x - st_cur.x, dz = o->z - st_cur.z;
         if (dx * dx + dz * dz > 1400 * 1400) continue;   // each thing is sold at the store nearest to its patch of land
+        int gone = 0;   // 1 blown up, 2 ran off: it shows but cannot be bought until it is back
+        if (!o->alive) { int r = dead_reason(o->id); gone = r == 1 ? 2 : 1; }
         bool dup = false;
-        for (int j = 0; j < ncat && !dup; j++) dup = cat_it[j].type == o->type && cat_it[j].var == o->var;
+        for (int j = 0; j < ncat && !dup; j++) if (cat_it[j].type == o->type && cat_it[j].var == o->var) { dup = true; if (!gone) cat_it[j].gone = 0; }   // one still standing is enough
         if (dup) continue;
         Item *it = &cat_it[ncat++];
         memset(it, 0, sizeof *it);
-        it->type = o->type; it->var = o->var; it->cat = (uint8_t)item_cat(o->type);
+        it->type = o->type; it->var = o->var; it->cat = (uint8_t)item_cat(o->type); it->gone = (uint8_t)gone;
         it->zone = (uint8_t)st_cur.zone; it->ox = st_cur.x; it->oz = st_cur.z;
         item_name(it);
     }
@@ -602,7 +604,7 @@ static void coll_remove(int i) {   // gone from My Collection, the car being dri
 static int bundle_items(Item **out) {   // the ones not had yet, or with bd_own your own of that kind
     int n = 0;
     if (bd_own) { for (int i = 0; i < ncoll && n < 200; i++) if (coll[i].cat == bd_cat && (bd_type < 0 || coll[i].type == bd_type)) out[n++] = &coll[i]; return n; }
-    for (int i = 0; i < ncat && n < 200; i++) { Item *it = &cat_it[i]; if (it->cat != bd_cat || (bd_type >= 0 && it->type != bd_type) || owned_count(it)) continue; bool dup = false; for (int j = 0; j < n; j++) dup |= out[j]->type == it->type && out[j]->var == it->var; if (!dup) out[n++] = it; }
+    for (int i = 0; i < ncat && n < 200; i++) { Item *it = &cat_it[i]; if (it->cat != bd_cat || (bd_type >= 0 && it->type != bd_type) || owned_count(it) || it->gone) continue; bool dup = false; for (int j = 0; j < n; j++) dup |= out[j]->type == it->type && out[j]->var == it->var; if (!dup) out[n++] = it; }
     return n;
 }
 static void bundle_buy(void) {
@@ -631,6 +633,7 @@ static void store_buy(const Item *it) {
     int p = buy_at(it, &st_cur, t_day);
     char b[48];
     if (owned_count(it)) { pop("You Already Have One"); return; }   // one of each thing
+    if (it->gone) { pop(it->gone == 2 ? "It Ran Off, Back Later" : "It Was Blown Up, Back Later"); return; }
     if (ncoll >= NCOLL) { pop("Collection Is Full"); return; }
     if (coins < p) { snprintf(b, sizeof b, "Needs $%d More", p - coins); pop(b); return; }
     coins -= p; settings_set("gr_coins", coins);
@@ -826,11 +829,12 @@ static void row_item(int i, int x0, int x1, int y, bool on) {
     if (it->rare) gold_frame(x0 - 3, y - 2, x1 + 3, y + 11);
     char nm[28]; snprintf(nm, sizeof nm, "%s", it->name);
     int fit = (x1 - text_w(F0, "$00000") - 12 - text_w(F0, "+000%") - 10 - x0) / F0->w;   // a long name is cut short before the marks
-    if (owned_count(it)) fit = (x1 - text_w(F0, "You Have It") - 6 - x0) / F0->w;
+    if (owned_count(it) || it->gone) fit = (x1 - text_w(F0, "You Have It") - 6 - x0) / F0->w;
     if (fit > 0 && fit < (int)sizeof nm && (int)strlen(nm) > fit) nm[fit] = 0;
     text(F0, nm, x0, y, on || it->rare ? GOLD : WHITE);
     int p = buy_at(it, &st_cur, t_day);
     if (owned_count(it)) { text(F0, "You Have It", x1 - text_w(F0, "You Have It"), y, DIM); return; }   // one of each
+    if (it->gone) { const char *g = it->gone == 2 ? "Ran Off" : "Blown Up"; text(F0, g, x1 - text_w(F0, g), y, rgb565(230, 120, 110)); return; }
     snprintf(b, sizeof b, "$%d", p);
     int px = x1 - text_w(F0, "$00000");
     text(F0, b, x1 - text_w(F0, b), y, coins >= p ? rgb565(150, 230, 150) : rgb565(220, 110, 100));

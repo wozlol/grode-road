@@ -518,7 +518,7 @@ static void prize_take(Obj *o) {
 #define NFLEE 24
 static struct { Obj *o; uint32_t id; float t, dx, dz, top; } flee[NFLEE];
 static int flee_find(const Obj *o) { for (int g = 0; g < NFLEE; g++) if (flee[g].o == o && flee[g].id == o->id) return g; return -1; }
-static void flee_drop(int g) { if (flee[g].o) mark_dead(flee[g].id); flee[g].o = NULL; }   // out of sight: not back in its old spot later
+static void flee_drop(int g) { if (flee[g].o) mark_dead_why(flee[g].id, 1); flee[g].o = NULL; }   // out of sight: not back in its old spot later
 static void animal_flee(Obj *o, v3 from) {
     int g = flee_find(o);
     if (g < 0) {

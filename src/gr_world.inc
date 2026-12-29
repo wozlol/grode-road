@@ -989,7 +989,10 @@ static uint32_t dead_ids[NDEAD];
 static int dead_n, dead_pos;
 static uint32_t dead_seed;   // the world the list belongs to: another world starts with nothing destroyed
 static void dead_check(void) { if (dead_seed != wseed) { dead_seed = wseed; dead_n = dead_pos = 0; } }
-static void mark_dead(uint32_t id) { dead_check(); dead_ids[dead_pos] = id; dead_pos = (dead_pos + 1) % NDEAD; if (dead_n < NDEAD) dead_n++; }
+static uint8_t dead_why[NDEAD];   // 0 blown up, 1 ran off
+static void mark_dead_why(uint32_t id, int why) { dead_check(); dead_ids[dead_pos] = id; dead_why[dead_pos] = (uint8_t)why; dead_pos = (dead_pos + 1) % NDEAD; if (dead_n < NDEAD) dead_n++; }
+static void mark_dead(uint32_t id) { mark_dead_why(id, 0); }
+static int dead_reason(uint32_t id) { dead_check(); for (int i = 0; i < dead_n; i++) if (dead_ids[i] == id) return dead_why[i]; return -1; }   // -1 still there, it comes back once the list moves past it
 static bool is_dead(uint32_t id) { dead_check(); for (int i = 0; i < dead_n; i++) if (dead_ids[i] == id) return true; return false; }
 static inline Chunk *chunk_slot(int cx, int cz) { return &chunks[(cz & (CHN - 1)) * CHN + (cx & (CHN - 1))]; }
 
