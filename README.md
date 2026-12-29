@@ -79,6 +79,14 @@ Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying h
 
 Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
+## Fly Speed
+
+Fly Speed on the Car Tuning page sets how fast the car flies: 70 mph, A-10 Thunderbolt II 440 mph, F-86 Sabre 690 mph, F-35 Lightning II 1,200 mph, F-15 Eagle 1,650 mph, or SR-71 Blackbird 2,200 mph. At the jet speeds small things break apart as you fly through them. Buildings and big rocks still stop you, so climb above them.
+
+## Coverage
+
+Wreck the car and an insurance claim is filed, with a replacement car on the road a few seconds later. Sink under water and the free water recovery policy brings it back. Back on the Road calls roadside assistance, and breaking free of a saucer pays out the alien abduction rider.
+
 ## Saucers
 
 Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. The HUD says Saucer Has You while it carries you. It carries you about 30 m up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down for a big score.

@@ -197,7 +197,7 @@ static void draw_hud(void) {
     fill_rect(4, RH - 8, 4 + w + 2, RH - 3, rgb565(34, 34, 42));      // the empty part, dark
     gloss_rect(5, RH - 7, 5 + fill, RH - 4, hc);
     if (msg_t > 0) text_c(F1, msg, RW / 2, 40, msg_t > 0.3f || ((int)(msg_t * 20) & 1) ? WHITE : DIM);
-    if (pc.dead) { snprintf(b, sizeof b, "Back on the road in %d", (int)(4.99f - pc.dead_t)); text_c(F0, b, RW / 2, RH - 30, WHITE); }
+    if (pc.dead) { snprintf(b, sizeof b, "Replacement Car Arriving in %d", (int)(4.99f - pc.dead_t)); text_c(F0, b, RW / 2, RH - 30, WHITE); }
 }
 
 // ---------- the garage, which is also the start screen. It shows the same menu as the pause menu, without the driving rows.
@@ -484,7 +484,8 @@ static const char *const SLIDE_NAME[4] = {"Short", "Normal", "Long", "Endless"};
 static const char *const TOUGH_NAME[5] = {"Fragile", "Normal", "Tough", "Tank", "Unbreakable"};
 static const char *const AIR_NAME[3] = {"Off", "Some", "Full"};
 static const char *const ROCKET_NAME[4] = {"Slow", "Normal", "Fast", "Rapid"};
-#define SROW_N (TU_N + 1)   // Preset, then one row for each number
+#define SROW_N (TU_N + 2)   // Preset, one row for each number, then Fly Speed
+#define SROW_FLY (TU_N + 1)
 static void tune_save(void) {
     settings_set("gr_tp", tune_preset);
     for (int i = 0; i < TU_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_t%d", i); settings_set(k, tune[i]); }
@@ -493,8 +494,11 @@ static void tune_load(void) {
     tune_preset = settings_get("gr_tp", 0);
     if (tune_preset < 0 || tune_preset > NPRESET) tune_preset = 0;
     for (int i = 0; i < TU_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_t%d", i); int v = settings_get(k, tune[i]); tune[i] = v < 0 || v >= TU_COUNT[i] ? tune[i] : v; }
+    fly_sp = settings_get("gr_flysp", 0); if (fly_sp < 0 || fly_sp >= NFLYSP) fly_sp = 0;
+    if (getenv("GR_FLYSP")) fly_sp = atoi(getenv("GR_FLYSP")) % NFLYSP;   // test: this Fly Speed
 }
 static void shop_step(int dir) {
+    if (s_row == SROW_FLY) { fly_sp = (fly_sp + dir + NFLYSP) % NFLYSP; settings_set("gr_flysp", fly_sp); return; }
     if (s_row == 0) {
         int p = tune_preset >= NPRESET ? (dir > 0 ? 0 : NPRESET - 1) : (tune_preset + dir + NPRESET) % NPRESET;
         tune_preset = p;
@@ -509,7 +513,7 @@ static void shop_step(int dir) {
 static void draw_shop(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Car Tuning", RW / 2, 4, GOLD);
-    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate"};
+    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Fly Speed"};
     for (int r = 0; r < SROW_N; r++) {
         char v[32], b[40];
         int i = r - 1;
@@ -521,7 +525,9 @@ static void draw_shop(void) {
         else if (i == TU_SLIDE) snprintf(v, sizeof v, "%s", SLIDE_NAME[tune[i]]);
         else if (i == TU_TOUGH) snprintf(v, sizeof v, "%s", TOUGH_NAME[tune[i]]);
         else if (i == TU_AIR) snprintf(v, sizeof v, "%s", AIR_NAME[tune[i]]);
-        else snprintf(v, sizeof v, "%s", ROCKET_NAME[tune[i]]);
+        else if (i == TU_ROCKET) snprintf(v, sizeof v, "%s", ROCKET_NAME[tune[i]]);
+        else if (fly_sp == 0) snprintf(v, sizeof v, "70 mph");
+        else snprintf(v, sizeof v, "%s, %d mph", FLY_NAME[fly_sp], (int)FLY_MPH[fly_sp]);
         int y = 24 + r * 12;
         uint16_t col = r == s_row ? GOLD : WHITE;
         text(F0, RN[r], 10, y, col);

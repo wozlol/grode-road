@@ -460,7 +460,7 @@ static void player_explode(void) {
     fireball(vadd(pc.p, V3(0, 1, 0)), 1.8f);
     pc.dead = true; pc.dead_t = 0;
     flash = 1.0f; shake = 1.0f;
-    say("Wrecked");
+    say("Insurance Policy Claim Filed");
     if (mayhem > best_mayhem) { best_mayhem = mayhem; settings_set("gr_best", best_mayhem); }
 }
 static void hurt(float d) {
@@ -1365,10 +1365,10 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
         pc.pitch += (tp - pc.pitch) * (1 - expf(-10 * dt));
         pc.roll += (tr - pc.roll) * (1 - expf(-10 * dt));
     }
-    if (wd > 0.4f) {
+    if (wd > 0.4f && pc.p.y < -0.6f) {   // really under the water, not jumping or on a bridge over it
         pc.water_t += dt;
         if (fabsf(vf) > 3 && frand() < dt * 30) prt_add(PK_SPLASH, vadd(pc.p, vmul(f, 2.2f)), V3(frange(-3, 3), frange(3, 7), frange(-3, 3)), 0.4f, 0.8f);
-        if (pc.water_t > 2.5f) { say("Splash"); respawn(); return; }
+        if (pc.water_t > 2.5f) { say("Free Water Recovery Policy"); respawn(); return; }
     } else pc.water_t = 0;
     if (!pc.onroad && !pc.air && fabsf(vf) > 8 && frand() < dt * 14) prt_add(PK_DUST, vsub(pc.p, vmul(f, 2.2f)), V3(frange(-1, 1), frange(0.5f, 1.5f), frange(-1, 1)), 0.9f, 0.9f);
     collide_objects();
@@ -1432,6 +1432,7 @@ static float top_near(float x, float z, float r) {
 }
 static void ufo_release(void) {   // the car drops at normal speed, and that landing does no harm
     pc.air = true; pc.vy = 0; soft_land = true;
+    if (ufo_holds()) say("Alien Abduction Rider Paid Out");
     ufo.st = UF_LEAVE; ufo.t = 0;
 }
 static void ufo_wake(void) {
@@ -1550,9 +1551,15 @@ static void fly_toggle(void) {
         pc.air = true; pc.vy = fly.vy * 0.3f; soft_land = true;
     }
 }
+// Fly Speed on the Car Tuning page: top speeds in the air, named for famous American jets of about that speed. Kept apart from the presets
+#define NFLYSP 6
+static const float FLY_MPH[NFLYSP] = {70, 440, 690, 1200, 1650, 2200};
+static const char *const FLY_NAME[NFLYSP] = {"Hover", "A-10 Thunderbolt II", "F-86 Sabre", "F-35 Lightning II", "F-15 Eagle", "SR-71 Blackbird"};
+static int fly_sp;
 static void fly_update(float dt, float pitch_in, float roll_in, float climb, float sink) {
+    float fs = FLY_MPH[fly_sp] / 70.0f;   // 70 mph is the first, the others are this many times faster
     float k = fminf(1, dt * 3);
-    if (pc.cruise && pitch_in == 0) pitch_in = clampf(pc.cruise_v / 31.5f, -1, 1);   // cruise tips the nose just enough to hold its speed, Up and Down still take over
+    if (pc.cruise && pitch_in == 0) pitch_in = clampf(pc.cruise_v / (31.5f * fs), -1, 1);   // cruise tips the nose just enough to hold its speed, Up and Down still take over
     pc.pitch += (-pitch_in * 0.45f - pc.pitch) * k;
     // Hovering still, Left and Right turn on the spot like the car on the ground, with the same roll as a moving turn.
     // Moving at all, they roll, slide and bank into a turn exactly as before.
@@ -1560,7 +1567,7 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
     static float yr;
     pc.roll += (roll_in * 0.6f - pc.roll) * k;
     v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw)), r = V3(f.z, 0, -f.x);
-    fly.vf += (-pc.pitch * 70 - fly.vf) * fminf(1, dt * 1.2f);
+    fly.vf += (-pc.pitch * 70 * fs - fly.vf) * fminf(1, dt * (fs > 1 ? 0.8f : 1.2f));
     fly.vs += (pc.roll * 18 * (1 - hov) - fly.vs) * fminf(1, dt * 1.5f);
     fly.vy += ((climb - sink) * 9 - fly.vy) * fminf(1, dt * 2.5f);
     yr += (roll_in * 0.9f * hov - yr) * (1 - expf(-9 * dt));   // the same turn rate as turning on the spot on the ground
@@ -1583,6 +1590,7 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
             const Model *md = &lib[o->type][o->var];
             float rad = (PT[o->type].crad > 0 ? PT[o->type].crad : md->rad * 0.8f) * o->sc + 1.2f, ex = pc.p.x - o->x, ez = pc.p.z - o->z, d2 = ex * ex + ez * ez;
             if (d2 > rad * rad || pc.p.y > obj_top(o) - 0.3f || above_roof(o, pc.p.y) || pc.p.y < o->y - 1) continue;   // only what is really as high as the car
+            if (fs > 1 && (PT[o->type].cls == 0 || PT[o->type].cls == 1 || is_animal(o->type))) { obj_destroy((Obj *)o, pc.p, fminf(30, fabsf(fly.vf) * 0.1f)); continue; }   // at jet speeds small things break apart, animals run off, buildings still stop it
             float d = sqrtf(d2) + 1e-3f;
             pc.p.x = o->x + ex / d * rad; pc.p.z = o->z + ez / d * rad;
             float into = (pc.vel.x * -ex + pc.vel.z * -ez) / d;

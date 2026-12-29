@@ -123,7 +123,7 @@ static void handle_key(uint16_t c) {
     case ST_PLAY:
         if (c == K_ESC || c == K_M) { state = ST_MENU; m_sel = 0; m_sub = 0; spot_save(); }
         else if (c == K_TAB) { map_open(); state = ST_MAP; }
-        else if (c == K_R && !pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Back on the Road"); }
+        else if (c == K_R && !pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Roadside Assistance Arrived"); }
         else if (c == K_CAPS && !pc.dead) {   // sets cruise at the speed now, like a real car, from 10 mph up
             float v = fly.on ? fly.vf : vdot(pc.vel, V3(sinf(pc.yaw), 0, cosf(pc.yaw)));   // flying, cruise holds the forward speed
             if (pc.cruise) pc.cruise = false;
@@ -166,7 +166,7 @@ static void handle_key(uint16_t c) {
             case MI_CTRL: ct_row = 0; ct_wait = 0; state = ST_CTRL; break;
             case MI_TOUCH: tp_row = 0; state = ST_TOUCH; break;
             case MI_SKIP: new_map(); state = ST_PLAY; break;
-            case MI_ROAD: if (!pc.dead) place_on_road(pc.p.x, pc.p.z, pc.yaw); state = ST_PLAY; break;
+            case MI_ROAD: if (!pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Roadside Assistance Arrived"); } state = ST_PLAY; break;
             case MI_HELP: state = ST_HELP; break;
             case MI_FOUND: f_page = 0; state = ST_FOUND; break;
             case MI_COLL: cl_sel = 0; state = ST_COLL; break;
@@ -259,7 +259,8 @@ static void game_frame(float dt) {
             static int test_fwd = -1;
             if (test_fwd < 0) test_fwd = getenv("GR_FLYFWD") != NULL;   // test: fly forward
             float pin = (kdown(K_UP) || kdown(K_W) || test_fwd ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);   // Gas stays the throttle: it flies forward
-            bool up_k = kdown(K_ENTER) || kdown(K_F) || kdown(K_Y);   // only Fly climbs. Enter and Backslash too, for one hand on the right of the keyboard
+            static int test_up = -1; if (test_up < 0) test_up = getenv("GR_FLYUP") ? atoi(getenv("GR_FLYUP")) : 0;   // test: climb for this many frames
+            static int up_f; bool up_k = kdown(K_ENTER) || kdown(K_F) || kdown(K_Y) || (test_up && up_f++ < test_up);   // only Fly climbs. Enter and Backslash too, for one hand on the right of the keyboard
             if (!up_k) up_armed = true;
             bool up = up_k && up_armed;
             bool low = kdown(K_S) || kdown(K_BSLASH) || kdown(K_DOWN) || kdown(K_LSHIFT);   // Handbrake (either Shift, its button, its touch button) brings it down too
@@ -275,7 +276,7 @@ static void game_frame(float dt) {
             float climb = up ? 1.0f : rising ? clampf((hov - pc.p.y) / 4, 0.15f, 1) : 0;   // eases in so it settles at the usual height
             float sinkv = !sink ? 0 : low_was && pc.p.y > hov ? clampf((pc.p.y - hov) / 4, 0.15f, 1) : 1;
             fly_update(dt, pin, st, climb, sinkv);
-            if (getenv("GR_FLYLOG")) { static int fc; if (++fc % 15 == 0) SDL_Log("fly h %.2f over floor, rising %d", pc.p.y - (hov - 3), rising); }
+            if (getenv("GR_FLYLOG")) { static int fc; if (++fc % 15 == 0) SDL_Log("fly h %.2f over floor, rising %d, %.0f mph", pc.p.y - (hov - 3), rising, fly.vf * 2.237f); }
             if (land) fly_toggle();
         } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
         static int test_hand = -1;
