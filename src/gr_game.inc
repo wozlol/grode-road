@@ -509,16 +509,48 @@ static void prize_take(Obj *o) {
     if (first && found_count() == NPRIZE) snprintf(b, sizeof b, "All %d Prizes Found", NPRIZE);
     say(b);
 }
+// Animals that are hit run off: away from what hit them, faster and faster with little hops and dust, and keep going until they
+// are far out of sight, then they are gone for good. Never hurt.
+#define NFLEE 24
+static struct { Obj *o; uint32_t id; float t, dx, dz, top; } flee[NFLEE];
+static int flee_find(const Obj *o) { for (int g = 0; g < NFLEE; g++) if (flee[g].o == o && flee[g].id == o->id) return g; return -1; }
+static void flee_drop(int g) { if (flee[g].o) mark_dead(flee[g].id); flee[g].o = NULL; }   // out of sight: not back in its old spot later
+static void animal_flee(Obj *o, v3 from) {
+    int g = flee_find(o);
+    if (g < 0) {
+        float best = -1;
+        for (int k = 0; k < NFLEE; k++) { if (!flee[k].o) { g = k; break; } if (flee[k].t > best) { best = flee[k].t; g = k; } }   // all busy: the one running longest goes
+        if (flee[g].o) { flee[g].o->alive = 0; flee_drop(g); }
+        flee[g].o = o; flee[g].id = o->id; flee[g].t = 0;
+        flee[g].top = (9 + frand() * 5) * fminf(2.5f, 0.6f + o->sc * 0.4f);   // bigger ones run faster
+        for (int i = 0; i < 10; i++) prt_add(PK_DUST, V3(o->x + frange(-1, 1), o->y + 0.5f, o->z + frange(-1, 1)), V3(frange(-2, 2), frange(1, 3), frange(-2, 2)), frange(1, 2), frange(0.8f, 1.5f));
+    }
+    float ex = o->x - from.x, ez = o->z - from.z, d = sqrtf(ex * ex + ez * ez);
+    if (d < 0.01f) { ex = sinf(pc.yaw); ez = cosf(pc.yaw); d = 1; }
+    float a = atan2f(ex / d, ez / d) + frange(-0.5f, 0.5f);   // away, a little to one side
+    flee[g].dx = sinf(a); flee[g].dz = cosf(a);
+}
+static void flee_update(float dt) {
+    for (int g = 0; g < NFLEE; g++) {
+        Obj *o = flee[g].o;
+        if (!o) continue;
+        if (!o->alive || o->id != flee[g].id) { flee_drop(g); continue; }   // its patch of land was put away
+        flee[g].t += dt;
+        float sp = fminf(flee[g].top, 3 + flee[g].t * 14);
+        o->yaw += wrap_pi(atan2f(flee[g].dx, flee[g].dz) - o->yaw) * fminf(1, dt * 6);   // turns away, then runs
+        o->x += flee[g].dx * sp * dt; o->z += flee[g].dz * sp * dt;
+        o->y = ground_h(o->x, o->z) + fabsf(sinf(flee[g].t * 11)) * 0.25f * o->sc;   // little hops as it runs
+        if (frand() < dt * 8) prt_add(PK_DUST, V3(o->x + frange(-0.5f, 0.5f) * o->sc, o->y + 0.2f, o->z + frange(-0.5f, 0.5f) * o->sc), V3(frange(-1, 1), frange(0.5f, 1.5f), frange(-1, 1)), o->sc * frange(0.4f, 0.7f), frange(0.8f, 1.4f));
+        float cx = o->x - pc.p.x, cz = o->z - pc.p.z;
+        if (getenv("GR_FLEELOG") && (int)(flee[g].t * 60) % 60 == 0) SDL_Log("flee %d: %.0f s, %.0f m from the car, %.1f m/s", g, flee[g].t, sqrtf(cx * cx + cz * cz), sp);
+        if (cx * cx + cz * cz > 260.0f * 260.0f || flee[g].t > 90) { o->alive = 0; flee_drop(g); }   // far out of sight
+    }
+}
 static void obj_destroy(Obj *o, v3 src, float kick) {
     if (!o->alive) return;
     if (o->type == P_LOOT) { loot_take(o); return; }
     if (o->type == P_PRIZE) { prize_take(o); return; }
-    if (is_animal(o->type)) {   // it dashes off in a puff of dust, never hurt
-        o->alive = 0;
-        mark_dead(o->id);
-        for (int i = 0; i < 10; i++) prt_add(PK_DUST, V3(o->x + frange(-1, 1), o->y + 0.5f, o->z + frange(-1, 1)), V3(frange(-2, 2), frange(1, 3), frange(-2, 2)), frange(1, 2), frange(0.8f, 1.5f));
-        return;
-    }
+    if (is_animal(o->type)) { animal_flee(o, src); return; }   // it runs off, never hurt
     o->alive = 0;
     mark_dead(o->id);
     const PType *t = &PT[o->type];
@@ -1157,7 +1189,7 @@ static void collide_objects(void) {
             float vn = vdot(pc.vel, n), into = -vn;
             if (o->type == P_LOOT) { loot_take(o); continue; }
             if (o->type == P_PRIZE) { prize_take(o); continue; }
-            if (is_animal(o->type)) { obj_destroy(o, op, 0); continue; }
+            if (is_animal(o->type)) { if (flee_find(o) < 0) animal_flee(o, pc.p); continue; }   // bumped: it runs off away from the car
             if (t->cls == 0 || (t->cls == 1 && into > 12)) {
                 v3 src = vsub(op, vmul(pc.vel, 0.08f));
                 src.y = op.y;
@@ -1571,7 +1603,7 @@ static void giant_update(float dt) {
         if (!c) continue;
         for (int i = 0; i < c->n; i++) {
             Obj *o = &c->o[i];
-            if (!o->alive || o->sc < 3 || !is_animal(o->type)) continue;
+            if (!o->alive || o->sc < 3 || !is_animal(o->type) || flee_find(o) >= 0) continue;
             float ex = o->x - pc.p.x, ez = o->z - pc.p.z, d = sqrtf(ex * ex + ez * ez) + 0.01f;
             if (d > 40 + o->sc * 4) continue;   // it runs before you can reach it
             bool have = false;
@@ -1590,12 +1622,7 @@ static void giant_update(float dt) {
         o->x += giant[g].dx * sp * dt; o->z += giant[g].dz * sp * dt;
         o->y = ground_h(o->x, o->z);
         if (frand() < dt * 20) prt_add(PK_DUST, V3(o->x + frange(-1, 1) * o->sc, o->y + 0.3f * o->sc, o->z + frange(-1, 1) * o->sc), V3(frange(-2, 2), frange(1, 3), frange(-2, 2)), o->sc * frange(0.5f, 0.9f), frange(1.2f, 2.2f));
-        if (giant[g].t > 1.8f) {   // gone in a cloud of dust
-            for (int k = 0; k < 24; k++) prt_add(PK_DUST, V3(o->x + frange(-1.5f, 1.5f) * o->sc, o->y + frange(0, 1.5f) * o->sc, o->z + frange(-1.5f, 1.5f) * o->sc), V3(frange(-3, 3), frange(1, 4), frange(-3, 3)), o->sc * frange(0.8f, 1.4f), frange(1.8f, 3.0f));
-            o->alive = 0;
-            mark_dead(o->id);
-            giant[g].o = NULL;
-        }
+        if (giant[g].t > 1.8f) { animal_flee(o, pc.p); giant[g].o = NULL; }   // keeps running until it is far out of sight
     }
 }
 static void world_update(float dt) {
@@ -1611,6 +1638,7 @@ static void world_update(float dt) {
     }
     veh_update(dt);
     giant_update(dt);
+    flee_update(dt);
     rockets_update(dt);
     debris_update(dt);
     prt_update(dt);

@@ -2290,6 +2290,7 @@ int main(int argc, char **argv) {
             SDL_Log("wheel check: %d moves on traffic, %d left after, %d on garage cars", tot, left, sp);
         }
         if (getenv("GR_MENU")) { static Site ss[160]; int nn = store_near(pc.p.x, pc.p.z, 4200, ss, 160); near_n = 0; for (int i = 0; i < nn; i++) { float d = (ss[i].x - pc.p.x) * (ss[i].x - pc.p.x) + (ss[i].z - pc.p.z) * (ss[i].z - pc.p.z), d0 = near_n ? (near_st[0].x - pc.p.x) * (near_st[0].x - pc.p.x) + (near_st[0].z - pc.p.z) * (near_st[0].z - pc.p.z) : 1e18f; if (d < d0) { near_st[0] = ss[i]; near_n = 1; } } st_left = true; st_leave_x = pc.p.x; st_leave_z = pc.p.z; state = ST_MENU; m_sel = 0; }   // test: the pause menu, as if just out of the store   // test: start flying, after the place is picked
+        if (getenv("GR_FLEELOG")) { Obj *bo = NULL; float bd = 1e9f; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; float d = (o->x - pc.p.x) * (o->x - pc.p.x) + (o->z - pc.p.z) * (o->z - pc.p.z); if (o->alive && is_animal(o->type) && d < bd) { bd = d; bo = o; } } if (bo) obj_destroy(bo, pc.p, 0); }   // test: the nearest animal is hit
         if (getenv("GR_FACE")) { pc.yaw = atan2f(-0.9f, 0.42f) + atof(getenv("GR_FACE")) - 1; player_W(pc.W); }   // test: face the evening sun, plus an angle
     }
     t_last = t_meter = SDL_GetPerformanceCounter();
