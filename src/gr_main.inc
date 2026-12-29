@@ -262,7 +262,7 @@ static void game_frame(float dt) {
             bool up_k = kdown(K_ENTER) || kdown(K_F) || kdown(K_Y);   // only Fly climbs. Enter and Backslash too, for one hand on the right of the keyboard
             if (!up_k) up_armed = true;
             bool up = up_k && up_armed;
-            bool low = kdown(K_S) || kdown(K_BSLASH) || kdown(K_DOWN);
+            bool low = kdown(K_S) || kdown(K_BSLASH) || kdown(K_DOWN) || kdown(K_LSHIFT);   // Handbrake (either Shift, its button, its touch button) brings it down too
             float hov = floor_at(pc.p.x, pc.p.z, pc.p.y + 1) + 3;
             bool at_notch = pc.p.y < hov + 1.0f;   // the pop settles a little over 3 m
             if (up || low) rising = false;
@@ -271,7 +271,7 @@ static void game_frame(float dt) {
             if (low && low_was && at_notch) low_hold = true;   // came down to the usual height with it held: stop there
             bool land = low && !low_was && at_notch && !up;
             low_was = low;
-            bool sink = (kdown(K_S) || kdown(K_BSLASH)) && !low_hold;
+            bool sink = (kdown(K_S) || kdown(K_BSLASH) || kdown(K_LSHIFT)) && !low_hold;
             float climb = up ? 1.0f : rising ? clampf((hov - pc.p.y) / 4, 0.15f, 1) : 0;   // eases in so it settles at the usual height
             float sinkv = !sink ? 0 : low_was && pc.p.y > hov ? clampf((pc.p.y - hov) / 4, 0.15f, 1) : 1;
             fly_update(dt, pin, st, climb, sinkv);

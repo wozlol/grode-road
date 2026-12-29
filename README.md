@@ -62,7 +62,7 @@ What you buy goes into Collection, under Inventory in the store and the menu, al
 | Menu | Start | Esc |
 | HUD on or off | Menu | H |
 | Fly, hold to climb | Y | F, Y or Enter |
-| Fly lower, again to land | Brake | S, Backslash or Down |
+| Fly lower, again to land | Brake or Handbrake | S, Backslash, Down or Shift |
 | Quit | Menu and Start together | Alt F4 |
 
 Camera Nearer and Farther move through every view in one line. Nearest is down at the bumper with no car showing, then the driver seat with the hood in view, then five chase distances out to far behind the car. The View item in the menu steps through the same list. Cruise works flying too: it holds your forward speed, Up and Down still take over, and a tap on Down ends it. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
@@ -75,7 +75,7 @@ Pick a car under Car, Change Look: Steel Wedge, Low Wedge, Wide Strakes, or The 
 
 ## Flying
 
-Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying height, about 3 m, and hovers. Press and hold it again to climb higher. Hold Brake, or S or Backslash, to come down. Coming down stops at the usual height, and pressing down again there lands. So two buttons do it all: Fly goes up, down comes down. Gas stays the throttle and flies you forward, the same as D-pad Up. D-pad Down slows you and backs up. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Let go of everything and it levels out and hovers. Flying, the chase camera stays level, comes down a little and keeps the car low on the screen, and rises as the nose tips down, so you can see where you are going and where you are shooting. You can land on flat roofs and drive around up there. Land (Stop Flying) in the menu lands at once, and also gets you out of a saucer.
+Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying height, about 3 m, and hovers. Press and hold it again to climb higher. Hold Brake or Handbrake, or S, Backslash or Shift, to come down. Coming down stops at the usual height, and pressing down again there lands. So two buttons do it all: Fly goes up, down comes down. Gas stays the throttle and flies you forward, the same as D-pad Up. D-pad Down slows you and backs up. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Let go of everything and it levels out and hovers. Flying, the chase camera stays level, comes down a little and keeps the car low on the screen, and rises as the nose tips down, so you can see where you are going and where you are shooting. You can land on flat roofs and drive around up there. Land (Stop Flying) in the menu lands at once, and also gets you out of a saucer.
 
 Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
