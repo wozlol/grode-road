@@ -749,6 +749,14 @@ static void avg_bar(int cat, int type, int x1, int y) {
     if (lo == hi) snprintf(b, sizeof b, "%s", l); else snprintf(b, sizeof b, "%s-%s", l, h);
     text(F0, b, px - text_w(F0, b), y, coins >= lo ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
 }
+static void avg_key(int x0, int y) {   // a sample bar: Cheap, gold filled to the average, the white line from cheapest to dearest, Dear
+    int bx = x0 + text_w(F0, "Cheap") + 4;
+    text(F0, "Cheap", x0, y, DIM);
+    fill_rect(bx, y + 2, bx + AVG_BW, y + 6, rgb565(90, 90, 105));
+    fill_rect(bx, y + 2, bx + AVG_BW * 45 / 100, y + 6, rgb565(236, 190, 60));
+    fill_rect(bx + AVG_BW * 20 / 100, y + 8, bx + AVG_BW * 75 / 100, y + 9, WHITE);
+    text(F0, "Dear", bx + AVG_BW + 4, y, DIM);
+}
 static void avg_tops(bool subs) {
     avg_top = 0;
     int n = subs ? nsub : CT_N, lo, hi;
@@ -993,7 +1001,7 @@ static void draw_store(void) {
     } else if (st_lv == 1) {
         static float rt;   // the cars on the roads change, so the counts here keep up
         if ((rt -= 1.0f / 30) <= 0) { rt = 2; store_catalog(); }
-        text(F0, "Buy", x0, 20, DIM); avg_head(x1, 20); avg_tops(false); list_rows(CT_N, st_sel[1], x0, x1, y0, vis, row_cat);
+        text(F0, "Buy", x0, 20, DIM); avg_head(x1, 20); avg_tops(false); list_rows(CT_N, st_sel[1], x0, x1, y0, vis, row_cat); avg_key(x0, RH - 26);
         int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS;
         if (!nc && st_sel[1] == CT_CARS) { text(F0, "No cars around here right now.", x0, y0 + CT_N * 12 + 8, DIM); text(F0, "Cars seen driving near this store", x0, y0 + CT_N * 12 + 20, DIM); text(F0, "are for sale here.", x0, y0 + CT_N * 12 + 32, DIM); }
     }
@@ -1030,7 +1038,7 @@ static void draw_store(void) {
             snprintf(b, sizeof b, "%s$%d", lg_worst >= 0 ? "+" : "-", lg_worst >= 0 ? lg_worst : -lg_worst); text(F0, b, RW - 8 - text_w(F0, b), y + 36, lg_worst >= 0 ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
         }
     }
-    else if (st_lv == 2) { text(F0, CT_NAME[st_cat], x0, 20, DIM); avg_head(x1, 20); avg_tops(true); list_rows(nsub, st_sel[2], x0, x1, y0, vis, row_sub); }
+    else if (st_lv == 2) { text(F0, CT_NAME[st_cat], x0, 20, DIM); avg_head(x1, 20); avg_tops(true); list_rows(nsub, st_sel[2], x0, x1, y0, vis, row_sub); avg_key(x0, RH - 26); }
     else if (st_lv == 3) {
         int n = sub_items(rows_it);
         int t = sub_ty[st_sub];

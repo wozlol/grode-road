@@ -354,7 +354,8 @@ static void go_pick_key(uint16_t c) {   // returns to driving after either choic
 static void go_pick_draw(void) {
     if (!gp_on) return;
     int w = 150, x0 = RW / 2 - w / 2, y0 = RH / 2 - 30;
-    darken(x0 - 6, y0 - 18, x0 + w + 6, y0 + 40);
+    fill_rect(x0 - 8, y0 - 20, x0 + w + 8, y0 + 42, rgb565(12, 12, 18));   // a solid box, so the list behind never shows through
+    for (int k = 0; k < 2; k++) { draw_line(x0 - 8 + k, y0 - 20 + k, x0 + w + 8 - k, y0 - 20 + k, GOLD); draw_line(x0 - 8 + k, y0 + 42 - k, x0 + w + 8 - k, y0 + 42 - k, GOLD); draw_line(x0 - 8 + k, y0 - 20 + k, x0 - 8 + k, y0 + 42 - k, GOLD); draw_line(x0 + w + 8 - k, y0 - 20 + k, x0 + w + 8 - k, y0 + 42 - k, GOLD); }
     text_c(F0, town_name(gp_site.x, gp_site.z), RW / 2, y0 - 14, GOLD);
     static const char *const G[2] = {"Drive There", "Teleport There"};
     for (int k = 0; k < 2; k++) { int y = y0 + k * 14; if (k == gp_row) gloss_rect(x0, y - 2, x0 + w, y + 11, sel_bar()); text_c(F0, G[k], RW / 2, y, k == gp_row ? GOLD : WHITE); }
