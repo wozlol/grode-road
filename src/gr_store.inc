@@ -643,12 +643,62 @@ static void list_rows(int n, int sel, int x0, int x1, int y0, int vis, void (*ro
     if (top + vis < n) text_c(F0, "v", (x0 + x1) / 2, y0 + vis * 12, DIM);
 }
 static Item *rows_it[200];
-static void row_cat(int i, int x0, int x1, int y, bool on) { int k = 0; for (int j = 0; j < ncat; j++) k += cat_it[j].cat == i; char b[40]; snprintf(b, sizeof b, "%s", CT_NAME[i]); text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM); snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM); }
+// Price Range on the kind rows: the cheapest and dearest thing of that kind here, and a tiny bar. The bar spans cheapest to dearest
+// against the dearest thing on the page: filled to the average, a thin white line under it from cheapest to dearest. Log scale.
+static int avg_price(int cat, int type, int *lo, int *hi) {
+    double sum = 0; int n = 0; *lo = 0; *hi = 0;
+    for (int j = 0; j < ncat; j++) {
+        const Item *it = &cat_it[j];
+        if (it->cat != cat || (type >= 0 && it->type != type)) continue;
+        int p = buy_at(it, &st_cur, t_day);
+        if (!n || p < *lo) *lo = p;
+        if (p > *hi) *hi = p;
+        sum += p; n++;
+    }
+    return n ? (int)(sum / n) : 0;
+}
+static void money_short(char *b, size_t n, int v) { if (v < 1000) snprintf(b, n, "$%d", v); else if (v < 10000) snprintf(b, n, "$%.1fk", v / 1000.0f); else snprintf(b, n, "$%dk", (v + 500) / 1000); }
+static int avg_top;   // the dearest thing among the rows showing, for the bar lengths
+static int avg_px(int x1) { return x1 - text_w(F0, "Count") - 6; }   // right edge of the price column
+#define AVG_BW 40
+static int avg_bx(int x1) { return avg_px(x1) - text_w(F0, "$0.0k-$0.0k") - 4 - AVG_BW; }
+static void avg_head(int x1, int y) {
+    text(F0, "Price Range", avg_px(x1) - text_w(F0, "Price Range"), y, DIM);
+    text(F0, "Count", x1 - text_w(F0, "Count"), y, DIM);
+}
+static void avg_bar(int cat, int type, int x1, int y) {
+    int lo, hi, p = avg_price(cat, type, &lo, &hi), px = avg_px(x1), bx = avg_bx(x1);
+    fill_rect(bx, y + 2, bx + AVG_BW, y + 6, rgb565(90, 90, 105));
+    if (avg_top > 0) {
+        float L0 = logf(20), L1 = logf((float)avg_top) - L0;   // a log scale, so cheap kinds and dear kinds both show
+        #define AVG_X(v) (L1 > 0 ? (int)((logf(fmaxf(20.0f, (float)(v))) - L0) / L1 * AVG_BW) : AVG_BW)
+        int a = AVG_X(lo), z = AVG_X(hi), m = AVG_X(p);
+        if (m >= AVG_BW) m = AVG_BW - 1;
+        if (z <= a) z = a + 1;
+        if (m < 1) m = 1;
+        fill_rect(bx, y + 2, bx + m, y + 6, rgb565(236, 190, 60));   // filled up to the average price
+        fill_rect(bx + a, y + 8, bx + z, y + 9, WHITE);   // the thin line under it runs from cheapest to dearest
+    }
+    char l[12], h[12], b[28];
+    money_short(l, sizeof l, lo); money_short(h, sizeof h, hi);
+    if (lo == hi) snprintf(b, sizeof b, "%s", l); else snprintf(b, sizeof b, "%s-%s", l, h);
+    text(F0, b, px - text_w(F0, b), y, coins >= lo ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
+}
+static void avg_tops(bool subs) {
+    avg_top = 0;
+    int n = subs ? nsub : CT_N, lo, hi;
+    for (int i = 0; i < n; i++) { if (subs) avg_price(st_cat, sub_ty[i], &lo, &hi); else avg_price(i, -1, &lo, &hi); if (hi > avg_top) avg_top = hi; }
+}
+static void row_cat(int i, int x0, int x1, int y, bool on) { int k = 0; for (int j = 0; j < ncat; j++) k += cat_it[j].cat == i; char b[40]; snprintf(b, sizeof b, "%s", CT_NAME[i]); int fit = (avg_bx(x1) - 4 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0; text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM); if (k) avg_bar(i, -1, x1, y); snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM); }
 static void row_sub(int i, int x0, int x1, int y, bool on) {
     int t = sub_ty[i], k = 0;
     for (int j = 0; j < ncat; j++) k += cat_it[j].type == t;
     char b[40];
-    text(F0, t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t], x0, y, on ? GOLD : WHITE);
+    snprintf(b, sizeof b, "%s", t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t]);
+    int fit = (avg_bx(x1) - 4 - x0) / F0->w;   // a long name is cut short before the bar
+    if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0;
+    text(F0, b, x0, y, on ? GOLD : WHITE);
+    if (k) avg_bar(st_cat, t, x1, y);
     snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM);
 }
 static void row_item(int i, int x0, int x1, int y, bool on) {
@@ -730,15 +780,20 @@ static void draw_look(void) {
     // worth in each town
     int x0 = RW * 57 / 100, x1 = RW - 6, ty = 40, best = -1, bp = 0;
     for (int z = 0; z < ZN_N; z++) if (tv_has[z]) { int p = tv_km[z] < 0.05f ? sell_at(it, &st_cur, t_day) : sell_price(it, &tv_site[z]); if (p > bp) { bp = p; best = z; } }
-    text(F0, "Worth in Each Town", x0, ty - 14, DIM);
+    text(F0, "Town", x0, ty - 14, DIM); text(F0, "Worth", x1 - text_w(F0, "Worth"), ty - 14, DIM);
     for (int z = 0; z < ZN_N; z++) {
         rgb_t zc = ZONE_COL[z];
         char tn[24];
         snprintf(tn, sizeof tn, "%s", tv_has[z] ? town_name(tv_site[z].x, tv_site[z].z) : ZONE_NAME[z]);
-        int fit = (x1 - x0 - text_w(F0, "$00000") - 4) / F0->w;
-        if (fit > 0 && fit < (int)sizeof tn && (int)strlen(tn) > fit) tn[fit] = 0;   // a long name is cut short before the price
+        char km[12];   // how far that town's store is from here
+        if (!tv_has[z]) km[0] = 0; else if (tv_km[z] < 0.05f) snprintf(km, sizeof km, cl_far ? "Near" : "Here"); else snprintf(km, sizeof km, tv_km[z] < 10 ? "%.1f" : "%.0f", tv_km[z]);
+        int kx = x1 - text_w(F0, "$00000") - 4 - text_w(F0, "Here");
+        if (z == 0) text(F0, "km", kx + text_w(F0, "Here") - text_w(F0, "km"), ty - 14, DIM);
+        int fit = (kx - x0 - 4) / F0->w;
+        if (fit > 0 && fit < (int)sizeof tn && (int)strlen(tn) > fit) tn[fit] = 0;   // a long name is cut short before the distance
         text(F0, tn, x0, ty + z * 12, rgb565(CR(zc), CG(zc), CB(zc)));
         if (!tv_has[z]) { text(F0, "-", x1 - text_w(F0, "-"), ty + z * 12, DIM); continue; }
+        text(F0, km, kx + text_w(F0, "Here") - text_w(F0, km), ty + z * 12, DIM);
         int p = tv_km[z] < 0.05f ? sell_at(it, &st_cur, t_day) : sell_price(it, &tv_site[z]);   // here with today's event, the others as usual
         snprintf(b, sizeof b, "$%d", p);
         text(F0, b, x1 - text_w(F0, b), ty + z * 12, z == best ? GOLD : gain_col(p, cost));
@@ -800,7 +855,7 @@ static void draw_store(void) {
     text_c(text_w(F1, b) < pw - 4 ? F1 : F0, b, pw / 2, 4, zcol);
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
-    int x0 = 10, x1 = pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;
+    int x0 = 10, x1 = st_lv == 1 || st_lv == 2 ? RW - 10 : pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;   // the kind lists use the whole width for the price columns
     prev_it = NULL;
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
@@ -823,7 +878,7 @@ static void draw_store(void) {
     } else if (st_lv == 1) {
         static float rt;   // the cars on the roads change, so the counts here keep up
         if ((rt -= 1.0f / 30) <= 0) { rt = 2; store_catalog(); }
-        text(F0, "Buy", x0, 20, DIM); list_rows(CT_N, st_sel[1], x0, x1, y0, vis, row_cat);
+        text(F0, "Buy", x0, 20, DIM); avg_head(x1, 20); avg_tops(false); list_rows(CT_N, st_sel[1], x0, x1, y0, vis, row_cat);
         int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS;
         if (!nc && st_sel[1] == CT_CARS) { text(F0, "No cars around here right now.", x0, y0 + CT_N * 12 + 8, DIM); text(F0, "Cars seen driving near this store", x0, y0 + CT_N * 12 + 20, DIM); text(F0, "are for sale here.", x0, y0 + CT_N * 12 + 32, DIM); }
     }
@@ -860,7 +915,7 @@ static void draw_store(void) {
             snprintf(b, sizeof b, "%s$%d", lg_worst >= 0 ? "+" : "-", lg_worst >= 0 ? lg_worst : -lg_worst); text(F0, b, RW - 8 - text_w(F0, b), y + 36, lg_worst >= 0 ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
         }
     }
-    else if (st_lv == 2) { text(F0, CT_NAME[st_cat], x0, 20, DIM); list_rows(nsub, st_sel[2], x0, x1, y0, vis, row_sub); }
+    else if (st_lv == 2) { text(F0, CT_NAME[st_cat], x0, 20, DIM); avg_head(x1, 20); avg_tops(true); list_rows(nsub, st_sel[2], x0, x1, y0, vis, row_sub); }
     else if (st_lv == 3) {
         int n = sub_items(rows_it);
         int t = sub_ty[st_sub];
