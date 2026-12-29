@@ -374,6 +374,7 @@ static void nav_key(uint16_t c) {
         else go_pick_open(&nv_st[nv_sel - (nav_on ? 1 : 0)]);
     }
 }
+static bool nav_hint(const Site *st, char *b, size_t n, uint16_t *col);
 static void draw_nav(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Navigator", RW / 2, 3, GOLD);
@@ -400,6 +401,14 @@ static void draw_nav(void) {
         snprintf(b, sizeof b, "%s, %s", town_name(st->x, st->z), ZONE_NAME[st->zone]);
         text(F0, b, 12, y + 10, rgb565(CR(zc), CG(zc), CB(zc)));
         if (nav_on && st->key == nav_st.key) text(F0, "Going", RW - 12 - text_w(F0, "Going"), y + 10, rgb565(150, 230, 150));
+        else {   // where to sell what you have, or else a tip about the store's trade
+            char hb[64]; uint16_t hc;
+            if (nav_hint(st, hb, sizeof hb, &hc)) {
+                int room = (RW - 12 - (12 + text_w(F0, b) + 10)) / F0->w;
+                if (room > 4 && room < (int)sizeof hb && (int)strlen(hb) > room) hb[room] = 0;
+                if (room > 4) text(F0, hb, RW - 12 - text_w(F0, hb), y + 10, hc);
+            }
+        }
     }
     if (KEY_HINTS) text(F0, "Enter Goes   Esc Back", 10, RH - 12, DIM);
     go_pick_draw();
