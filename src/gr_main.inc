@@ -123,7 +123,7 @@ static void handle_key(uint16_t c) {
     case ST_PLAY:
         if (c == K_ESC || c == K_M) { state = ST_MENU; m_sel = 0; m_sub = 0; spot_save(); }
         else if (c == K_TAB) { map_open(); state = ST_MAP; }
-        else if (c == K_R && !pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Roadside Assistance Arrived"); }
+        else if (c == K_R && !pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); cover("Roadside Assistance Arrived"); }
         else if (c == K_CAPS && !pc.dead) {   // sets cruise at the speed now, like a real car, from 10 mph up
             float v = fly.on ? fly.vf : vdot(pc.vel, V3(sinf(pc.yaw), 0, cosf(pc.yaw)));   // flying, cruise holds the forward speed
             if (pc.cruise) pc.cruise = false;
@@ -166,7 +166,7 @@ static void handle_key(uint16_t c) {
             case MI_CTRL: ct_row = 0; ct_wait = 0; state = ST_CTRL; break;
             case MI_TOUCH: tp_row = 0; state = ST_TOUCH; break;
             case MI_SKIP: new_map(); state = ST_PLAY; break;
-            case MI_ROAD: if (!pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); say("Roadside Assistance Arrived"); } state = ST_PLAY; break;
+            case MI_ROAD: if (!pc.dead) { place_on_road(pc.p.x, pc.p.z, pc.yaw); cover("Roadside Assistance Arrived"); } state = ST_PLAY; break;
             case MI_HELP: state = ST_HELP; break;
             case MI_FOUND: f_page = 0; state = ST_FOUND; break;
             case MI_COLL: cl_sel = 0; state = ST_COLL; break;

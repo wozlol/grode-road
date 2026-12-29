@@ -197,7 +197,7 @@ static void draw_hud(void) {
     fill_rect(4, RH - 8, 4 + w + 2, RH - 3, rgb565(34, 34, 42));      // the empty part, dark
     gloss_rect(5, RH - 7, 5 + fill, RH - 4, hc);
     if (msg_t > 0) text_c(F1, msg, RW / 2, 40, msg_t > 0.3f || ((int)(msg_t * 20) & 1) ? WHITE : DIM);
-    if (pc.dead) { snprintf(b, sizeof b, "Replacement Car Arriving in %d", (int)(4.99f - pc.dead_t)); text_c(F0, b, RW / 2, RH - 30, WHITE); }
+    if (pc.dead) { snprintf(b, sizeof b, "Replacement Car Arriving in %d", (int)(4.99f - pc.dead_t)); text(F0, b, RW - 4 - text_w(F0, b), msg2_y() + 11, WHITE); }   // under the claim line, top right
 }
 
 // ---------- the garage, which is also the start screen. It shows the same menu as the pause menu, without the driving rows.

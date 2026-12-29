@@ -212,6 +212,8 @@ static int view, zoom = 1;   // view 0 first person, 1 third person. zoom is how
 static bool hood = true;      // first person: the hood and dashboard are seen. Without them every indicator is off too
 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
+// Coverage: the world looks after you, like good insurance. A small gold line at the top right with the other short messages, never mid screen
+static void cover(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 3.0f; msg3[0] = 0; }
 static void store_check(void);
 static void seen_update(void);
 static uint32_t veh_tex(uint32_t uid) { return hash2(uid, 0x7E57u) | 2u; }   // a traffic vehicle's texture seed, never 1, the garage car's
@@ -460,7 +462,7 @@ static void player_explode(void) {
     fireball(vadd(pc.p, V3(0, 1, 0)), 1.8f);
     pc.dead = true; pc.dead_t = 0;
     flash = 1.0f; shake = 1.0f;
-    say("Insurance Policy Claim Filed");
+    cover("Insurance Policy Claim Filed");
     if (mayhem > best_mayhem) { best_mayhem = mayhem; settings_set("gr_best", best_mayhem); }
 }
 static void hurt(float d) {
@@ -473,7 +475,9 @@ static void hurt(float d) {
     pc.hp -= d;
     pc.hurt_t = 0;
     shake = fminf(1.2f, shake + d * 0.03f);
-    if (pc.hp <= 0) { pc.hp = 0; player_explode(); }
+    if (pc.hp <= 0) { pc.hp = 0; player_explode(); return; }
+    static float last_fb = -99;   // now and then after a hard knock, never every time
+    if (d >= 12 && game_t - last_fb > 45 && frand() < 0.4f) { last_fb = game_t; cover("No-Fault Fender Bender"); }
 }
 
 // ---------- things in chunks
@@ -1252,7 +1256,12 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     pc.hurt_t += dt;
     if (!pc.dead && pc.hp < 50 && frand() < dt * (50 - pc.hp) * 0.12f)   // a beaten car smokes a little, more as it gets worse
         prt_add(PK_SMOKE, vadd(pc.p, mat_v(pc.W, V3(frange(-0.4f, 0.4f), 0.7f, 1.4f))), V3(frange(-0.3f, 0.3f), frange(1, 2), frange(-0.3f, 0.3f)), frange(0.5f, 1.0f), frange(0.8f, 1.4f));
-    if (pc.hurt_t > 6 && pc.hp < 100) pc.hp = fminf(100, pc.hp + 4 * dt);
+    if (pc.hurt_t > 6 && pc.hp < 100) {
+        static bool low_seen;   // badly dented, then mended by itself: sometimes the policy takes the credit
+        if (pc.hp < 60) low_seen = true;
+        pc.hp = fminf(100, pc.hp + 4 * dt);
+        if (pc.hp >= 100 && low_seen) { low_seen = false; if (frand() < 0.5f) cover("Dents Covered, Good as New"); }
+    }
     if (pc.cruise) {   // cruise holds the speed it was set at, easing the gas on and off, and Up still pulls harder
         float vnow = vdot(pc.vel, V3(sinf(pc.yaw), 0, cosf(pc.yaw)));
         pc.cruise_i = clampf(pc.cruise_i + (pc.cruise_v - vnow) * dt * 0.4f, -0.5f, 0.8f);   // learns the gas this road needs
@@ -1368,7 +1377,7 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     if (wd > 0.4f && pc.p.y < -0.6f) {   // really under the water, not jumping or on a bridge over it
         pc.water_t += dt;
         if (fabsf(vf) > 3 && frand() < dt * 30) prt_add(PK_SPLASH, vadd(pc.p, vmul(f, 2.2f)), V3(frange(-3, 3), frange(3, 7), frange(-3, 3)), 0.4f, 0.8f);
-        if (pc.water_t > 2.5f) { say("Free Water Recovery Policy"); respawn(); return; }
+        if (pc.water_t > 2.5f) { respawn(); cover("Free Water Recovery Policy"); return; }
     } else pc.water_t = 0;
     if (!pc.onroad && !pc.air && fabsf(vf) > 8 && frand() < dt * 14) prt_add(PK_DUST, vsub(pc.p, vmul(f, 2.2f)), V3(frange(-1, 1), frange(0.5f, 1.5f), frange(-1, 1)), 0.9f, 0.9f);
     collide_objects();
@@ -1411,7 +1420,7 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
 // The saucer. Now and then a hovering saucer near the car wakes up, chases it and beams it up, then wanders the land carrying it.
 // Press Handbrake or Fly to break free, or hit it with a rocket. While carried, steering turns the car, D-pad Up and Down tip it up and down, rockets fire where it points.
 enum { UF_OFF, UF_CHASE, UF_BEAM, UF_CARRY, UF_LEAVE };
-static struct { int st, var; v3 p, v, goal; float t, cool, pull; bool was_hand; } ufo = {.cool = 25};   // pull: 0 to 1, how far the car has dragged it down
+static struct { int st, var; v3 p, v, goal; float t, cool, pull; bool was_hand, mob; } ufo = {.cool = 25};   // mob: the ravens go after this one   // pull: 0 to 1, how far the car has dragged it down
 static bool ufo_holds(void) { return ufo.st == UF_CARRY; }
 // the top of anything tall near a point, so a low flight passes over it
 static float top_near(float x, float z, float r) {
@@ -1432,7 +1441,7 @@ static float top_near(float x, float z, float r) {
 }
 static void ufo_release(void) {   // the car drops at normal speed, and that landing does no harm
     pc.air = true; pc.vy = 0; soft_land = true;
-    if (ufo_holds()) say("Alien Abduction Rider Paid Out");
+    if (ufo_holds()) cover("Alien Abduction Covered");
     ufo.st = UF_LEAVE; ufo.t = 0;
 }
 static void ufo_wake(void) {
@@ -1446,7 +1455,7 @@ static void ufo_wake(void) {
             float ex = o->x - pc.p.x, ez = o->z - pc.p.z;
             if (ex * ex + ez * ez > 140 * 140) continue;
             o->alive = 0;   // it leaves its spot and comes back next time the land is made
-            ufo.st = UF_CHASE; ufo.var = o->var; ufo.p = V3(o->x, o->y, o->z); ufo.v = V3(0, 0, 0); ufo.t = 0;
+            ufo.st = UF_CHASE; ufo.mob = frand() < 0.35f; ufo.var = o->var; ufo.p = V3(o->x, o->y, o->z); ufo.v = V3(0, 0, 0); ufo.t = 0;
             return;
         }
     }
@@ -1522,6 +1531,7 @@ static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt
         pc.roll += (sinf(ufo.t * 0.8f) * 0.06f - pc.roll) * dt;
         player_W(pc.W);
         snprintf(msg2, sizeof msg2, "Handbrake or Fly Breaks Free"); msg2_t = 0.5f;
+        if (ufo.mob && ufo.t > 7 && !freed) { ufo_release(); cover("Neighborhood Raven Watch Freed You"); break; }   // some saucers, the ravens drive it off
         if (freed || ufo.t > 75) ufo_release();
         break;
     }

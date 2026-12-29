@@ -1,6 +1,6 @@
 // Grode Road: corvids that do what corvids do. They walk and peck on the ground, sit on poles, fences and roofs,
 // take off together when a car comes near or something blows up, fly off as a loose flock and land somewhere else.
-// Ravens circle high on still air. All of them mob a saucer that comes near.
+// Ravens circle high on still air. Now and then a saucer gets them riled, and they all mob it.
 #define NBIRD 32
 enum { BS_GROUND, BS_FLY, BS_PERCH, BS_SOAR, BS_MOB };
 typedef struct { v3 p, v, goal, ctr; float yaw, pitch, bank, flap, t, peck; uint8_t sp, st, on, perch; } Bird;
@@ -95,7 +95,7 @@ static void birds_update(float dt) {
         float scare = cs > 10 ? 24 : 13;
         if ((b->st == BS_GROUND || b->st == BS_PERCH) && (d2 < scare * scare && fabsf(dp.y) < 12)) bird_take_off(b, pc.p);
         if ((b->st == BS_GROUND || b->st == BS_PERCH) && scare_t > 0 && vlen(vsub(b->p, scare_p)) < 60) bird_take_off(b, scare_p);
-        if (saucer && b->st != BS_MOB && vlen(vsub(b->p, ufo.p)) < 90) { b->st = BS_MOB; b->t = frange(0, 6.28f); }
+        if (saucer && ufo.mob && b->st != BS_MOB && vlen(vsub(b->p, ufo.p)) < 90) { b->st = BS_MOB; b->t = frange(0, 6.28f); }
         b->t += dt;
         switch (b->st) {
         case BS_GROUND:   // little walks and hops, pecking now and then
