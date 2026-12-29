@@ -1631,7 +1631,8 @@ static void pad_button(int b) {
     case SDL_CONTROLLER_BUTTON_DPAD_LEFT: handle_key(K_LEFT); break;
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: handle_key(K_RIGHT); break;
     default:
-        if (state == ST_STORE && (b == SDL_CONTROLLER_BUTTON_X || b == SDL_CONTROLLER_BUTTON_Y)) handle_key(K_V);   // the item alone, or back
+        if ((state == ST_STORE || state == ST_COLL) && b == SDL_CONTROLLER_BUTTON_Y) handle_key(K_O);   // switch the sort
+        else if ((state == ST_STORE || state == ST_COLL) && b == SDL_CONTROLLER_BUTTON_X) handle_key(K_V);   // the item alone, or back
         else if ((state == ST_COLL || state == ST_FOUND || state == ST_RUMOR) && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == BT_L2)) handle_key(K_Q);   // Inventory tabs
         else if ((state == ST_COLL || state == ST_FOUND || state == ST_RUMOR) && (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER || b == BT_R2)) handle_key(K_E);
         else if (state == ST_MAP && (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER || b == BT_R2)) handle_key(K_EQUAL);   // shoulders zoom: right in, left out
@@ -1654,9 +1655,9 @@ static const char *const TB_LABEL[TB_N] = {"Gas", "Brake", "Rocket", "Fly", "Han
 static const float TB_DEF[TB_N][2] = {{0.90f, 0.76f}, {0.75f, 0.85f}, {0.91f, 0.48f}, {0.77f, 0.60f}, {0.61f, 0.89f}, {0.06f, 0.10f}, {0.15f, 0.10f}, {0.94f, 0.25f}, {0.09f, 0.78f}, {0.25f, 0.78f}};
 static const float TB_R[TB_N] = {30, 25, 19, 19, 16, 13, 13, 13, 26, 26};
 static const uint16_t TB_KEY[TB_N] = {K_UP, K_DOWN, K_SPACE, K_F, K_LSHIFT, K_ESC, K_TAB, 0, K_LEFT, K_RIGHT};
-enum { PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_A, PB_B, PB_X, PB_PLUS, PB_MINUS, PB_TL, PB_TR, PB_DONE, PB_RESET, PB_N };
-static const uint16_t PB_KEY[PB_N] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ENTER, K_ESC, K_V, K_EQUAL, K_MINUS, K_Q, K_E, 0, 0};
-static const char *const PB_LABEL[PB_N] = {"^", "v", "<", ">", "A", "B", "X", "+", "-", "L", "R", "Done", "Reset"};
+enum { PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_A, PB_B, PB_X, PB_Y, PB_PLUS, PB_MINUS, PB_TL, PB_TR, PB_DONE, PB_RESET, PB_N };
+static const uint16_t PB_KEY[PB_N] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ENTER, K_ESC, K_V, K_O, K_EQUAL, K_MINUS, K_Q, K_E, 0, 0};
+static const char *const PB_LABEL[PB_N] = {"^", "v", "<", ">", "A", "B", "X", "Y", "+", "-", "L", "R", "Done", "Reset"};
 enum { TS_MODE, TS_STEER, TS_SIZE, TS_OP, TS_SIDE, TS_VIB, TS_FULL, TS_MOVE, TS_RESET, TS_N };
 static int tc_set[6] = {0, 0, 1, 1, 0, 0};   // Touch Controls Auto, Steering Stick, Size Medium, Opacity Medium, Gas on the Right, Vibrate On
 static const int TS_COUNT[6] = {3, 2, 4, 4, 2, 2};
@@ -1707,6 +1708,7 @@ static bool pb_shown(int i) {
     if (tc_edit) return i == PB_DONE || i == PB_RESET;
     if (i == PB_DONE || i == PB_RESET) return false;
     if (i == PB_X) return state == ST_STORE || state == ST_COLL;
+    if (i == PB_Y) return state == ST_STORE || state == ST_COLL;
     if (i == PB_PLUS || i == PB_MINUS) return state == ST_MAP;
     if (i == PB_TL || i == PB_TR) return state == ST_COLL || state == ST_FOUND || state == ST_RUMOR;
     return true;
@@ -1721,6 +1723,7 @@ static void pb_xy(int i, float *x, float *y, float *r) {
     case PB_A: *x = 0.90f * RW; *y = 0.74f * RH; *r = 22 * k; break;
     case PB_B: *x = 0.77f * RW; *y = 0.85f * RH; *r = 19 * k; break;
     case PB_X: *x = 0.91f * RW; *y = 0.47f * RH; *r = 15 * k; break;
+    case PB_Y: *x = 0.78f * RW; *y = 0.56f * RH; *r = 15 * k; break;
     case PB_PLUS: *x = 0.91f * RW; *y = 0.47f * RH; *r = 15 * k; break;
     case PB_MINUS: *x = 0.78f * RW; *y = 0.56f * RH; *r = 15 * k; break;
     case PB_TL: *x = 16 * k; *y = 14 * k; *r = 13 * k; break;
@@ -2260,7 +2263,7 @@ int main(int argc, char **argv) {
                     for (int k = 0; k < 80; k++) veh_spawn();   // the traffic that would have passed on the way in
                     seen_update();
                     store_open(st);
-                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : K_ESC); }
+                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : *k == 'O' ? K_O : K_ESC); }
                     SDL_Log("catalog %d things, collection %d, coins %d", ncat, ncoll, coins);
                 }
             }
