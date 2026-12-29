@@ -188,9 +188,11 @@ static void coll_load(void) {
         if (line[n] == '$') { int pp, m = 0; if (sscanf(line + n, "$%d %n", &pp, &m) >= 1 && m > 0) { it.paid = pp; n += m; } }
         if (line[n] == '^') { it.rare = 1; n++; while (line[n] == ' ') n++; }
         if (line[n] == '~') { int a, b, c2, d, e, m = 0; unsigned tx = 0; if ((sscanf(line + n, "~%d,%d,%d,%d,%d,%u~ %n", &a, &b, &c2, &d, &e, &tx, &m) >= 6 && m > 0) || (tx = 0, sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0)) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; it.tex = tx; n += m; } }
-        snprintf(it.name, sizeof it.name, "%s", line + n);
         if (item_cat(it.type) < 0) continue;
         it.cat = (uint8_t)item_cat(it.type);   // the kind always follows the thing, never the file
+        if (it.type < IT_CAR && !lib_nv[it.type]) continue;
+        item_name(&it);   // the name always comes from the thing itself, never from the file, so no typed name ever shows
+        if (it.rare) { char nm[28]; snprintf(nm, sizeof nm, "Rare %s", it.name); snprintf(it.name, sizeof it.name, "%s", nm); }
         coll[ncoll++] = it;
     }
     free(s);
@@ -383,23 +385,27 @@ static void store_catalog(void) {   // everything made around the store, each lo
         char nm[28]; snprintf(nm, sizeof nm, "Rare %s", it->name); snprintf(it->name, sizeof it->name, "%s", nm);
     }
 }
+static int tv_find(float x, float zz) {   // the nearest store of each kind of town from here, for what a thing is worth in each
+    static Site ss[400];
+    int n = store_near(x, zz, 9000, ss, 400), k = 0;
+    for (int z = 0; z < ZN_N; z++) tv_has[z] = false;
+    for (int i = 0; i < n; i++) {
+        int z = ss[i].zone; float dx = ss[i].x - x, dz = ss[i].z - zz, d = sqrtf(dx * dx + dz * dz) / 1000;
+        if (z < 0 || z >= ZN_N || (tv_has[z] && d >= tv_km[z])) continue;
+        tv_has[z] = true; tv_km[z] = d; tv_site[z] = ss[i];
+    }
+    for (int z = 0; z < ZN_N; z++) k += tv_has[z];
+    if (getenv("GR_INSTORE")) SDL_Log("towns: %d stores in reach, %d kinds", n, k);
+    return k;
+}
+static bool cl_look, cl_far;   // My Collection: one thing large with its worth in each town. cl_far: away from a store, priced at the nearest one
 static void store_open(const Site *st) {
     st_cur = *st;
     store_catalog();
     if (getenv("GR_INSTORE")) { int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS; SDL_Log("store open: %d cars of %d seen, %d things", nc, nseen, ncat); }
     st_lv = 0; memset(st_sel, 0, sizeof st_sel); st_scroll = 0; prev_it = NULL; st_view = 0; st_just = -1;
     for (int i = 0; i < ncoll; i++) coll[i].ret = false;   // only what is bought on this visit can go back
-    {   // the nearest store of each kind of town, for what a thing is worth in each
-        static Site ss[400];
-        int n = store_near(st->x, st->z, 9000, ss, 400);
-        for (int z = 0; z < ZN_N; z++) tv_has[z] = false;
-        for (int i = 0; i < n; i++) {
-            int z = ss[i].zone; float dx = ss[i].x - st->x, dz = ss[i].z - st->z, d = sqrtf(dx * dx + dz * dz) / 1000;
-            if (z < 0 || z >= ZN_N || (tv_has[z] && d >= tv_km[z])) continue;
-            tv_has[z] = true; tv_km[z] = d; tv_site[z] = ss[i];
-        }
-        if (getenv("GR_INSTORE")) { int k = 0; for (int z = 0; z < ZN_N; z++) k += tv_has[z]; SDL_Log("towns: %d stores in reach, %d kinds", n, k); }
-    }
+    tv_find(st->x, st->z);
     pc.spd = 0; pc.vel = V3(0, 0, 0); pc.cruise = false;
     state = ST_STORE;
     spot_save();   // the last store is always a safe place to come back to
@@ -456,6 +462,7 @@ static void coll_remove(int i) {   // gone from My Collection, the car being dri
 static void store_buy(const Item *it) {
     int p = buy_at(it, &st_cur, t_day);
     char b[48];
+    if (owned_count(it)) { pop("You Already Have One"); return; }   // one of each thing
     if (ncoll >= NCOLL) { pop("Collection Is Full"); return; }
     if (coins < p) { snprintf(b, sizeof b, "Needs $%d More", p - coins); pop(b); return; }
     coins -= p; settings_set("gr_coins", coins);
@@ -499,7 +506,7 @@ static void card_close(bool undo) {   // Keep It or Done goes back to the list. 
     else if (st_card == 2) { if (undo) sale_undo(); else sale_final(); }
     st_card = 0; st_just = -1; st_view = 0;
 }
-static bool pv_look(void) { return state == ST_STORE && (st_lv == 3 || st_lv == 4) && (st_view || st_just >= 0 || st_card); }   // one item large: W S tilt it, A D zoom
+static bool pv_look(void) { return (state == ST_STORE && (st_lv == 3 || st_lv == 4) && (st_view || st_just >= 0 || st_card)) || (state == ST_COLL && cl_look); }   // one item large: W S tilt it, A D zoom
 static void store_key(uint16_t c) {
     bool items = st_lv == 3 || st_lv == 4;
     if (!pv_look()) c = wasd(c);   // in the list W A S D work like the arrows
@@ -573,6 +580,7 @@ static void row_item(int i, int x0, int x1, int y, bool on) {
     if (it->rare) gold_frame(x0 - 3, y - 2, x1 + 3, y + 11);
     text(F0, it->name, x0, y, on || it->rare ? GOLD : WHITE);
     int p = buy_at(it, &st_cur, t_day);
+    if (owned_count(it)) { text(F0, "You Have It", x1 - text_w(F0, "You Have It"), y, DIM); return; }   // one of each
     snprintf(b, sizeof b, "$%d", p);
     text(F0, b, x1 - text_w(F0, b), y, coins >= p ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
 }
@@ -592,9 +600,10 @@ static void row_sell(int i, int x0, int x1, int y, bool on) {
 static void draw_look(void) {
     char b[64];
     Item *tmp[200];
-    int n = st_lv == 3 ? sub_items(tmp) : ncoll, *s = &st_sel[3];
+    int n = cl_look ? ncoll : st_lv == 3 ? sub_items(tmp) : ncoll, *s = cl_look ? &cl_sel : &st_sel[3];
     if (*s >= n) *s = n ? n - 1 : 0;
-    const Item *it = st_card == 2 ? &st_sale : st_just >= 0 && st_just < ncoll ? &coll[st_just] : !n ? NULL : st_lv == 3 ? tmp[*s] : &coll[*s];
+    bool buying = st_lv == 3 && !st_card && !cl_look;
+    const Item *it = cl_look ? (n ? &coll[*s] : NULL) : st_card == 2 ? &st_sale : st_just >= 0 && st_just < ncoll ? &coll[st_just] : !n ? NULL : st_lv == 3 ? tmp[*s] : &coll[*s];
     prev_it = it;
     if (!it) return;
     if (it->rare) gold_frame(4, 34, RW * 55 / 100, RH - 18);   // a rare find sits in a gold frame
@@ -602,7 +611,7 @@ static void draw_look(void) {
     int cx = RW * 30 / 100;
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
-    const a11_font_t *nf = text_w(F1, it->name) < RW * 62 / 100 ? F1 : F0;
+    const a11_font_t *nf = text_w(F1, it->name) < cx * 2 - 8 ? F1 : F0;   // a long name in the small letters so it never runs off the left
     text_c(nf, it->name, cx, 4, WHITE);
     int y = nf == F1 ? 22 : 16, cost;
     if (st_card) {   // just bought or sold: what happened, then the two choices
@@ -619,19 +628,21 @@ static void draw_look(void) {
             if (r == st_card_sel) gloss_rect(cx - w, ry - 2, cx + w, ry + 11, sel_bar());
             text_c(F0, CH[st_card - 1][r], cx, ry, r == st_card_sel ? GOLD : WHITE);
         }
-    } else if (st_lv == 3) {
+    } else if (buying) {
         cost = buy_at(it, &st_cur, t_day);
-        int own = owned_count(it);
-        snprintf(b, sizeof b, "$%d", cost); text_c(F0, b, cx, y, coins >= cost ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
-        if (coins >= cost) snprintf(b, sizeof b, "Leaves You $%d", coins - cost); else snprintf(b, sizeof b, "Needs $%d More", cost - coins);
-        text_c(F0, b, cx, y + 12, coins >= cost ? DIM : rgb565(230, 120, 110));
-        if (own) { snprintf(b, sizeof b, "You Have %d", own); text_c(F0, b, cx, y + 24, DIM); }
+        if (owned_count(it)) { text_c(F0, "You Have It", cx, y, rgb565(150, 230, 150)); text_c(F0, "One of each thing.", cx, y + 12, DIM); }
+        else {
+            snprintf(b, sizeof b, "$%d", cost); text_c(F0, b, cx, y, coins >= cost ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
+            if (coins >= cost) snprintf(b, sizeof b, "Leaves You $%d", coins - cost); else snprintf(b, sizeof b, "Needs $%d More", cost - coins);
+            text_c(F0, b, cx, y + 12, coins >= cost ? DIM : rgb565(230, 120, 110));
+        }
     } else {
         cost = it->paid;
-        int p = it->ret ? (int)it->paid : sell_at(it, &st_cur, t_day);
-        if (it->ret) { snprintf(b, sizeof b, "Undo Buy for $%d", p); text_c(F0, b, cx, y, WHITE); text_c(F0, "Bought on this visit.", cx, y + 12, DIM); }
+        bool ret = it->ret && !cl_look;
+        int p = ret ? (int)it->paid : sell_at(it, &st_cur, t_day);
+        if (ret) { snprintf(b, sizeof b, "Undo Buy for $%d", p); text_c(F0, b, cx, y, WHITE); text_c(F0, "Bought on this visit.", cx, y + 12, DIM); }
         else {
-            snprintf(b, sizeof b, "Sells Here for $%d", p); text_c(F0, b, cx, y, WHITE);
+            snprintf(b, sizeof b, cl_far ? "Nearest Store Pays $%d" : "Sells Here for $%d", p); text_c(F0, b, cx, y, WHITE);
             if (it->paid > 0) {
                 int g = p - (int)it->paid;
                 snprintf(b, sizeof b, g >= 0 ? "Paid $%d, Profit $%d" : "Paid $%d, Loss $%d", (int)it->paid, g >= 0 ? g : -g);
@@ -656,14 +667,13 @@ static void draw_look(void) {
         text(F0, b, x1 - text_w(F0, b), ty + z * 12, z == best ? GOLD : gain_col(p, cost));
     }
     if (best >= 0) {
-        if (tv_km[best] < 0.05f) text(F0, "Best Here", x0, ty + ZN_N * 12 + 4, GOLD);
+        if (tv_km[best] < 0.05f) text(F0, cl_far ? "Best at Nearest Store" : "Best Here", x0, ty + ZN_N * 12 + 4, GOLD);
         else { snprintf(b, sizeof b, "Best %.1f km Away", tv_km[best]); text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD); }
     }
     {   // price history: what this store asked or paid on each of the last 7 days, the two ends priced, what was paid as a line
-        bool buying = st_lv == 3 && !st_card;
         int ph[7], lo = 1 << 30, hi = 0, gy = ty + ZN_N * 12 + 28, gh = 22, bw = (x1 - x0) / 7, paid = buying ? 0 : (int)it->paid;
         for (int d = 0; d < 7; d++) { int day = t_day - 6 + d; ph[d] = buying ? buy_at(it, &st_cur, day) : sell_at(it, &st_cur, day); if (ph[d] < lo) lo = ph[d]; if (ph[d] > hi) hi = ph[d]; }
-        text(F0, buying ? "Price Here, Last 7 Days" : "Pays Here, Last 7 Days", x0, gy - 13, DIM);
+        text(F0, buying ? "Price Here, Last 7 Days" : cl_far ? "Nearest Store, Last 7 Days" : "Pays Here, Last 7 Days", x0, gy - 13, DIM);
         int top = hi, bot = lo, base = bot - (top - bot) / 3 - 1, by = gy + 10;   // scaled to the week, so a far off paid price never squashes the bars
         #define PH_Y(v) (by + gh - 3 - (int)((float)((v) - base) / (float)(top - base) * (gh - 3)))
         for (int d = 0; d < 7; d++) fill_rect(x0 + d * bw + 1, PH_Y(ph[d]), x0 + d * bw + bw - 2, by + gh, d == 6 ? GOLD : rgb565(120, 130, 150));
@@ -685,11 +695,13 @@ static void draw_look(void) {
         if (paid > 0) { snprintf(b, sizeof b, "Paid $%d", paid); text(F0, b, x1 - text_w(F0, b), by + gh + 14, WHITE); }
     }
     const char *h;
-    const char *act = st_lv == 3 ? "Buy" : it->ret ? "Undo Buy" : "Sell";
+    const char *act = st_lv == 3 ? (owned_count(it) ? NULL : "Buy") : it->ret ? "Undo Buy" : "Sell";
     char hb[80];
-    if (st_card) h = KEY_HINTS ? (st_card == 1 ? "Enter Chooses   Esc Keeps It" : "Enter Chooses   Esc Done") : (st_card == 1 ? "A Chooses   B Keeps It" : "A Chooses   B Done");
+    if (cl_look) h = KEY_HINTS ? "Esc Back   Up Down Next   V Alone" : "B Back   Up Down Next   X Alone";
+    else if (st_card) h = KEY_HINTS ? (st_card == 1 ? "Enter Chooses   Esc Keeps It" : "Enter Chooses   Esc Done") : (st_card == 1 ? "A Chooses   B Keeps It" : "A Chooses   B Done");
     else {
-        if (KEY_HINTS) snprintf(hb, sizeof hb, "Enter %s   Esc Back   V Alone   W S Tilt   A D Zoom", act);
+        if (!act) snprintf(hb, sizeof hb, KEY_HINTS ? "Esc Back   V Alone   W S Tilt   A D Zoom" : "B Back   X Alone   L R Tilt and Zoom");
+        else if (KEY_HINTS) snprintf(hb, sizeof hb, "Enter %s   Esc Back   V Alone   W S Tilt   A D Zoom", act);
         else snprintf(hb, sizeof hb, "A %s   B Back   X Alone   L R Tilt and Zoom", act);
         h = hb;
     }
@@ -787,6 +799,7 @@ static void draw_store(void) {
         if (st_sel[3] >= n) st_sel[3] = n ? n - 1 : 0;
         list_rows(n, st_sel[3], x0, x1, y0, vis, row_item);
         if (n) prev_it = rows_it[st_sel[3]];
+        else text(F0, "None left of this kind here.", x0, y0, DIM);
     } else {
         text(F0, "Sell", x0, 20, DIM);
         if (!ncoll) text(F0, "Nothing to sell yet.", x0, y0, DIM);
@@ -809,6 +822,8 @@ static void row_coll(int i, int x0, int x1, int y, bool on) {
 static void draw_coll(void) {
     int pw = RW * 62 / 100;
     pv_full = ncoll > 0;
+    if (cl_look && ncoll) { draw_look(); return; }
+    cl_look = false;
 #ifdef SDLGL
     if (!pv_full) darken(0, 0, RW, RH);
 #else
@@ -825,39 +840,28 @@ static void draw_coll(void) {
     else { if (cl_sel >= ncoll) cl_sel = ncoll - 1; list_rows(ncoll, cl_sel, 10, pw - 8, 34, (RH - 34 - 30) / 12, row_coll); prev_it = &coll[cl_sel]; }
     if (prev_it) text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE);
     if (cl_menu >= 0) {   // the choices for a car, over the list
-        static const char *const CM[3] = {"Drive", "Change Look", "Rename"};
+        static const char *const CM[3] = {"See Worth", "Drive", "Change Look"};
         int x0 = pw / 2 - 50, y0 = RH / 2 - 22;
         darken(x0 - 6, y0 - 6, x0 + 106, y0 + 40);
         for (int k = 0; k < 3; k++) { if (k == cl_menu) gloss_rect(x0 - 3, y0 + k * 12 - 1, x0 + 103, y0 + k * 12 + 11, sel_bar()); text_c(F0, CM[k], x0 + 50, y0 + k * 12, k == cl_menu ? GOLD : WHITE); }
     }
     bool car = ncoll && coll[cl_sel].type >= IT_CAR;
-    if (KEY_HINTS) text(F0, cl_menu >= 0 ? "Enter Chooses   Esc Back" : !ncoll ? "Esc Back" : car ? "Enter Drive or Change   Esc Back" : "Enter Renames   Esc Back", 10, RH - 12, DIM);
+    if (KEY_HINTS) text(F0, cl_menu >= 0 ? "Enter Chooses   Esc Back" : !ncoll ? "Esc Back" : car ? "Enter Worth, Drive or Change   Esc Back" : "Enter Shows Its Worth   Esc Back", 10, RH - 12, DIM);
     if (drive_it == cl_sel && car) text_c(F0, "Driving This One", pw + (RW - pw) / 2, RH - 24, rgb565(150, 230, 150));
 }
 static char rn_buf[28];
 static int rn_cur, rn_for;   // what the name is for: 0 a thing in My Collection, 1 a world file being saved
 static void world_file_save_as(const char *name);
 static void world_name_next(char *out, size_t n);
-static void rename_open_world(void) {
-    rn_for = 1;
-    world_name_next(rn_buf, sizeof rn_buf);
-    rn_cur = (int)strlen(rn_buf);
-    SDL_StartTextInput();
-    state = ST_RENAME;
-}
-static void rename_open(void) {
-    if (!ncoll) return;
-    rn_for = 0;
-    snprintf(rn_buf, sizeof rn_buf, "%s", coll[cl_sel].name);
-    rn_cur = (int)strlen(rn_buf);
-    SDL_StartTextInput();
-    state = ST_RENAME;
+static void rename_open_world(void) {   // Save Game: under the name of the game being played, or the next World number. No typed names
+    char nm[28];
+    world_name_next(nm, sizeof nm);
+    world_file_save_as(nm);
 }
 static void rename_done(bool keep) {
     SDL_StopTextInput();
     while (rn_cur > 0 && strlen(rn_buf) && rn_buf[strlen(rn_buf) - 1] == ' ') rn_buf[strlen(rn_buf) - 1] = 0;   // no trailing spaces
     if (rn_for == 1) { state = ST_WORLD; if (keep && rn_buf[0]) world_file_save_as(rn_buf); return; }
-    if (keep && rn_buf[0]) { snprintf(coll[cl_sel].name, sizeof coll[cl_sel].name, "%s", rn_buf); coll_save(); }
     state = ST_COLL;
 }
 static void rename_text(const char *t) {   // typed on a keyboard
@@ -898,7 +902,25 @@ static void draw_rename(void) {
     if (KEY_HINTS) text(F0, rn_for == 1 ? "Enter Saves   Esc Cancels" : "Enter Keeps   Esc Cancels", 10, RH - 12, DIM);
 }
 static void drive_set(int i);
+static void coll_look_open(void) {   // in a store it is priced there, elsewhere at the nearest store
+    if (!ncoll) return;
+    cl_far = page_back != ST_STORE;
+    if (cl_far) {
+        if (!tv_find(pc.p.x, pc.p.z)) { pop("No Stores Nearby"); return; }
+        int b = -1; for (int z = 0; z < ZN_N; z++) if (tv_has[z] && (b < 0 || tv_km[z] < tv_km[b])) b = z;
+        st_cur = tv_site[b];
+        tv_km[b] = 0;   // the nearest store stands for here
+    }
+    cl_look = true; st_view = 1;
+}
 static void coll_key(uint16_t c) {
+    if (cl_look) {   // one thing large: Up and Down go through the collection, W S tilt, A D zoom, Left and Right turn it
+        if (c == K_V) st_view = st_view == 2 ? 1 : 2;
+        else if (c == K_UP && ncoll) cl_sel = (cl_sel + ncoll - 1) % ncoll;
+        else if (c == K_DOWN && ncoll) cl_sel = (cl_sel + 1) % ncoll;
+        else if (c == K_ESC || c == K_M) { if (st_view == 2) st_view = 1; else { cl_look = false; st_view = 0; } }
+        return;
+    }
     c = wasd(c);
     if (cl_menu >= 0) {
         if (c == K_UP) cl_menu = (cl_menu + 2) % 3;
@@ -906,13 +928,13 @@ static void coll_key(uint16_t c) {
         else if (c == K_ENTER) {
             int m = cl_menu;
             cl_menu = -1;
-            if (m == 0) { drive_set(cl_sel); char b[48]; snprintf(b, sizeof b, "Driving %s", coll[cl_sel].name); pop(b); }
-            else if (m == 1) { drive_set(cl_sel); c_row = 1; car_back = ST_COLL; state = ST_CAR; }
-            else rename_open();
+            if (m == 0) coll_look_open();
+            else if (m == 1) { drive_set(cl_sel); char b[48]; snprintf(b, sizeof b, "Driving %s", coll[cl_sel].name); pop(b); }
+            else { drive_set(cl_sel); c_row = 1; car_back = ST_COLL; state = ST_CAR; }
         } else if (c == K_ESC || c == K_M || c == K_LEFT) cl_menu = -1;
         return;
     }
-    if (c == K_ENTER) { if (ncoll && coll[cl_sel].type >= IT_CAR) cl_menu = 0; else rename_open(); return; }
+    if (c == K_ENTER || c == K_SPACE || (c == K_RIGHT && !ncoll)) { if (ncoll && coll[cl_sel].type >= IT_CAR) cl_menu = 0; else coll_look_open(); return; }
     if (c == K_UP && ncoll) cl_sel = (cl_sel + ncoll - 1) % ncoll;
     else if (c == K_DOWN && ncoll) cl_sel = (cl_sel + 1) % ncoll;
     else if (c == K_ESC || c == K_M || (c == K_LEFT && !ncoll)) state = (state_t)page_back;   // with an item showing, Left and Right turn it instead

@@ -1201,9 +1201,7 @@ static char *wf_read(const char *name) {
     return t;
 #endif
 }
-static void world_name_next(char *out, size_t n) {   // the game being played, or World 1, World 2, the first name not used yet
-    wl_cur_load();
-    if (wl_cur[0]) { snprintf(out, n, "%s", wl_cur); return; }
+static void world_name_free(char *out, size_t n) {   // World 1, World 2, the first name not used yet
     world_list_scan();
     for (int k = 1; k < 1000; k++) {
         snprintf(out, n, "World %d", k);
@@ -1211,6 +1209,11 @@ static void world_name_next(char *out, size_t n) {   // the game being played, o
         for (int i = 0; i < wl_n; i++) used |= !strcasecmp(wl_name[i], out);
         if (!used) return;
     }
+}
+static void world_name_next(char *out, size_t n) {   // the game being played, or the first World number not used yet
+    wl_cur_load();
+    if (wl_cur[0]) { snprintf(out, n, "%s", wl_cur); return; }
+    world_name_free(out, n);
 }
 static bool wf_keep_current(char *kept, size_t n) {   // the game being played goes into its own save before another one is loaded
     world_name_next(kept, n);
@@ -1302,13 +1305,13 @@ static void world_file_poll(void) {   // a file picked in the browser arrives a 
     char *nl = strchr(t, '\n');   // the first line is the file's own name, put there by the page
     if (!nl) { free(t); return; }
     *nl = 0;
-    wf_name_clean(t, nm);
     char *body = nl + 1;
     if (!wf_clean(body) || strncmp(body, WF_HEAD, strlen(WF_HEAD)) != 0) { snprintf(wf_msg, sizeof wf_msg, "That File Is Not a Saved Game"); free(t); return; }
     if (!wf_keep_current(kept, sizeof kept)) { snprintf(wf_msg, sizeof wf_msg, "Could Not Keep This Game, Nothing Loaded"); free(t); return; }
     char *copy = strdup(body);
+    world_name_free(nm, sizeof nm);   // the next World number, never the file's own name, so no typed name ever shows
     if (copy && world_file_apply(copy)) {
-        wf_write(nm, body);   // the uploaded game joins the list under its file name
+        wf_write(nm, body);   // the uploaded game joins the list
         wl_cur_set(nm);
         snprintf(wf_msg, sizeof wf_msg, "Kept %s, Loaded %s", kept, nm);
     } else snprintf(wf_msg, sizeof wf_msg, "That File Is Not a Saved Game");
