@@ -280,6 +280,9 @@ static void draw_menu(void) {
     y0 = 54;
 #endif
     menu_rows(y0);
+#ifdef GR_BUILD
+    { char vb[16]; snprintf(vb, sizeof vb, "Build %d", GR_BUILD); text(F0, vb, RW - 4 - text_w(F0, vb), RH - 12, DIM); }   // which build is running, as on the title
+#endif
 }
 // The one menu, on the start screen and when paused: the same rows, names and short lists in both
 static void menu_rows(int y0) {
