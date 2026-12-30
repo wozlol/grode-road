@@ -750,11 +750,22 @@ static void gv_give(int row) {   // gives as much as you have toward it, up to w
     } else { snprintf(b, sizeof b, "Gave $%d, $%d to Go", amt, need - amt); pop(b); }
 }
 // The store's front page rows. Fill Up shows while Costs are on.
-enum { FR_BUY, FR_SELL, FR_INV, FR_SETS, FR_RUMOR, FR_GIVE, FR_GAS, FR_LEAVE };
+enum { FR_BUY, FR_SELL, FR_INV, FR_SETS, FR_RUMOR, FR_GIVE, FR_GAS, FR_FIX, FR_LEAVE };
 static int front_rows(int *out) {
     int n = 0;
-    for (int r = FR_BUY; r <= FR_LEAVE; r++) { if (r == FR_GAS && !costs_on()) continue; out[n++] = r; }
+    for (int r = FR_BUY; r <= FR_LEAVE; r++) { if ((r == FR_GAS || r == FR_FIX) && !costs_on()) continue; out[n++] = r; }
     return n;
+}
+// Fixing the car at a store: $2 for each point of damage, a little up or down by store.
+static int fix_cost(const Site *st) { float v = (100 - pc.hp) * 2 * (0.9f + (hash3(st->key, wseed, 0xF1Bu) % 21) / 100.0f); return pc.hp >= 99.5f ? 0 : (int)ceilf(v); }
+static void car_fix(void) {
+    char b[48];
+    int cost = fix_cost(&st_cur);
+    if (cost <= 0) { pop("Car Is in Good Shape"); return; }
+    if (coins <= 0) { pop("No Money for Repairs"); return; }
+    if (coins < cost) { pc.hp = fminf(100, pc.hp + (100 - pc.hp) * coins / cost); snprintf(b, sizeof b, "Fixed %s of Damage", cash_s(coins)); coins = 0; }
+    else { coins -= cost; pc.hp = 100; snprintf(b, sizeof b, "Car Fixed for %s", cash_s(cost)); }
+    hp_keep(); settings_set("gr_coins", coins); pop(b);
 }
 // A full tank's price at a store: about $40, more the farther the store is from where the roads begin, a little up or down by store.
 static int gas_price(const Site *st) {
@@ -772,8 +783,16 @@ static void gas_fill(void) {
     else { coins -= cost; fuel_put(1); snprintf(b, sizeof b, "Filled Up for $%d", cost); }
     settings_set("gr_coins", coins); pop(b);
 }
+// Roadside assistance puts the car back on the road. Out of gas with Costs on, it brings a full tank at double a nearby store's price, paid even when broke.
+static void roadside(void) {
+    place_on_road(pc.p.x, pc.p.z, pc.yaw);
+    if (!costs_on() || fuel_lvl() > 0.001f) { cover("Roadside Assistance Arrived"); return; }
+    int cost = 2 * (near_n > 0 ? gas_price(&near_st[0]) : 40);
+    coins -= cost; settings_set("gr_coins", coins); fuel_put(1);
+    char b[48]; snprintf(b, sizeof b, "Roadside Gas Delivered, %s", cash_s(cost)); cover(b);
+}
 static int st_rows(void) {
-    if (st_lv == 0) { int fr[8]; return front_rows(fr); }
+    if (st_lv == 0) { int fr[FR_LEAVE + 1]; return front_rows(fr); }
     if (st_lv == 8) { int rc[GV_N]; return gv_rows(rc); }
     if (st_lv == 5) return 0;
     if (st_lv == 1 || st_lv == 6) return CT_N + 1;   // Everything, then each kind
@@ -974,13 +993,14 @@ static void store_key(uint16_t c) {
         else st_lv--;
     } else if (c == K_ENTER || (c == K_RIGHT && !showing) || c == K_SPACE) {
         if (st_lv == 0) {
-            int fr[8], fn = front_rows(fr), r = *s < fn ? fr[*s] : FR_LEAVE;
+            int fr[FR_LEAVE + 1], fn = front_rows(fr), r = *s < fn ? fr[*s] : FR_LEAVE;
             if (r == FR_BUY) { st_lv = 1; st_sel[1] = 1; }
             else if (r == FR_SELL) { st_lv = 6; st_sel[6] = 1; }
             else if (r == FR_INV) { page_back = ST_STORE; cl_sel = 0; cl_lv = 0; cl_look = false; state = ST_COLL; }
             else if (r == FR_SETS) st_lv = 5;
             else if (r == FR_RUMOR) { page_back = ST_STORE; rm_sel = 0; state = ST_RUMOR; }
             else if (r == FR_GAS) gas_fill();
+            else if (r == FR_FIX) car_fix();
             else if (r == FR_GIVE) { st_lv = 8; st_sel[8] = 0; }
             else store_close();
         } else if (st_lv == 8) gv_give(*s);
@@ -1184,7 +1204,7 @@ static void draw_look(void) {
     if (it->rare) gold_frame(4, 34, RW * 55 / 100, RH - 18);   // a rare find sits in a gold frame
     if (st_view == 2) { text_c(F0, KEY_HINTS ? "Esc Back" : "B Back", RW / 2, RH - 12, DIM); return; }   // the item alone
     int cx = RW * 30 / 100;
-    snprintf(b, sizeof b, "$%d", coins);
+    snprintf(b, sizeof b, "%s", cash_s(coins));
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
     const a11_font_t *nf = text_w(F1, it->name) < cx * 2 - 8 ? F1 : F0;   // a long name in the small letters so it never runs off the left
     text_c(nf, it->name, cx, 4, WHITE);
@@ -1196,7 +1216,7 @@ static void draw_look(void) {
             snprintf(b, sizeof b, "Sold for $%d", st_sale_p); text_c(F0, b, cx, y, rgb565(150, 230, 150));
             if (it->paid > 0) { int g = st_sale_p - (int)it->paid; snprintf(b, sizeof b, g >= 0 ? "Profit $%d, %d%%" : "Loss $%d, %d%%", g >= 0 ? g : -g, (int)lroundf((g >= 0 ? g : -g) * 100.0f / it->paid)); text_c(F0, b, cx, y + 12, gain_col(st_sale_p, it->paid)); }
         }
-        snprintf(b, sizeof b, "You Have $%d Now", coins); text_c(F0, b, cx, y + (st_card == 2 && it->paid > 0 ? 24 : 12), DIM);
+        snprintf(b, sizeof b, "You Have %s Now", cash_s(coins)); text_c(F0, b, cx, y + (st_card == 2 && it->paid > 0 ? 24 : 12), DIM);
         static const char *const CH[2][2] = {{"Keep It", "Undo Buy"}, {"Done", "Undo Sale"}};
         for (int r = 0; r < 2; r++) {
             int ry = RH - 58 + r * 16, w = RW * 22 / 100;
@@ -1313,19 +1333,20 @@ static void draw_store(void) {
     uint16_t zcol = rgb565(CR(zc), CG(zc), CB(zc));
     snprintf(b, sizeof b, "%s", store_name(st_cur.x, st_cur.z));
     text_c(text_w(F1, b) < pw - 4 ? F1 : F0, b, pw / 2, 4, zcol);
-    snprintf(b, sizeof b, "$%d", coins);
+    snprintf(b, sizeof b, "%s", cash_s(coins));
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
     int x0 = 10, x1 = st_lv == 1 || st_lv == 2 || st_lv == 6 || st_lv == 7 || st_lv == 8 ? RW - 10 : pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;   // the kind lists use the whole width for the price columns
     prev_it = NULL;
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
         text(F0, b, x0, 20, DIM);
-        static const char *const H[FR_LEAVE + 1] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Give", "Fill Up Gas", "Leave"};
-        int fr[8], fn = front_rows(fr);
+        static const char *const H[FR_LEAVE + 1] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Give", "Fill Up Gas", "Fix the Car", "Leave"};
+        int fr[FR_LEAVE + 1], fn = front_rows(fr);
         for (int r = 0; r < fn; r++) {
             int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar());
             const char *h = H[fr[r]];
             if (fr[r] == FR_GAS) { if (fuel_lvl() >= 0.995f) snprintf(b, sizeof b, "Gas Tank Full"); else snprintf(b, sizeof b, "Fill Up Gas, $%d", gas_cost(&st_cur)); h = b; }
+            if (fr[r] == FR_FIX) { int fc = fix_cost(&st_cur); if (fc <= 0) snprintf(b, sizeof b, "Car in Good Shape"); else snprintf(b, sizeof b, "Fix the Car, $%d", fc); h = b; }
             text(F0, h, x0, y, r == st_sel[0] ? GOLD : WHITE);
         }
         int yy = y0 + fn * 14 + 6;

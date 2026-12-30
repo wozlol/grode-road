@@ -214,19 +214,22 @@ static bool hood = true;      // first person: the hood and dashboard are seen. 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
 // Coverage: the world looks after you, like good insurance. A small gold line at the top right with the other short messages, never mid screen
 static void cover(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 3.0f; msg3[0] = 0; }
-// Costs: gas and the insurance deductible. Settings has a switch to turn them off for free play.
+// Costs: gas, repairs and getting a wrecked car back. Settings has a switch to turn them off for free play.
 static int costs_v = -1;
 static bool costs_on(void) { if (costs_v < 0) costs_v = settings_get("gr_costs", 1) ? 1 : 0; return costs_v; }
 static void costs_set(bool on) { costs_v = on; settings_set("gr_costs", on); }
-// Gas: a full tank goes 30 km. Stores sell a fill-up. An empty tank still crawls along, so the car is never stuck.
+// Gas: a full tank goes 30 km. Stores sell a fill-up. An empty tank stops the car, and roadside gas costs double.
 #define TANK_M 30000.0f
-#define FUMES_TOP 7.0f   // meters a second on an empty tank, about 15 mph
 static float fuel = -1, fuel_saved;
-static bool fuel_warned;
 static float fuel_lvl(void) { if (fuel < 0) { fuel = settings_get("gr_fuel", 1000) / 1000.0f; fuel_saved = fuel; } return fuel; }
 static void fuel_put(float f) { fuel = fminf(1, fmaxf(0, f)); if (fabsf(fuel - fuel_saved) >= 0.01f || fuel <= 0 || fuel >= 1) { fuel_saved = fuel; settings_set("gr_fuel", (int32_t)(fuel * 1000 + 0.5f)); } }
-// The deductible on a wreck: a tenth of the cash on hand, $25 to $1,500, never more than there is.
-static int deductible(void) { int d = coins / 10; if (d < 25) d = 25; if (d > 1500) d = 1500; return d > coins ? coins : d; }
+// Getting a wrecked car back: $200 plus a twentieth of the cash on hand, up to $1,500. It is paid even when broke, so money can go below zero.
+static int recover_cost(void) { int d = 200 + (coins > 0 ? coins / 20 : 0); return d > 1500 ? 1500 : d; }
+// Money as shown: -$200 below zero, $200 above.
+static const char *cash_s(int v) { static char b[4][16]; static int k; k = (k + 1) & 3; if (v < 0) snprintf(b[k], 16, "-$%d", -v); else snprintf(b[k], 16, "$%d", v); return b[k]; }
+// Damage stays until it is paid for at a store while Costs are on. It is kept between drives.
+static float hp_saved = -1;
+static void hp_keep(void) { if (hp_saved < 0 || fabsf(pc.hp - hp_saved) >= 2 || pc.hp >= 100) { if (hp_saved != pc.hp) settings_set("gr_hp", (int32_t)lroundf(pc.hp)); hp_saved = pc.hp; } }
 static void store_check(void);
 static void seen_update(void);
 static uint32_t veh_tex(uint32_t uid) { return hash2(uid, 0x7E57u) | 2u; }   // a traffic vehicle's texture seed, never 1, the garage car's
@@ -476,8 +479,8 @@ static void player_explode(void) {
     fireball(vadd(pc.p, V3(0, 1, 0)), 1.8f);
     pc.dead = true; pc.dead_t = 0;
     flash = 1.0f; shake = 1.0f;
-    int dd = costs_on() ? deductible() : 0;
-    if (dd > 0) { coins -= dd; settings_set("gr_coins", coins); char b[48]; snprintf(b, sizeof b, "Insurance Claim Filed, $%d Deductible", dd); cover(b); }
+    int dd = costs_on() ? recover_cost() : 0;
+    if (dd > 0) { coins -= dd; settings_set("gr_coins", coins); char b[48]; snprintf(b, sizeof b, "Car Recovered, %s Tow and Repair", cash_s(dd)); cover(b); }
     else cover("Insurance Policy Claim Filed");
     if (mayhem > best_mayhem) { best_mayhem = mayhem; settings_set("gr_best", best_mayhem); }
 }
@@ -490,6 +493,7 @@ static void hurt(float d) {
     if (d <= 0) return;
     pc.hp -= d;
     pc.hurt_t = 0;
+    if (pc.hp > 0) hp_keep();
     shake = fminf(1.2f, shake + d * 0.03f);
     if (pc.hp <= 0) { pc.hp = 0; player_explode(); return; }
     static float last_fb = -99;   // now and then after a hard knock, never every time
@@ -786,7 +790,8 @@ static void place_on_road(float x, float z, float yaw_pref) {
     pc.sin_ = 0; pc.yawrate = 0; pc.stop_t = 0; pc.cruise = false;
 }
 static void respawn(void) {
-    pc.dead = false; pc.hp = 100; pc.hurt_t = 0;
+    if (pc.dead || pc.hp <= 0 || !costs_on()) pc.hp = 100;   // a recovered car comes back fixed. With Costs on, other damage stays
+    pc.dead = false; pc.hurt_t = 0; hp_keep();
     build_player();
     place_on_road(pc.p.x, pc.p.z, pc.yaw);
 }
@@ -797,7 +802,7 @@ static float spot_yaw;
 static int32_t spot_mh;
 static void spot_place(void) {
     pc.p = spot_p; pc.yaw = spot_yaw;
-    respawn();   // on the nearest road first, which also clears speed and damage
+    respawn();   // on the nearest road first, which also clears speed
     if (ground_h(spot_p.x, spot_p.z) > 0.4f) {   // on land: right where it was, otherwise the road stays
         pc.p = V3(spot_p.x, 0, spot_p.z);
         pc.p.y = floor_at(pc.p.x, pc.p.z, mesh_h(pc.p.x, pc.p.z) + 0.5f);
@@ -1288,7 +1293,7 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     pc.hurt_t += dt;
     if (!pc.dead && pc.hp < 50 && frand() < dt * (50 - pc.hp) * 0.12f)   // a beaten car smokes a little, more as it gets worse
         prt_add(PK_SMOKE, vadd(pc.p, mat_v(pc.W, V3(frange(-0.4f, 0.4f), 0.7f, 1.4f))), V3(frange(-0.3f, 0.3f), frange(1, 2), frange(-0.3f, 0.3f)), frange(0.5f, 1.0f), frange(0.8f, 1.4f));
-    if (pc.hurt_t > 6 && pc.hp < 100) {
+    if (pc.hurt_t > 6 && pc.hp < 100 && !costs_on()) {   // with Costs on, damage is fixed at a store
         static bool low_seen;   // badly dented, then mended by itself: sometimes the policy takes the credit
         if (pc.hp < 60) low_seen = true;
         pc.hp = fminf(100, pc.hp + 4 * dt);
@@ -1311,12 +1316,16 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     }
     float wd = water_depth(pc.p.x, pc.p.z);
     float top = cdim.top * (pc.onroad || tune[TU_TIRES] ? 1 : 0.62f);   // off-road tires keep full speed on dirt and grass
-    if (costs_on()) {   // gas burns with the distance driven, and an empty tank crawls
+    bool no_gas = false;
+    if (costs_on()) {   // gas burns with the distance driven, and an empty tank stops the car
         float f = fuel_lvl();
         if (f > 0) fuel_put(f - sqrtf(pc.vel.x * pc.vel.x + pc.vel.z * pc.vel.z) * dt / TANK_M);
-        if (fuel <= 0) top = fminf(top, FUMES_TOP);
-        if (fuel < 0.15f && !fuel_warned) { fuel_warned = true; cover(fuel <= 0 ? "Out of Gas, Running on Fumes" : "Gas Low, Fill Up at a Store"); }
-        if (fuel >= 0.15f) fuel_warned = false;
+        no_gas = fuel <= 0;
+        static int warned;   // 1 low, 2 empty
+        int w = fuel <= 0 ? 2 : fuel < 0.15f ? 1 : 0;
+        if (w > warned) cover(w == 2 ? "Out of Gas, Call Roadside for Gas" : "Gas Low, Fill Up at a Store");
+        warned = w;
+        if (no_gas) { gas = 0; pc.cruise = false; }
     }
     float sm = STEER_V[tune[TU_STEER]];
     // the steering input eases in, so a tap is a small turn and a hold builds smoothly, and lets go a little faster
@@ -1341,7 +1350,7 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
             if (vf > 0.3f) { vf = fmaxf(0, vf - brk * brake * dt); pc.stop_t = 0; }   // brakes while going forward
             else {   // stopped: a short hold, then reverse
                 pc.stop_t += dt;
-                if (pc.stop_t > 0.3f || vf < -0.3f) vf -= 8 * brake * dt;
+                if (!no_gas && (pc.stop_t > 0.3f || vf < -0.3f)) vf -= 8 * brake * dt;
             }
         } else pc.stop_t = 0;
         if (vf < -14) vf = -14;

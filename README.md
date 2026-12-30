@@ -34,15 +34,15 @@ Stop in front of a store to go in. To go back in after you leave, pull away a fe
 
 A thing you blew up shows as Blown Up in its store, and an animal you scared off shows as Ran Off. Neither can be bought until it is back in the world. What you buy goes into Collection, under Inventory in the store and the menu, along with the zone it came from. Choose a thing in Collection and press Enter to see it large with what it is worth at the nearest store of each kind of town, the price at the nearest store over the last 7 days and what you paid, the same as in a store. Up and Down go through your collection there. For a car, Enter offers See Worth, Drive and Change Look. Names come from the thing itself and cannot be changed. A store sells one of each thing, so something you have shows You Have It instead of a price. A car you bought drives the way its kind does, a sports car fast and a bus slow, and Change Look opens the Car page for it. Sell things back at any store. A store pays more for things from far away, and more again for things from another zone, so you can trade your way to more coins or keep everything and build a collection. Stores do not take prizes.
 
-## Gas and the Market
+## Gas, Repairs and the Market
 
-The car burns gas as it drives, about 30 km to a tank, shown by the Gas gauge beside the health bar. Every store sells a fill-up from its front page. A tank costs about $40, more the farther the store is from where the roads begin. With too little money it buys what you can pay for. An empty tank still crawls along at about 15 mph, so the car is never stuck.
+The car burns gas as it drives, about 30 km to a tank, shown by the Gas gauge beside the health bar. Every store sells a fill-up from its front page. A tank costs about $40, more the farther the store is from where the roads begin. With too little money it buys what you can pay for. An empty tank stops the car. Back on the Road, or R on a keyboard, then brings roadside gas at double the price of a nearby store.
 
 Stores notice what you trade. Each thing of a kind you buy at a store puts the price of that kind up 6% there, and each one you sell puts what it pays down 8%. Both fade by a third each day, and the store's front page says which kind you moved the most. Spread your buying and selling around for the best prices.
 
-Wrecking the car files an insurance claim with a deductible, a tenth of your cash, from $25 up to $1,500.
+Damage stays on the car between drives until you pay to fix it at a store, about $2 for each point of damage. Wrecking the car costs $200 plus a twentieth of your cash, up to $1,500, to tow and repair it. Roadside gas and a wreck are paid even when you are broke, so money can go below zero. Selling brings it back up.
 
-Settings has a Costs switch. Costs Off turns off gas and the deductible for free play.
+Settings has a Costs switch. Costs Off turns off gas, repairs and the wreck cost for free play, and the car mends itself.
 
 ## Albums
 
@@ -105,7 +105,7 @@ Tires on the Car Tuning page are Road or Off Road. Road tires slow the car on di
 
 ## Coverage
 
-The world looks after you like good insurance, in a small line at the top right. Wreck the car and an insurance claim is filed, with a replacement car a few seconds later. Sink under water and the free water recovery policy brings it back. Back on the Road calls roadside assistance. Break free of a saucer and the alien abduction is covered. Now and then a hard knock is a no-fault fender bender, and a badly dented car that mends itself is good as new.
+The world looks after you like good insurance, in a small line at the top right. Wreck the car and it is recovered a few seconds later. Sink under water and the free water recovery policy brings it back. Back on the Road calls roadside assistance. Break free of a saucer and the alien abduction is covered. Now and then a hard knock is a no-fault fender bender. With Costs off, a badly dented car that mends itself is good as new.
 
 ## Saucers
 

@@ -140,7 +140,7 @@ static void draw_hud(void) {
         gl_glass(1, 1, w1, 19, 0);
         if (w2) gl_glass(1, 20, w2, 33, 0);
         char m[24], c2[24];
-        snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "$%d", coins);
+        snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "%s", cash_s(coins));
         int rw = (text_w(F0, m) > text_w(F0, c2) ? text_w(F0, m) : text_w(F0, c2)) + 8;
         gl_glass(RW - rw - 1, 1, RW - 1, 26, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y() - 1, RW - 1, msg2_y() + 10, 0);
@@ -153,8 +153,8 @@ static void draw_hud(void) {
     for (int k = 0; k < nl; k++) text(F0, lab[k], lx[k], ly[k], lc[k]);
     snprintf(b, sizeof b, "%d", mayhem);
     text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD);
-    snprintf(b, sizeof b, "$%d", coins);
-    text(F0, b, RW - 4 - text_w(F0, b), 15, rgb565(150, 230, 150));
+    snprintf(b, sizeof b, "%s", cash_s(coins));
+    text(F0, b, RW - 4 - text_w(F0, b), 15, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
     if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // points just won, under the score
     if (msg2_t > 0 && msg3[0]) text(F0, msg3, RW - 4 - text_w(F0, msg3), msg2_y() + 11, msg3_col);
     // the guide to the four nearest stores: an arrow and the distance for each, in its zone's color, nearest first
@@ -240,7 +240,7 @@ static void draw_garage(void) {
 #else
     text_c(F3, "GRODE ROAD", RW / 2, 4, rgb565(255, 190, 60));
 #endif
-    { int64_t gt = gv_total_all(); if (gt > 0) snprintf(b, sizeof b, "Wins %d   $%d   Best %d   Given $%lld", chests, coins, best_mayhem, (long long)gt); else snprintf(b, sizeof b, "Wins %d   $%d   Best %d", chests, coins, best_mayhem); }
+    { int64_t gt = gv_total_all(); if (gt > 0) snprintf(b, sizeof b, "Wins %d   %s   Best %d   Given $%lld", chests, cash_s(coins), best_mayhem, (long long)gt); else snprintf(b, sizeof b, "Wins %d   %s   Best %d", chests, cash_s(coins), best_mayhem); }
 #ifdef SDLGL
     text_c(F0, b, RW / 2, 8 + (int)(RW * 0.88f * TITLE_H / TITLE_W) + 7, WHITE);   // a little room under the title
 #else
