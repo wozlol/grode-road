@@ -357,3 +357,63 @@ static void build_car_free(void) {
     cm = c0; cmn = n0; cmcap = cap0; rng = keep; veh_look = lk;
 }
 
+// Free model buildings: added after every built look of city buildings and houses, never in place of one. Each is sized so its
+// footprint matches the built ones on average, no taller than the tallest built one. Hits use its own reach and height, and a
+// flat top wide enough to park on is its roof.
+static int bf_cmp_nt(const void *a, const void *b) { return (int)((const MPart *)b)->m->nt - (int)((const MPart *)a)->m->nt; }
+static void build_bldg_free(void) {
+    static const struct { const char *k; int t; } BK[] = {{"bldg_city", P_BLDG}, {"bldg_house", P_HOUSE}};
+    for (unsigned bi = 0; bi < sizeof BK / sizeof BK[0]; bi++) {
+        int t = BK[bi].t, nb = t == P_BLDG ? (lib_nv[t] < NVAR ? lib_nv[t] : NVAR) : lib_nv[t];
+        if (!nb || lib_free0[t]) continue;
+        float ar = 0, mh = 0;
+        for (int v = 0; v < nb; v++) { ar += lib[t][v].rad / nb; mh = fmaxf(mh, lib[t][v].hgt); }
+        int f0 = lib_nv[t];
+        for (int i = 0; i < NHMODEL && lib_nv[t] < f0 + LIB_FREE_MAX; i++) {
+            const HModel *hm = &HMODELS[i];
+            if (strcmp(hm->kind, BK[bi].k)) continue;
+            float r0 = 0;
+            for (int j = 0; j < hm->np; j++) for (int k = 0; k < hm->p[j].nv; k++) { float x = hm->p[j].v[k * 3] / 16384.0f, z = hm->p[j].v[k * 3 + 2] / 16384.0f; r0 = fmaxf(r0, sqrtf(x * x + z * z)); }
+            float u = ar / fmaxf(r0 * 0.85f, 0.01f);
+            if (u > mh * 1.2f) u = mh * 1.2f;
+            Model *M = &lib[t][lib_nv[t]++];
+            memset(M, 0, sizeof *M);
+            M->p = xalloc(sizeof(MPart) * hm->np); M->n = (uint8_t)hm->np;
+            float rad = 0, top = 0;
+            for (int j = 0; j < hm->np; j++) {
+                const HPart *hp = &hm->p[j];
+                Mesh *ms = xalloc(sizeof *ms);
+                ms->nv = hp->nv; ms->nt = hp->nt; ms->box = false; ms->t = (uint16_t *)hp->t; ms->tf = (uint8_t *)hp->tf;
+                ms->v = xalloc((size_t)hp->nv * 12);
+                for (int k = 0; k < hp->nv; k++) {
+                    float x = hp->v[k * 3] / 16384.0f * u, y = hp->v[k * 3 + 1] / 16384.0f * u, z = hp->v[k * 3 + 2] / 16384.0f * u;
+                    ms->v[k * 3] = x; ms->v[k * 3 + 1] = y; ms->v[k * 3 + 2] = z;
+                    rad = fmaxf(rad, sqrtf(x * x + z * z) * 0.85f); top = fmaxf(top, y);
+                }
+                MPart *q = &M->p[j];
+                memset(q, 0, sizeof *q);
+                q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
+                q->col = C3(hp->r, hp->g, hp->b); q->role = hp->role == 1 ? 1 : 0;
+            }
+            qsort(M->p, M->n, sizeof(MPart), bf_cmp_nt);   // the biggest parts first, they are the ones drawn far away
+            M->rad = rad; M->hgt = top; M->roof = -1;
+            if (t == P_BLDG) {   // the highest flat level wide enough to park on, from its upward faces
+                for (float lv = top; lv > top * 0.5f && M->roof < 0; lv -= 0.25f) {
+                    float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+                    for (int j = 0; j < M->n; j++) {
+                        const Mesh *ms = M->p[j].m;
+                        for (int k = 0; k < ms->nt; k++) {
+                            const float *a = &ms->v[ms->t[k * 3] * 3], *b = &ms->v[ms->t[k * 3 + 1] * 3], *c = &ms->v[ms->t[k * 3 + 2] * 3];
+                            if (fabsf(a[1] - lv) > 0.13f || fabsf(b[1] - lv) > 0.13f || fabsf(c[1] - lv) > 0.13f) continue;
+                            x0 = fminf(x0, fminf(a[0], fminf(b[0], c[0]))); x1 = fmaxf(x1, fmaxf(a[0], fmaxf(b[0], c[0])));
+                            z0 = fminf(z0, fminf(a[2], fminf(b[2], c[2]))); z1 = fmaxf(z1, fmaxf(a[2], fmaxf(b[2], c[2])));
+                        }
+                    }
+                    if (x1 - x0 >= 5 && z1 - z0 >= 5) { M->roof = lv; M->rx = (x1 - x0) * 0.5f - 0.3f; M->rz = (z1 - z0) * 0.5f - 0.3f; M->rox = (x0 + x1) * 0.5f; M->roz = (z0 + z1) * 0.5f; }
+                }
+            }
+        }
+        if (lib_nv[t] > f0) lib_free0[t] = (uint16_t)f0;
+    }
+}
+

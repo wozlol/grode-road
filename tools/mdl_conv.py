@@ -283,6 +283,10 @@ def main():
     for m in cfg["models"]:
         src = os.path.join(root, "assets_src", m["file"])
         T, C = read_glb(src) if src.endswith(".glb") else read_obj(src, os.path.join(root, "assets_src", m["tex"]) if m.get("tex") else None, m.get("names"))
+        if m.get("drop_ground"):   # a lawn or sidewalk tile under a building: flat faces at the very bottom go
+            y = T[:, :, 1]; y0, y1 = y.min(), y.max()
+            keep = y.max(1) - y0 > m["drop_ground"] * (y1 - y0)
+            T, C = T[keep], C[keep]
         T = normalize(T, m.get("yaw", 0), m.get("up", "y"), "h" if m.get("obj") else "l")
         A = tri_area(T)
         keep = A > 1e-9

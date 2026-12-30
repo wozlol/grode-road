@@ -2129,6 +2129,7 @@ int main(int argc, char **argv) {
             tod = t; sk[SK_NIGHT] = nl; sk[SK_DAYLEN] = 0; wx_from = wx_to = w; wx_k = 1; sk[SK_WCHANGE] = 0;
         }
         if (getenv("GR_NOHUD")) { gx[GX_HUD] = 0; gx[GX_METER] = 0; }   // test: a clean picture
+        bf_all = getenv("GR_BLDGFREE") != NULL;
         if (getenv("GR_UFO")) { ufo.st = UF_CHASE; ufo.var = 0; ufo.p = vadd(pc.p, V3(30, 15, 0)); ufo.t = 0; }   // test: a saucer starts chasing at once
         if (getenv("GR_BIOME")) {   // test: drive in the land given, 0 city to 5 forest
             int want = atoi(getenv("GR_BIOME")), woods = want == 6, sav = want == 7;   // 6: the autumn woods, 7: the savanna

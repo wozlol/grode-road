@@ -50,8 +50,9 @@ static void car_build(int kind, int var, int look) {
 static float item_sizef(const Item *it) {
     if (it->type >= IT_CAR || !lib_nv[it->type]) return 1;
     float a = 0;
-    for (int v = 0; v < lib_nv[it->type]; v++) a += lib[it->type][v].hgt + lib[it->type][v].rad;
-    a /= lib_nv[it->type];
+    int nb = lib_free0[it->type] ? lib_free0[it->type] : lib_nv[it->type];   // measured against the built looks, so their sizes and prices never change
+    for (int v = 0; v < nb; v++) a += lib[it->type][v].hgt + lib[it->type][v].rad;
+    a /= nb;
     const Model *m = &lib[it->type][it->var % lib_nv[it->type]];
     return a > 0 ? (m->hgt + m->rad) / a : 1;
 }
@@ -1470,7 +1471,7 @@ static void draw_preview(void) {
     }
     else {   // the free model above Detail Low, the same look as in the world
         int t = prev_it->type;
-        real = gx[GX_DETAIL] && lib_hi_nv[t];
+        real = (gx[GX_DETAIL] && lib_hi_nv[t]) || (lib_free0[t] && prev_it->var >= lib_free0[t]);
         const Model *m = real ? &lib_hi[t][prev_it->var % lib_hi_nv[t]] : &lib[t][prev_it->var % (lib_nv[t] ? lib_nv[t] : 1)];
         p = m->p; n = m->n;
     }

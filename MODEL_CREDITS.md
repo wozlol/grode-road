@@ -1,6 +1,6 @@
 # Model Credits
 
-The animals, objects and some cars seen up close at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.
+The animals, objects, some cars and some buildings at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.
 
 ## Creative Commons Attribution 3.0
 
@@ -108,6 +108,10 @@ No attribution is required for these. They are listed with thanks.
 - Fire Hydrant by Quaternius, CC0 1.0, https://poly.pizza/m/DKkMQbEklp
 - Horse by Quaternius, CC0 1.0, https://poly.pizza/m/qvTrSG9pZF
 - Horse from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- House from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
+- House2 from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
+- House3 from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
+- House4 from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
 - Husky by Quaternius, CC0 1.0, https://poly.pizza/m/wcWiuEqwzq
 - Llama from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Pig from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
@@ -120,6 +124,7 @@ No attribution is required for these. They are listed with thanks.
 - SchoolBus from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - Sheep from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Shiba Inu by Quaternius, CC0 1.0, https://poly.pizza/m/y4wdQpg767
+- Shop from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
 - SimpleCarHigh from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
 - SimpleCarShort from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
 - SmallPalmTree from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
@@ -133,3 +138,43 @@ No attribution is required for these. They are listed with thanks.
 - Tree4 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Wolf from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
 - Zebra from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- building-a from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-b from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-c from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-d from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-e from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-f from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-g from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-h from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-i from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-j from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-k from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-l from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-m from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-n from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-a from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-b from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-c from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-d from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-e from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-type-a from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-b from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-c from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-d from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-e from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-f from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-g from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-h from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-i from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-j from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-k from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-l from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-m from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-n from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-o from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-p from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-q from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-r from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-s from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-t from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-u from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban

@@ -351,6 +351,8 @@ typedef struct { MPart *p; uint8_t n, nph; float rad, hgt, roof, rx, rz, rox, ro
 #define NPRIZE_ALL 256   // prizes have 256 looks, everything else NVAR
 static Model *lib[P_COUNT];
 static uint16_t lib_nv[P_COUNT];   // looks made of each kind, 256 for prizes
+static uint16_t lib_free0[P_COUNT];   // where the free model looks start for a kind that has them, after every built look, else 0
+#define LIB_FREE_MAX 24
 #ifdef SDLGL
 #define LIB_CAP 44000
 #else
@@ -556,7 +558,7 @@ static void build_stores(void);
 static void build_gantries(void);
 static void build_animals2(void);
 static void build_props(void) {
-    for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * (t == P_PRIZE ? NPRIZE_ALL : t == P_BLDG ? NVAR * 2 : NVAR));
+    for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * ((t == P_PRIZE ? NPRIZE_ALL : t == P_BLDG ? NVAR * 2 : NVAR) + (t == P_BLDG || t == P_HOUSE ? LIB_FREE_MAX : 0)));
     rgb_t trunk = C3(100, 70, 45), glass = C3(40, 56, 76);
     // Every model is drawn from random sizes, counts and colors, so no two look alike. Every trunk goes 1.2 m into the ground.
     for (int v = 0; v < NVAR; v++) {   // pines: spruce, fir, sparse, lopsided, from blue to yellow greens
@@ -957,6 +959,7 @@ static void build_props(void) {
     build_bridges();
     build_hi();   // last, once every built look is made
     build_car_free();
+    build_bldg_free();
 }
 
 // ---------- chunks of things, made when they come near, kept while near
@@ -1092,6 +1095,8 @@ static int store_near(float x, float z, float R, Site *out, int max) {   // the 
 static Site ch_st[6];   // stores near the piece of land being made: nothing else is put on their lot
 static int ch_ns;
 
+static int detail_level(void);   // the Detail setting, 0 Low. Free model buildings only from Medium up
+static bool bf_all;   // test: every city building and house a free model one
 static int force_var = -1;   // a chosen variant for the next chunk_add, ramps need theirs
 static bool add_free;   // the next chunk_add skips the keep-apart check, for a prize on a garage or roof
 static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc, float dy) {
@@ -1101,6 +1106,7 @@ static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc,
     uint32_t id = hash3((uint32_t)c->cx, (uint32_t)c->cz, (uint32_t)c->n * 977u + 13u);
     int nv = type == P_BLDG && lib_nv[type] > NVAR ? NVAR : lib_nv[type];   // the upscale and run-down buildings only where they are asked for
     int var = fv >= 0 && fv < lib_nv[type] ? fv : (int)(g32() % (uint32_t)nv);
+    if (fv < 0 && lib_free0[type] && lib_nv[type] > lib_free0[type] && detail_level() > 0) { uint32_t hf = hash3(id, (uint32_t)type, 0xB1D6u); if (hf % 5 == 0 || bf_all) var = lib_free0[type] + (int)((hf >> 8) % (uint32_t)(lib_nv[type] - lib_free0[type])); }   // one in five a free model building, picked from its spot alone so every other spot stays as it was
     const Model *md = &lib[type][var];
     float rad = md->rad * sc;
     if (type != P_STORE) for (int i = 0; i < ch_ns; i++) { float dx = ch_st[i].x - x, dz = ch_st[i].z - z; if (dx * dx + dz * dz < (rad + 15) * (rad + 15)) return NULL; }

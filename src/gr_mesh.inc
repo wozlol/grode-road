@@ -448,6 +448,7 @@ static CarFree car_free[V_KINDS][CAR_FREE_MAX];
 static uint8_t car_free_n[V_KINDS];
 static uint8_t veh_look;
 static void build_car_free(void);
+static void build_bldg_free(void);
 
 static void build_vehicle_parts(int kind, Dims *d) {
     scheme_pick();

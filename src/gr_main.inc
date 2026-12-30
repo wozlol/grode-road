@@ -292,7 +292,7 @@ static void game_frame(float dt) {
         if (!fk) fire_armed = true;
         if ((fk && fire_armed) || (test_fire && fmodf(game_t, 2.0f) < 0.02f)) fire_rocket();
         spot_timer += dt;
-        if (spot_timer > 15 && !pc.air) spot_save();   // kept every 15 s: a few numbers in memory, written with the settings once a second
+        if (spot_timer > 15) spot_save();   // kept every 15 s, flying too, since a spot is always put back on the ground: a few numbers in memory, written with the settings once a second
     }
     bool garage = state == ST_TITLE || state == ST_CAR || ((state == ST_GFX || state == ST_CTRL) && page_back == ST_TITLE);
     if (state == ST_PLAY || garage) world_update(dt);

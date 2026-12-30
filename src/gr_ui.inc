@@ -483,7 +483,7 @@ static void draw_help(void) {
         for (int i = 0; i < (int)(sizeof T / sizeof T[0]); i++) text(F0, T[i], 10, 24 + i * 14, WHITE);
     } else if (h_page == 2) {   // the free models seen up close, CC-BY 3.0 asks for a credit
         static const char *const T[] = {
-            "Up close, animals and things are made from",
+            "Animals, things, some cars and buildings use",
             "free models. CC-BY 3.0 models by Poly by",
             "Google, Danni Bittman, elkiotbear, Pixel,",
             "jeremy, madtrollstudio, alwayshasbean,",
@@ -491,7 +491,7 @@ static void draw_help(void) {
             "Sherkiz, KolosStudios, Jason Wilhelm,",
             "Jarlan Perez, Jordan Diamante, Google Data",
             "Arts Team and Quaternius. CC0 models by",
-            "Quaternius and hat_my_guy.",
+            "Quaternius, Kenney and hat_my_guy.",
             "All were reshaped and recolored.",
             "The full list is in MODEL_CREDITS.md",
             "on GitHub at wozlol/grode-road.",

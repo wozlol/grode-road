@@ -19,6 +19,7 @@ static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 0, 1, 0, 1, 1};   // a handheld: Realis
 #else
 static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0, 1};   // the cyberdeck: Medium, as it always was
 #endif
+static int detail_level(void) { return gx[GX_DETAIL]; }
 static bool neon_text(void) { return gx[GX_NEON] != 0; }
 static int gx_smooth_start;   // Smooth Edges as it was at start, it changes on the next start
 static float auto_k = 1;      // Auto Quality pulls the distance in below 1 when frames run late
