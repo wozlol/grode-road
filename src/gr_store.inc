@@ -1343,6 +1343,20 @@ static void draw_store(void) {
             snprintf(rb, sizeof rb, "%s, %.1f km", town_name(tv_site[z].x, tv_site[z].z), tv_km[z]);
             text(F0, rb, x0, yy, GOLD); text(F0, eb, x0, yy + 12, WHITE); yy += 28;
         }
+        {   // what your own trading here did to its prices, the biggest one
+            mk_load();
+            const Mkt *bm = NULL; float bv = 0.99f; bool bsold = false;
+            for (int i = 0; i < mk_n; i++) if (mk[i].key == st_cur.key) {
+                float f = mk_fade(t_day - mk[i].day), so = mk[i].sold * f, bo = mk[i].bought * f;
+                if (so > bv) { bv = so; bm = &mk[i]; bsold = true; }
+                if (bo > bv) { bv = bo; bm = &mk[i]; bsold = false; }
+            }
+            if (bm) {
+                int pct = bsold ? (int)(100 - 100 * mk_sell_mul(&st_cur, bm->type) + 0.5f) : (int)(100 * mk_buy_mul(&st_cur, bm->type) - 100 + 0.5f);
+                snprintf(rb, sizeof rb, bsold ? "Your %s sales here cut what it pays %d%%." : "Your %s buys here put its price up %d%%.", kind_nm(bm->type), pct);
+                if (pct > 0) { text(F0, rb, x0, yy, rgb565(230, 180, 110)); yy += 14; }
+            }
+        }
         {   // things you have that this store pays more for than any other kind of town nearby
             int nb = 0, first = -1;
             for (int i = 0; i < ncoll; i++) {

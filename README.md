@@ -38,7 +38,7 @@ A thing you blew up shows as Blown Up in its store, and an animal you scared off
 
 The car burns gas as it drives, about 30 km to a tank, shown by the Gas gauge beside the health bar. Every store sells a fill-up from its front page. A tank costs about $40, more the farther the store is from where the roads begin. With too little money it buys what you can pay for. An empty tank still crawls along at about 15 mph, so the car is never stuck.
 
-Stores notice what you trade. Each thing of a kind you buy at a store puts the price of that kind up 6% there, and each one you sell puts what it pays down 8%. Both fade by a third each day. Spread your buying and selling around for the best prices.
+Stores notice what you trade. Each thing of a kind you buy at a store puts the price of that kind up 6% there, and each one you sell puts what it pays down 8%. Both fade by a third each day, and the store's front page says which kind you moved the most. Spread your buying and selling around for the best prices.
 
 Wrecking the car files an insurance claim with a deductible, a tenth of your cash, from $25 up to $1,500.
 
