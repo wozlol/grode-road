@@ -1669,48 +1669,84 @@ static void draw_car_page(void) {
 }
 
 // ---------- the Rumors Heard page: newest first, where each was heard and what it said. Enter goes there with the Navigator
+// The same tip heard in more than one store is one row, with every town it was heard in. rg_ix holds the newest of each, newest first.
+static int rg_ix[RM_MAX], rg_n;
+static bool rumor_same(const Rumor *a, const Rumor *b) {
+    if (a->kind != b->kind || a->cat != b->cat || a->pct != b->pct || fabsf(a->ax - b->ax) > 1 || fabsf(a->az - b->az) > 1) return false;
+    return a->kind == EV_WANT ? a->day / 3 == b->day / 3 : a->day == b->day;
+}
+static void rumor_groups(void) {
+    rg_n = 0;
+    for (int i = rm_n - 1; i >= 0; i--) {
+        bool seen = false;
+        for (int g = 0; g < rg_n && !seen; g++) seen = rumor_same(&rm[i], &rm[rg_ix[g]]);
+        if (!seen) rg_ix[rg_n++] = i;
+    }
+}
+static void rumor_heard(const Rumor *q, char *b, size_t n, int maxw) {   // "Heard in A", "Heard in A and B", "Heard in A, B and 2 More", fit to maxw
+    const char *nm[RM_MAX]; int k = 0;
+    for (int i = rm_n - 1; i >= 0; i--) {
+        if (!rumor_same(&rm[i], q)) continue;
+        const char *t = town_name(rm[i].hx, rm[i].hz); bool dup = false;
+        for (int j = 0; j < k && !dup; j++) dup = !strcmp(nm[j], t);
+        if (!dup && k < RM_MAX) { static char keep[RM_MAX][32]; snprintf(keep[k], 32, "%s", t); nm[k] = keep[k]; k++; }
+    }
+    for (int show = k; show >= 1; show--) {
+        size_t o = (size_t)snprintf(b, n, "Heard in %s", nm[0]);
+        for (int j = 1; j < show && o < n; j++) o += (size_t)snprintf(b + o, n - o, j == show - 1 && show == k ? " and %s" : ", %s", nm[j]);
+        if (show < k && o < n) snprintf(b + o, n - o, " and %d More", k - show);
+        if (text_w(F0, b) <= maxw) return;
+    }
+}
 static void draw_rumors(void) {
     rumor_load();
+    rumor_groups();
     darken(0, 0, RW, RH);
     inv_tabs_draw();
     char b[96];
-    snprintf(b, sizeof b, rm_n == 1 ? "1 rumor." : "%d rumors.", rm_n);
+    snprintf(b, sizeof b, rg_n == 1 ? "1 rumor." : "%d rumors.", rg_n);
     text_c(F0, b, RW / 2, 20, DIM);
-    if (!rm_n) { text_c(F0, "Stores tell rumors about other towns.", RW / 2, 60, DIM); return; }
-    if (rm_sel >= rm_n) rm_sel = rm_n - 1;
+    if (!rg_n) { text_c(F0, "Stores tell rumors about other towns.", RW / 2, 60, DIM); return; }
+    if (rm_sel >= rg_n) rm_sel = rg_n - 1;
     int y0 = 36, vis = (RH - y0 - 20) / 26, top = rm_sel - vis / 2;
-    if (top > rm_n - vis) top = rm_n - vis;
+    if (top > rg_n - vis) top = rg_n - vis;
     if (top < 0) top = 0;
-    for (int r = 0; r < vis && top + r < rm_n; r++) {
+    for (int r = 0; r < vis && top + r < rg_n; r++) {
         int i = top + r, y = y0 + r * 26;
-        const Rumor *q = &rm[rm_n - 1 - i];   // newest first
+        const Rumor *q = &rm[rg_ix[i]];   // newest first
         bool on = i == rm_sel, today = q->day == t_day;
         if (on) gloss_rect(6, y - 2, RW - 6, y + 23, sel_bar());
         float dx = q->ax - pc.p.x, dz = q->az - pc.p.z;
-        snprintf(b, sizeof b, "Day %d, Heard in %s", q->day, town_name(q->hx, q->hz));
+        char hb[80]; int dw = 0;
+        snprintf(b, sizeof b, "Day %d, ", q->day); dw = text_w(F0, b);
+        rumor_heard(q, hb, sizeof hb, RW - 20 - dw - (today ? text_w(F0, "Today") + 8 : 0));
+        snprintf(b, sizeof b, "Day %d, %s", q->day, hb);
         text(F0, b, 10, y, today ? GOLD : DIM);
         if (today) text(F0, "Today", RW - 10 - text_w(F0, "Today"), y, GOLD);
         char eb[64];
         TownEv e = {q->kind, q->cat, q->pct};
         ev_text(e, eb, sizeof eb);
         snprintf(b, sizeof b, "%s, %.1f km: %s", town_name(q->ax, q->az), sqrtf(dx * dx + dz * dz) / 1000, eb);
+        if (text_w(F0, b) > RW - 20) snprintf(b, sizeof b, "%s: %s", town_name(q->ax, q->az), eb);   // too long: the distance goes first, then the end is cut
+        while (text_w(F0, b) > RW - 20 && strlen(b) > 4) b[strlen(b) - 1] = 0;
         text(F0, b, 10, y + 11, on ? WHITE : rgb565(200, 200, 210));
     }
     if (top > 0) text_c(F0, "^", RW / 2, y0 - 10, DIM);
-    if (top + vis < rm_n) text_c(F0, "v", RW / 2, y0 + vis * 26 - 4, DIM);
+    if (top + vis < rg_n) text_c(F0, "v", RW / 2, y0 + vis * 26 - 4, DIM);
     if (KEY_HINTS) text(F0, "Enter Goes There   Esc Back", 10, RH - 12, DIM);
     else text(F0, "A Goes There   B Back", 10, RH - 12, DIM);
     go_pick_draw();
 }
 static void rumors_key(uint16_t c) {
     rumor_load();
+    rumor_groups();
     if (gp_on) { go_pick_key(c); return; }
     c = wasd(c);
-    if (c == K_UP && rm_n) rm_sel = (rm_sel + rm_n - 1) % rm_n;
-    else if (c == K_DOWN && rm_n) rm_sel = (rm_sel + 1) % rm_n;
+    if (c == K_UP && rg_n) rm_sel = (rm_sel + rg_n - 1) % rg_n;
+    else if (c == K_DOWN && rg_n) rm_sel = (rm_sel + 1) % rg_n;
     else if (c == K_ESC || c == K_M || c == K_LEFT) state = (state_t)page_back;
-    else if ((c == K_ENTER || c == K_SPACE) && rm_n) {   // the Navigator takes the car to that town's store
-        const Rumor *q = &rm[rm_n - 1 - rm_sel];
+    else if ((c == K_ENTER || c == K_SPACE) && rg_n) {   // the Navigator takes the car to that town's store
+        const Rumor *q = &rm[rg_ix[rm_sel]];
         Site s;
         if (store_nearest(q->ax, q->az, &s)) go_pick_open(&s);
     }

@@ -105,7 +105,7 @@ Navigator in the menu lists every store in reach, nearest first, each with its t
 
 ## Rumors Heard
 
-Every rumor a store tells is kept in Rumors Heard, in each store and under Inventory in the menu, newest first: the day, the town where you heard it, the town it is about, how far that is now, and what it said. Pick one to Drive There or Teleport There. A world from before this list starts with the first rumor its home town store told.
+Every rumor a store tells is kept in Rumors Heard, in each store and under Inventory in the menu, newest first: the day, the towns where you heard it, the town it is about, how far that is now, and what it said. The same tip heard in more than one store is one row that names every town, like Heard in Oak Bay and 2 More. Pick one to Drive There or Teleport There. A world from before this list starts with the first rumor its home town store told.
 
 ## Home Town
 
