@@ -81,7 +81,7 @@ Cities sometimes have a parking garage with two to four open decks. The ramps ru
 
 ## Fly Speed
 
-Fly Speed on the Car Tuning page sets how fast the car flies: 70 mph, A-10 Thunderbolt II 440 mph, F-86 Sabre 690 mph, F-35 Lightning II 1,200 mph, F-15 Eagle 1,650 mph, or SR-71 Blackbird 2,200 mph. At the jet speeds small things break apart as you fly through them. Buildings and big rocks still stop you, so climb above them.
+Tires on the Car Tuning page are Road or Off Road. Road tires slow the car on dirt, grass and sand, and Off Road tires keep full road speed and grip there. The Rally and Monster Truck presets come with Off Road tires. Fly Speed on the Car Tuning page sets how fast the car flies: 70 mph, A-10 Thunderbolt II 440 mph, F-86 Sabre 690 mph, F-35 Lightning II 1,200 mph, F-15 Eagle 1,650 mph, or SR-71 Blackbird 2,200 mph. At the jet speeds small things break apart as you fly through them. Buildings and big rocks still stop you, so climb above them.
 
 ## Coverage
 

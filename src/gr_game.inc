@@ -141,7 +141,7 @@ static int pcn;
 static CarDims cdim;
 
 // ---------- the Shop: free tuning of how the car drives. Each row is a list of steps, Stock is what the car comes with.
-enum { TU_TOP, TU_ACC, TU_CURVE, TU_GRIP, TU_BRAKE, TU_STEER, TU_SLIDE, TU_TOUGH, TU_AIR, TU_ROCKET, TU_N };
+enum { TU_TOP, TU_ACC, TU_CURVE, TU_GRIP, TU_BRAKE, TU_STEER, TU_SLIDE, TU_TOUGH, TU_AIR, TU_ROCKET, TU_TIRES, TU_N };   // TU_TIRES: 0 road tires, 1 off-road tires that keep full speed off the road
 static const float TOP_MPH[9] = {90, 110, 130, 150, 170, 190, 210, 230, 250};
 static const float ACC_V[10] = {5, 6.5f, 8, 9.5f, 11, 12.5f, 14, 16, 18, 21};
 static const float GRIP_V[10] = {4, 5, 6, 7, 8, 9, 10, 11.5f, 13, 15};
@@ -151,26 +151,26 @@ static const float SLIDE_V[4] = {3.0f, 1.6f, 0.9f, 0.4f};    // side grip with t
 static const float TOUGH_V[5] = {1.6f, 1.0f, 0.6f, 0.3f, 0};  // how much of the damage counts
 static const float AIR_V[3] = {0, 0.25f, 0.8f};             // steering in the air
 static const float ROCKET_V[4] = {0.6f, 0.3f, 0.15f, 0.08f};  // seconds between rockets
-static const int TU_COUNT[TU_N] = {9, 10, 5, 10, 6, 5, 4, 5, 3, 4};
+static const int TU_COUNT[TU_N] = {9, 10, 5, 10, 6, 5, 4, 5, 3, 4, 2};
 enum { CV_LOW, CV_EVEN, CV_TURBO, CV_ELECTRIC, CV_TRUCK };
-static int tune[TU_N] = {2, 3, 1, 6, 3, 2, 1, 1, 1, 1};
+static int tune[TU_N] = {2, 3, 1, 6, 3, 2, 1, 1, 1, 1, 0};
 static int tune_preset;   // 0 Stock, then the presets, NPRESET means the rows were changed by hand
 #define NPRESET 8
 static const int PRESET[NPRESET][TU_N] = {
     {0},                                  // Stock, filled from the car
-    {6, 7, 1, 8, 4, 3, 1, 1, 1, 1},       // Supercar
-    {4, 6, 0, 4, 2, 1, 2, 1, 1, 1},       // Muscle Car
-    {4, 5, 2, 7, 3, 3, 1, 1, 1, 1},       // Tuner
-    {3, 5, 1, 6, 3, 3, 2, 2, 2, 1},       // Rally
-    {3, 7, 3, 7, 3, 2, 1, 1, 1, 1},       // Electric
-    {8, 9, 1, 9, 5, 4, 1, 1, 1, 2},       // Hypercar
-    {1, 3, 4, 2, 1, 0, 1, 3, 2, 1},       // Monster Truck
+    {6, 7, 1, 8, 4, 3, 1, 1, 1, 1, 0},    // Supercar
+    {4, 6, 0, 4, 2, 1, 2, 1, 1, 1, 0},    // Muscle Car
+    {4, 5, 2, 7, 3, 3, 1, 1, 1, 1, 0},    // Tuner
+    {3, 5, 1, 6, 3, 3, 2, 2, 2, 1, 1},    // Rally
+    {3, 7, 3, 7, 3, 2, 1, 1, 1, 1, 0},    // Electric
+    {8, 9, 1, 9, 5, 4, 1, 1, 1, 2, 0},    // Hypercar
+    {1, 3, 4, 2, 1, 0, 1, 3, 2, 1, 1},    // Monster Truck
 };
 static int nearest(const float *v, int n, float x) { int b = 0; for (int i = 1; i < n; i++) if (fabsf(v[i] - x) < fabsf(v[b] - x)) b = i; return b; }
 static void stock_tune(int *t) {
     const CarDims *d = &cdim_stock;
     t[TU_TOP] = nearest(TOP_MPH, 9, d->top * 2.237f); t[TU_ACC] = nearest(ACC_V, 10, d->accel); t[TU_CURVE] = CV_EVEN; t[TU_GRIP] = nearest(GRIP_V, 10, d->grip);
-    t[TU_BRAKE] = 3; t[TU_STEER] = 2; t[TU_SLIDE] = 1; t[TU_TOUGH] = 1; t[TU_AIR] = 1; t[TU_ROCKET] = 1;
+    t[TU_BRAKE] = 3; t[TU_STEER] = 2; t[TU_SLIDE] = 1; t[TU_TOUGH] = 1; t[TU_AIR] = 1; t[TU_ROCKET] = 1; t[TU_TIRES] = 0;
 }
 static void tune_apply(void) {   // the car's driving numbers from the Shop rows
     if (tune_preset == 0) stock_tune(tune);
@@ -1277,8 +1277,13 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     RoadHit rh;
     float rd = road_dist(pc.p.x, pc.p.z, &rh);
     pc.onroad = rd < ROAD_HW + 0.6f || pc.p.y > mesh_h(pc.p.x, pc.p.z) + 1.5f;   // a bridge or a ramp counts as road
+    if (getenv("GR_GAS")) {   // test: full gas straight ahead, off the road, the speed logged each second
+        static float gt; static bool moved;
+        if (!moved) { moved = true; pc.p = vadd(pc.p, V3(cosf(pc.yaw) * 60, 0, -sinf(pc.yaw) * 60)); pc.p.y = mesh_h(pc.p.x, pc.p.z) + 0.5f; }
+        gas = 1; gt += dt; if (gt > 1) { gt = 0; SDL_Log("gas: %.0f mph, on road %d, tires %d", vf * 2.237f, pc.onroad, tune[TU_TIRES]); }
+    }
     float wd = water_depth(pc.p.x, pc.p.z);
-    float top = cdim.top * (pc.onroad ? 1 : 0.62f);
+    float top = cdim.top * (pc.onroad || tune[TU_TIRES] ? 1 : 0.62f);   // off-road tires keep full speed on dirt and grass
     float sm = STEER_V[tune[TU_STEER]];
     // the steering input eases in, so a tap is a small turn and a hold builds smoothly, and lets go a little faster
     float rate = steer_in == 0 ? 4.5f : steer_in * pc.sin_ < 0 ? 6.0f : 3.0f * sm;
@@ -1306,11 +1311,11 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
             }
         } else pc.stop_t = 0;
         if (vf < -14) vf = -14;
-        float drag = (pc.onroad ? 0.04f : 0.32f) * vf + (vf > 0 ? 0.5f : vf < 0 ? -0.5f : 0);
+        float drag = (pc.onroad || tune[TU_TIRES] ? 0.04f : 0.32f) * vf + (vf > 0 ? 0.5f : vf < 0 ? -0.5f : 0);
         if (gas == 0 && brake == 0 && fabsf(vf) < 0.6f) vf = 0;
         else vf -= drag * dt;
         if (hb) vf -= (vf > 0 ? 7 : -7) * dt;
-        float grip = hb ? SLIDE_V[tune[TU_SLIDE]] : pc.onroad ? cdim.grip : cdim.grip * 0.55f;
+        float grip = hb ? SLIDE_V[tune[TU_SLIDE]] : pc.onroad || tune[TU_TIRES] ? cdim.grip : cdim.grip * 0.55f;
         vl *= expf(-grip * dt);
         float want = vf * tanf(pc.steer) / 2.6f * (hb ? 1.35f : 1);
         if (fabsf(vf) < 0.8f && gas == 0 && brake == 0) want = sin_curve * 0.9f;   // stopped: turns on the spot, slowly

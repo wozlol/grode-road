@@ -9,6 +9,7 @@ static void touch_page_key(uint16_t c);
 static void draw_touch_page(void);
 static void touch_draw(void);
 static void spot_save(void) {
+    if (getenv("GR_SPOTLOG")) SDL_Log("spot save: driving %d at %.0f %.0f", driving, pc.p.x, pc.p.z);
     if (!driving) return;   // not driven since the start, the spot kept before stays
     spot_timer = 0;
     settings_set("gr_px", (int32_t)lrintf(pc.p.x * 10));
@@ -26,6 +27,7 @@ static void spot_load(void) {
     spot_mh = settings_get("gr_pmh", 0);
     if (sk[SK_DAYLEN] != 0) tod = (yt % 100000) / 99999.0f;   // a stopped clock keeps its own hour
     have_spot = true;
+    if (getenv("GR_SPOTLOG")) SDL_Log("spot load: %.0f %.0f", spot_p.x, spot_p.z);
 }
 static void save_all(void) {
     sale_final();   // a sale still showing its Undo choice is kept

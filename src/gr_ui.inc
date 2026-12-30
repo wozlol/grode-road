@@ -511,6 +511,7 @@ static const char *const SLIDE_NAME[4] = {"Short", "Normal", "Long", "Endless"};
 static const char *const TOUGH_NAME[5] = {"Fragile", "Normal", "Tough", "Tank", "Unbreakable"};
 static const char *const AIR_NAME[3] = {"Off", "Some", "Full"};
 static const char *const ROCKET_NAME[4] = {"Slow", "Normal", "Fast", "Rapid"};
+static const char *const TIRE_NAME[2] = {"Road", "Off Road"};
 #define SROW_N (TU_N + 2)   // Preset, one row for each number, then Fly Speed
 #define SROW_FLY (TU_N + 1)
 static void tune_save(void) {
@@ -540,7 +541,7 @@ static void shop_step(int dir) {
 static void draw_shop(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Car Tuning", RW / 2, 4, GOLD);
-    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Fly Speed"};
+    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Tires", "Fly Speed"};
     for (int r = 0; r < SROW_N; r++) {
         char v[32], b[40];
         int i = r - 1;
@@ -553,6 +554,7 @@ static void draw_shop(void) {
         else if (i == TU_TOUGH) snprintf(v, sizeof v, "%s", TOUGH_NAME[tune[i]]);
         else if (i == TU_AIR) snprintf(v, sizeof v, "%s", AIR_NAME[tune[i]]);
         else if (i == TU_ROCKET) snprintf(v, sizeof v, "%s", ROCKET_NAME[tune[i]]);
+        else if (i == TU_TIRES) snprintf(v, sizeof v, "%s", TIRE_NAME[tune[i]]);
         else if (fly_sp == 0) snprintf(v, sizeof v, "70 mph");
         else snprintf(v, sizeof v, "%s, %d mph", FLY_NAME[fly_sp], (int)FLY_MPH[fly_sp]);
         int y = 24 + r * 12;
