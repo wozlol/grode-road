@@ -3,7 +3,7 @@ import json, os, sys
 root = os.path.dirname(os.path.abspath(__file__)) + "/.."
 cfg = json.load(open(f"{root}/tools/models.json"))
 idx = {}
-for d in ("pp", "ppo"):
+for d in ("pp", "ppo", "ppd"):
     p = f"{root}/assets_src/{d}/index.json"
     if os.path.exists(p):
         for k, v in json.load(open(p)).items(): idx[f"{d}/{v['file']}"] = v

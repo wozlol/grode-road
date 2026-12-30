@@ -95,6 +95,51 @@ static const uint8_t COATS[][8][3] = {
     [13] = {{100, 65, 40}, {30, 28, 28}, {150, 90, 50}, {70, 45, 30}},                                                                    // bear
     [16] = {{130, 125, 120}, {110, 105, 100}, {150, 145, 140}, {120, 112, 105}},                                                          // elephant
 };
+// Cat coats from math. Smooth random blotches (value noise: random heights on a 3D grid, blended between the corners) and
+// stripe waves paint each face, so every cat gets its own markings, in the real patterns at about their real shares.
+static float cn_c(int x, int y, int z, uint32_t s) { return (hash3((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u, (uint32_t)z, s) & 0xFFFF) / 65535.0f; }
+static float cnoise(float x, float y, float z, uint32_t s) {
+    int ix = (int)floorf(x), iy = (int)floorf(y), iz = (int)floorf(z);
+    float fx = x - ix, fy = y - iy, fz = z - iz;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
+    float a = cn_c(ix, iy, iz, s) + (cn_c(ix + 1, iy, iz, s) - cn_c(ix, iy, iz, s)) * fx, b = cn_c(ix, iy + 1, iz, s) + (cn_c(ix + 1, iy + 1, iz, s) - cn_c(ix, iy + 1, iz, s)) * fx;
+    float c = cn_c(ix, iy, iz + 1, s) + (cn_c(ix + 1, iy, iz + 1, s) - cn_c(ix, iy, iz + 1, s)) * fx, d = cn_c(ix, iy + 1, iz + 1, s) + (cn_c(ix + 1, iy + 1, iz + 1, s) - cn_c(ix, iy + 1, iz + 1, s)) * fx;
+    float e = a + (b - a) * fy, f = c + (d - c) * fy;
+    return e + (f - e) * fz;
+}
+enum { CP_SOLID, CP_TABBY, CP_CALICO, CP_TORTIE, CP_TUX, CP_BI, CP_POINT, CP_SPOT, CP_VAN };
+static const uint8_t CP_SHARE[100 / 5] = {CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_SOLID, CP_SOLID, CP_SOLID, CP_BI, CP_BI, CP_BI,
+                                          CP_TUX, CP_TUX, CP_CALICO, CP_CALICO, CP_TORTIE, CP_POINT, CP_SPOT, CP_VAN};   // each 5 in 100
+// The face's slot: 0 the coat, 7 the coat dark, 8 the second color dark, 9 black, 10 white. p is the face middle in model units
+// (length 1, feet at 0, head toward +z), H the height, ny how much the face points up.
+static int cat_slot(int pat, v3 p, float H, float ny, uint32_t s) {
+    float y = p.y / H, z = p.z, x = p.x;
+    float n1 = cnoise(x * 5 + 3.1f, p.y * 5, z * 5, s), n2 = cnoise(x * 4, p.y * 4 + 7.7f, z * 4, s ^ 0x9E37u), nf = cnoise(x * 11, p.y * 11, z * 11, s ^ 0x51u);
+    bool under = ny < -0.35f || (y < 0.5f && z > 0.22f && ny < 0.3f), paw = y < 0.12f, tail = z < -0.36f, head = z > 0.3f && y > 0.5f;
+    switch (pat) {
+    case CP_TABBY: {   // stripes round the body, rings on legs and tail, a paler belly
+        if (under) return 0;
+        float w = tail ? sinf(z * 52 + n1 * 3) : y < 0.38f ? sinf(p.y * 48 + n1 * 2) : head ? sinf(x * 70 + n1 * 2) : sinf(z * 34 + n1 * 5 + fabsf(x) * 6);
+        return w > 0.3f ? 7 : 0;
+    }
+    case CP_CALICO:   // white with big orange and black blotches, more on the back and head
+        if (under || paw) return 10;
+        if (n1 + 0.45f * y - (y < 0.35f ? 0.25f : 0) > 0.72f) return n2 > 0.5f ? 0 : 9;
+        return 10;
+    case CP_TORTIE: return nf * 0.6f + n1 * 0.4f > 0.52f ? 0 : 9;   // black and orange mottled all over
+    case CP_TUX:   // black with a white chest, belly, paws and chin
+        return under || paw || (z > 0.42f && y < 0.72f) ? 10 : 9;
+    case CP_BI:   // white below, the coat on the back, head and tail, with a soft blotchy edge
+        return tail || y + 0.3f * (n1 - 0.5f) > 0.62f ? (under ? 10 : 0) : 10;
+    case CP_POINT: {   // pale body, dark face, ears, legs and tail
+        float d = fmaxf(fmaxf((z - 0.36f) * 6, (0.3f - y) * 4), fmaxf((-0.34f - z) * 6, (y - 0.9f) * 8));
+        return d + 0.4f * (n1 - 0.5f) > 0.2f ? 8 : 0;
+    }
+    case CP_SPOT: return !under && cnoise(x * 14, p.y * 14, z * 14, s ^ 0x77u) > 0.66f ? 7 : 0;   // dark spots
+    case CP_VAN: return (head && y > 0.7f) || tail ? 0 : 10;   // white with color only on the head top and tail
+    }
+    return 0;
+}
 static void build_hi(void) {
     for (unsigned ki = 0; ki < sizeof HKIND / sizeof HKIND[0]; ki++) {
         int type = HKIND[ki].t, ids[24], n = 0;
@@ -122,7 +167,10 @@ static void build_hi(void) {
             float oL, oH, oW; rgb_t coat;
             hm_old_size(type, v, &oL, &oH, &oW, &coat);
             float sc = 0.5f * (oL + oH / (hH > 0.05f ? hH : 0.05f));   // as long and as tall as the built look, on average
-            if (hm->obj) {   // a thing: as tall as the built look, and near as wide
+            if (hm->obj == 2) {   // lying down: as long as the built look, a little longer or rounder, legs and head left as they are
+                sc = oL; mo.kl = mo.kn = mo.kh = 1; mo.graze = 0; mo.kg = 1 + r[2] * 0.08f; mo.kb = 1 + r[1] * 0.08f;
+            }
+            if (hm->obj == 1) {   // a thing: as tall as the built look, and near as wide
                 float hw = 0;
                 for (int i = 0; i < hm->np; i++) for (int k = 0; k < hm->p[i].nv; k++) { float x = fabsf(hm->p[i].v[k * 3] / 16384.0f), z = fabsf(hm->p[i].v[k * 3 + 2] / 16384.0f); hw = fmaxf(hw, fmaxf(x, z)); }
                 sc = 0.75f * oH + 0.25f * (hw > 0.02f ? oW / (2 * hw) : oH);
@@ -140,6 +188,18 @@ static void build_hi(void) {
                     patch = np > 1 && (h >> 19) % 3 == 0;
                 }
             }
+            int pat = -1;   // a cat's coat pattern, and the coat colors that go with it
+            if (type == P_CAT) {
+                pat = CP_SHARE[(h >> 5) % 20];
+                static const rgb_t TAB[4] = {C3(120, 90, 60), C3(205, 125, 55), C3(135, 135, 140), C3(180, 178, 175)}, BIC[5] = {C3(34, 30, 28), C3(130, 130, 135), C3(205, 125, 55), C3(120, 90, 60), C3(225, 200, 160)};
+                float sh = 0.9f + 0.2f * ((h >> 24) & 255) / 255.0f;
+                if (pat == CP_TABBY || pat == CP_SPOT) c1 = cscale(TAB[(h >> 9) % 4], sh);
+                else if (pat == CP_CALICO || pat == CP_TORTIE) c1 = cscale(C3(210, 120, 50), sh);
+                else if (pat == CP_BI || pat == CP_VAN) c1 = cscale(BIC[(h >> 9) % 5], sh);
+                else if (pat == CP_POINT) { c1 = cscale(C3(232, 218, 195), sh); c2 = C3(95, 65, 48); }
+                patch = false;
+            }
+            rgb_t coat0 = 0; for (int i = 0; i < hm->np; i++) if (hm->p[i].role == 1) coat0 = C3(hm->p[i].r, hm->p[i].g, hm->p[i].b);
             int tot = 0; for (int i = 0; i < hm->np; i++) tot += hm->p[i].nt;
             Model *M = &lib_hi[type][v];
             *M = lib[type][v];   // the same reach and height for hits and shadows
@@ -152,7 +212,7 @@ static void build_hi(void) {
                 ms->t = (uint16_t *)hp->t; ms->tf = (uint8_t *)hp->tf;
                 for (int k = 0; k < hp->nv; k++) {
                     v3 p0 = V3(hp->v[k * 3] / 16384.0f, hp->v[k * 3 + 1] / 16384.0f, hp->v[k * 3 + 2] / 16384.0f);
-                    v3 p = hm->obj ? hm_bend_obj(&mo, p0) : hm_bend(&mo, p0);
+                    v3 p = hm->obj == 1 ? hm_bend_obj(&mo, p0) : hm_bend(&mo, p0);
                     ms->v[k * 3] = p.x * sc; ms->v[k * 3 + 1] = p.y * sc; ms->v[k * 3 + 2] = p.z * sc;
                 }
                 MPart *q = &M->p[i];
@@ -160,7 +220,25 @@ static void build_hi(void) {
                 q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
                 rgb_t c = C3(hp->r, hp->g, hp->b);
                 float j = 0.9f + 0.2f * ((hash3(h, (uint32_t)i, 11u) & 255) / 255.0f);
-                if (hp->role == 2 && c1 != coat) q->col = q->col2 = cscale(patch && hp->r < 112 ? c2 : c1, j);   // an animal with no colors of its own: its coat, socks on some
+                int role = hp->role;
+                if (role == 0 && coat0 && c1 != coat && hp->nt * 10 > tot && abs(CR(c) - CR(coat0)) + abs(CG(c) - CG(coat0)) + abs(CB(c) - CB(coat0)) < 60) role = 1;   // a big part near the coat's own color is coat too
+                if (pat >= 0 && role) {   // each face painted by the pattern, its edge lines kept
+                    uint8_t *tf = xalloc(hp->nt);
+                    for (int k = 0; k < hp->nt; k++) {
+                        const uint16_t *tt = &hp->t[k * 3];
+                        v3 a = V3(hp->v[tt[0] * 3] / 16384.0f, hp->v[tt[0] * 3 + 1] / 16384.0f, hp->v[tt[0] * 3 + 2] / 16384.0f);
+                        v3 b = V3(hp->v[tt[1] * 3] / 16384.0f, hp->v[tt[1] * 3 + 1] / 16384.0f, hp->v[tt[1] * 3 + 2] / 16384.0f);
+                        v3 cc = V3(hp->v[tt[2] * 3] / 16384.0f, hp->v[tt[2] * 3 + 1] / 16384.0f, hp->v[tt[2] * 3 + 2] / 16384.0f);
+                        v3 nn = vcross(vsub(b, a), vsub(cc, a)); float nl = vlen(nn);
+                        v3 mid = vmul(vadd(vadd(a, b), cc), 1.0f / 3);
+                        tf[k] = (uint8_t)((hp->tf[k] & 15) | cat_slot(pat, mid, hH, nl > 1e-9f ? nn.y / nl : 0, h) << 4);
+                    }
+                    ms->tf = tf;
+                    q->col = cscale(c1, j); q->col2 = c2;
+                    continue;
+                }
+                if (role == 1 && hp->role == 0) q->col = q->col2 = cmix(c, c1, 0.85f);
+                else if (hp->role == 2 && c1 != coat) q->col = q->col2 = cscale(patch && hp->r < 112 ? c2 : c1, j);   // an animal with no colors of its own: its coat, socks on some
                 else if (hp->role == 2) {   // no color of its own: the built look's part nearest its height
                     const Model *od = &lib[type][v];
                     float want = hp->r / 250.0f * oH, bd = 1e9f;

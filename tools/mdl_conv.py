@@ -309,12 +309,12 @@ def main():
         H = P[:, 1].max(); W = P[:, 0].max() - P[:, 0].min()
         front = P[P[:, 2] > 0.3]; head = front[:, 1].max() / H if len(front) else 0
         print(f"{name:24s} {m['kind']:9s} tris {len(T):4d} parts {len(parts)} height {H:.2f} width {W:.2f} head {head:.2f}")
-        models.append((name, m["kind"], parts, H, 1 if m.get("obj") else 0))
+        models.append((name, m["kind"], parts, H, 1 if m.get("obj") else 2 if m.get("lie") else 0))
     with open(os.path.join(root, "src", "gr_models.h"), "w") as f:
         f.write("// Made by tools/mdl_conv.py from free models, see MODEL_CREDITS.md. Each model faces +Z, feet at 0, length 1.\n")
         f.write("// Corners are in 1/16384 of the length. role 1: the main coat, which takes each look's own color. role 2: no color of its own, r is its height in 250ths, painted from the built look's part at that height.\n")
         f.write("typedef struct { uint16_t nv, nt; const int16_t *v; const uint16_t *t; const uint8_t *tf; uint8_t r, g, b, role; } HPart;\n")
-        f.write("typedef struct { const char *name, *kind; uint8_t np, obj; const HPart *p; } HModel;   // obj 1: a thing, height 1 instead of length 1\n")
+        f.write("typedef struct { const char *name, *kind; uint8_t np, obj; const HPart *p; } HModel;   // obj 1: a thing, height 1 instead of length 1. obj 2: an animal lying down, sized by its length and never bent at the legs or head\n")
         for mi, (name, kind, parts, H, ob) in enumerate(models):
             for pi, (V, I, tf, col, role) in enumerate(parts):
                 q = np.clip(np.round(V * 16384), -32767, 32767).astype(int).ravel()

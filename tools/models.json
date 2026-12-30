@@ -528,6 +528,160 @@
    "file": "x/animals2/Animal Pack Vol.2 by @Quaternius/OBJ/Wolf.obj",
    "budget": 700,
    "yaw": -90
+  },
+  {
+   "name": "cat_4dXgbKLHD9",
+   "kind": "cat",
+   "file": "pp/cat_4dXgbKLHD9.glb",
+   "budget": 700,
+   "lie": 1
+  },
+  {
+   "name": "dog_2neHxHTY3t",
+   "kind": "dog",
+   "file": "ppd/corgi_2neHxHTY3t.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_bKiASi6XMsR",
+   "kind": "dog",
+   "file": "ppd/corgi_bKiASi6XMsR.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_83Ha6EKTaOv",
+   "kind": "dog",
+   "file": "ppd/dachshund_83Ha6EKTaOv.glb",
+   "budget": 700,
+   "yaw": -90
+  },
+  {
+   "name": "dog_3nFZQW8yojl",
+   "kind": "dog",
+   "file": "ppd/dachshund_3nFZQW8yojl.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_8xnrovrzfAe",
+   "kind": "dog",
+   "file": "ppd/dachshund_8xnrovrzfAe.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_eQmBaLcGbbE",
+   "kind": "dog",
+   "file": "ppd/poodle_eQmBaLcGbbE.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_2ig2NlSneau",
+   "kind": "dog",
+   "file": "ppd/poodle_2ig2NlSneau.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_3nFLBC3aXen",
+   "kind": "dog",
+   "file": "ppd/poodle_3nFLBC3aXen.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_45wMLZn4kj1",
+   "kind": "dog",
+   "file": "ppd/husky_45wMLZn4kj1.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_2PDe5PSncTC",
+   "kind": "dog",
+   "file": "ppd/husky_2PDe5PSncTC.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_cx7dMDUDzhG",
+   "kind": "dog",
+   "file": "ppd/husky_cx7dMDUDzhG.glb",
+   "budget": 700,
+   "yaw": -90
+  },
+  {
+   "name": "dog_1gXKv15ik8",
+   "kind": "dog",
+   "file": "ppd/bulldog_1gXKv15ik8.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_a8PIIYwF7r",
+   "kind": "dog",
+   "file": "ppd/bulldog_a8PIIYwF7r.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_bDun17PdS_0",
+   "kind": "dog",
+   "file": "ppd/bulldog_bDun17PdS_0.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_AT956DeiRX",
+   "kind": "dog",
+   "file": "ppd/beagle_AT956DeiRX.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_1sr1MDt9db5",
+   "kind": "dog",
+   "file": "ppd/shiba_1sr1MDt9db5.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_Hssa6NPc6W",
+   "kind": "dog",
+   "file": "ppd/german%20shepherd_Hssa6NPc6W.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_PRUAHHSh9w",
+   "kind": "dog",
+   "file": "ppd/dalmatian_PRUAHHSh9w.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_bIG-wEodRRS",
+   "kind": "dog",
+   "file": "ppd/dalmatian_bIG-wEodRRS.glb",
+   "budget": 700,
+   "yaw": 90
+  },
+  {
+   "name": "dog_uagQuq53NB",
+   "kind": "dog",
+   "file": "ppd/golden%20retriever_uagQuq53NB.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_eDmSVe4TKwF",
+   "kind": "dog",
+   "file": "ppd/terrier_eDmSVe4TKwF.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_eO3-2e_AkxH",
+   "kind": "dog",
+   "file": "ppd/greyhound_eO3-2e_AkxH.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_fOTaXMg2WXE",
+   "kind": "dog",
+   "file": "ppd/greyhound_fOTaXMg2WXE.glb",
+   "budget": 700
+  },
+  {
+   "name": "dog_4ioK8LxVtuP",
+   "kind": "dog",
+   "file": "ppd/greyhound_4ioK8LxVtuP.glb",
+   "budget": 700
   }
  ]
 }

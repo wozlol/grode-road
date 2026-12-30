@@ -685,7 +685,7 @@ static void draw_mesh(const Mesh *m, const float *M, v3 t, rgb_t col, rgb_t col2
         v3 n = vcross(vsub(b, a), vsub(c, a));
         if (vdot(n, a) >= 0) continue;
         int slot = m->tf[i] >> 4;
-        rgb_t cc = slot == 0 ? col : slot == 5 ? col2 : slot == 7 ? cscale(col, 0.6f) : SLOT_C[slot];
+        rgb_t cc = slot == 0 ? col : slot == 5 ? col2 : slot == 7 ? cscale(col, 0.6f) : slot == 8 ? cscale(col2, 0.6f) : slot == 9 ? C3(34, 30, 28) : slot == 10 ? C3(238, 234, 226) : SLOT_C[slot & 7];   // 8 the second color dark, 9 and 10 black and white fur
         float k;
         bool glow = (f & PF_GLOW) || slot == 3 || slot == 4 || ((f & (PF_WIN | PF_LIT)) && lamp_f > 0.5f);
         if (glow) k = 1.0f;
