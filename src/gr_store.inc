@@ -293,7 +293,32 @@ static void coll_load(void) {
 #define SET_ALL_PAY 1000
 static int set_have(int z) { int m = 0; for (int i = 0; i < ncoll; i++) if (coll[i].zone == z) m |= 1 << coll[i].cat; return m; }   // bit per kind of thing
 static int set_towns(void) { int m = 0; for (int i = 0; i < ncoll; i++) m |= 1 << coll[i].zone; int n = 0; for (int z = 0; z < ZN_N; z++) n += (m >> z) & 1; return n; }
+// Albums: every look of one kind, like every dog. Built looks always count, the free model looks only with Detail above Low,
+// where they show in the world. Finishing an album pays $50 a look, at least $200, once.
+static int album_looks(int t) { if (t >= IT_CAR || t >= P_COUNT || !lib_nv[t]) return 0; return detail_level() > 0 || !lib_free0[t] ? lib_nv[t] : lib_free0[t]; }
+static int album_have(int t) {
+    int n = 0, m = album_looks(t);
+    for (int v = 0; v < m; v++) { bool got = false; for (int i = 0; i < ncoll && !got; i++) got = coll[i].type == t && coll[i].var == v; n += got; }
+    return n;
+}
+static bool album_done(int t) { char k[12]; snprintf(k, sizeof k, "gr_alb%d", t / 31); return (settings_get(k, 0) >> (t % 31)) & 1; }
+static void album_check(void) {
+    char b[48], k[12];
+    bool seen[P_COUNT] = {0};
+    for (int i = 0; i < ncoll; i++) {
+        int t = coll[i].type;
+        if (t >= IT_CAR || t >= P_COUNT || seen[t]) continue;
+        seen[t] = true;
+        int m = album_looks(t);
+        if (m < 2 || album_done(t) || album_have(t) < m) continue;
+        snprintf(k, sizeof k, "gr_alb%d", t / 31); settings_set(k, settings_get(k, 0) | (1 << (t % 31)));
+        int pay = m * 50 < 200 ? 200 : m * 50;
+        coins += pay; settings_set("gr_coins", coins);
+        snprintf(b, sizeof b, "%s Album Done, $%d Bonus", TY_NAME[t], pay); pop(b); msg2_t = 3;
+    }
+}
 static void sets_check(void) {   // a set finished for the first time pays a bonus, and stays done
+    album_check();
     int done = settings_get("gr_sets", 0);
     char b[48];
     for (int z = 0; z < ZN_N; z++) if (!(done & (1 << z)) && set_have(z) == (1 << CT_N) - 1) {
@@ -1007,12 +1032,13 @@ static int avg_price(int cat, int type, int *lo, int *hi) {
 }
 static void money_short(char *b, size_t n, int v) { if (v < 1000) snprintf(b, n, "$%d", v); else if (v < 10000) snprintf(b, n, "$%.1fk", v / 1000.0f); else snprintf(b, n, "$%dk", (v + 500) / 1000); }
 static int avg_top;   // the dearest thing among the rows showing, for the bar lengths
-static int avg_px(int x1) { return x1 - text_w(F0, "Count") - 6; }   // right edge of the price column
+static bool avg_wide;   // the Collection kinds page: the last column is Looks, as in 12 of 32
+static int avg_px(int x1) { return x1 - text_w(F0, avg_wide ? "00 of 000" : "Count") - 6; }   // right edge of the price column
 #define AVG_BW 40
 static int avg_bx(int x1) { return avg_px(x1) - text_w(F0, "$0.0k-$0.0k") - 4 - AVG_BW; }
 static void avg_head(int x1, int y) {
     text(F0, "Price Range", avg_px(x1) - text_w(F0, "Price Range"), y, DIM);
-    text(F0, "Count", x1 - text_w(F0, "Count"), y, DIM);
+    text(F0, avg_wide ? "Looks" : "Count", x1 - text_w(F0, avg_wide ? "Looks" : "Count"), y, DIM);
 }
 static void avg_bar(int cat, int type, int x1, int y) {
     int lo, hi, p = avg_price(cat, type, &lo, &hi), px = avg_px(x1), bx = avg_bx(x1);
@@ -1463,7 +1489,9 @@ static void row_osub(int i, int x0, int x1, int y, bool on) {
     int fit = (avg_bx(x1) - 4 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0;
     text(F0, b, x0, y, on ? GOLD : WHITE);
     avg_own = true; avg_bar(cl_cat, t, x1, y); avg_own = false;
-    snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM);
+    int m = album_looks(t);
+    if (m >= 2) { int h = album_have(t); snprintf(b, sizeof b, "%d of %d", h, m); text(F0, b, x1 - text_w(F0, b), y, h >= m ? GOLD : DIM); }
+    else { snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM); }
 }
 static void row_othing(int r, int x0, int x1, int y, bool on) {
     const Item *it = &coll[cl_map[r]];
@@ -1505,8 +1533,8 @@ static void draw_coll(void) {
         snprintf(b, sizeof b, "%s", CT_NAME[cl_cat]); text(F0, b, 10, 20, DIM);
         avg_own = true; avg_tops(true); avg_own = false;
         int *ss = &cl_rows_sel[1]; if (*ss >= cl_nsub) *ss = cl_nsub ? cl_nsub - 1 : 0; if (cl_nsub) cl_sub = cl_subs[*ss];
-        avg_head(x1, y0 - 12);
-        list_rows(cl_nsub, *ss, 10, x1, y0 + 2, vis, row_osub);
+        avg_wide = true; avg_head(x1, y0 - 12);
+        list_rows(cl_nsub, *ss, 10, x1, y0 + 2, vis, row_osub); avg_wide = false;
     } else {
         const char *kn = cl_sub >= IT_CAR ? VK_NAME[(cl_sub - IT_CAR) % V_KINDS] : TY_NAME[cl_sub];
         snprintf(b, sizeof b, "%s, %s, %s", CT_NAME[cl_cat], kn, cl_sort ? "Best Profit First" : "Best Worth First"); text(F0, b, 10, 20, DIM);

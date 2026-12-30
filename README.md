@@ -44,6 +44,10 @@ Wrecking the car files an insurance claim with a deductible, a tenth of your cas
 
 Settings has a Costs switch. Costs Off turns off gas and the deductible for free play.
 
+## Albums
+
+In Collection, each kind of animal, building and thing shows how many of its looks you have, like 12 of 32. Getting every look of a kind finishes its album, which turns gold and pays a bonus once, $50 a look. The free model looks count only with Detail above Low, where they show in the world.
+
 ## Giving
 
 Every store has a Give page with its town's causes, from park benches and a playground up through a library wing, a hospital wing, a university wing, an observatory and a clean water plant. Choose a cause to give as much as you have toward it, up to what it still needs. What you have given stays, so a big cause can be filled a little at a time.
