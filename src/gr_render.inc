@@ -663,7 +663,7 @@ static void draw_roads(void) {
 
 // ---------- models
 static const rgb_t SLOT_C[8] = {0, C3(44, 60, 82), C3(28, 28, 30), C3(250, 245, 210), C3(220, 36, 30), 0, C3(196, 200, 206), 0};
-static float TV[1024 * 3];
+static float TV[4096 * 3];   // corners of one part, up to 4096
 static rgb_t win_col = C3(255, 214, 130);   // set per model at night
 static inline rgb_t edge_neon(rgb_t c) { return ((c >> 3) ^ (c >> 13)) & 1 ? C3(60, 230, 255) : C3(255, 70, 200); }
 // Draws one shape. M is the full turn and size into camera space, t is where its middle is in camera space.

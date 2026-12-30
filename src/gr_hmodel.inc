@@ -107,12 +107,22 @@ static float cnoise(float x, float y, float z, uint32_t s) {
     float e = a + (b - a) * fy, f = c + (d - c) * fy;
     return e + (f - e) * fz;
 }
-enum { CP_SOLID, CP_TABBY, CP_CALICO, CP_TORTIE, CP_TUX, CP_BI, CP_POINT, CP_SPOT, CP_VAN };
-static const uint8_t CP_SHARE[100 / 5] = {CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_SOLID, CP_SOLID, CP_SOLID, CP_BI, CP_BI, CP_BI,
-                                          CP_TUX, CP_TUX, CP_CALICO, CP_CALICO, CP_TORTIE, CP_POINT, CP_SPOT, CP_VAN};   // each 5 in 100
+enum { CP_SOLID, CP_TABBY, CP_CALICO, CP_TORTIE, CP_TUX, CP_BI, CP_POINT, CP_SPOT, CP_VAN,
+       CP_SADDLE, CP_TRI, CP_MERLE, CP_BRINDLE, CP_DALM, CP_COWPATCH, CP_BELT, CP_PINTO, CP_APPY, CP_SOCKS, CP_PATCH, CP_FACE, CP_N };
+// Each kind's patterns, each 5 in 100, about as common as on real animals. A kind not listed keeps its coat plain.
+static const uint8_t CP_SHARE[17][20] = {
+    [0] = {CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_COWPATCH, CP_COWPATCH, CP_COWPATCH, CP_COWPATCH, CP_COWPATCH, CP_COWPATCH, CP_COWPATCH, CP_COWPATCH, CP_BELT, CP_BELT, CP_FACE, CP_FACE, CP_FACE, CP_SOCKS, CP_PATCH},   // cow
+    [2] = {CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOCKS, CP_SOCKS, CP_SOCKS, CP_SOCKS, CP_SOCKS, CP_PINTO, CP_PINTO, CP_PINTO, CP_PINTO, CP_APPY, CP_APPY, CP_FACE},   // horse
+    [3] = {CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_BI, CP_BI, CP_BI, CP_FACE},   // goat
+    [4] = {CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_BELT, CP_BELT, CP_BELT, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH},   // pig
+    [6] = {CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_BI, CP_BI, CP_BI, CP_BI, CP_BI, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH},   // rabbit
+    [7] = {CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SADDLE, CP_SADDLE, CP_TRI, CP_TRI, CP_TRI, CP_MERLE, CP_BRINDLE, CP_BRINDLE, CP_DALM, CP_BI, CP_BI, CP_BI, CP_SOCKS, CP_SOCKS, CP_PATCH},   // dog
+    [8] = {CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_TABBY, CP_SOLID, CP_SOLID, CP_SOLID, CP_BI, CP_BI, CP_BI, CP_TUX, CP_TUX, CP_CALICO, CP_CALICO, CP_TORTIE, CP_POINT, CP_SPOT, CP_VAN},   // cat
+    [12] = {CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_SOLID, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_PATCH, CP_BI, CP_FACE},   // llama
+};
 // The face's slot: 0 the coat, 7 the coat dark, 8 the second color dark, 9 black, 10 white. p is the face middle in model units
 // (length 1, feet at 0, head toward +z), H the height, ny how much the face points up.
-static int cat_slot(int pat, v3 p, float H, float ny, uint32_t s) {
+static int coat_slot(int pat, v3 p, float H, float ny, uint32_t s) {
     float y = p.y / H, z = p.z, x = p.x;
     float n1 = cnoise(x * 5 + 3.1f, p.y * 5, z * 5, s), n2 = cnoise(x * 4, p.y * 4 + 7.7f, z * 4, s ^ 0x9E37u), nf = cnoise(x * 11, p.y * 11, z * 11, s ^ 0x51u);
     bool under = ny < -0.35f || (y < 0.5f && z > 0.22f && ny < 0.3f), paw = y < 0.12f, tail = z < -0.36f, head = z > 0.3f && y > 0.5f;
@@ -137,6 +147,18 @@ static int cat_slot(int pat, v3 p, float H, float ny, uint32_t s) {
     }
     case CP_SPOT: return !under && cnoise(x * 14, p.y * 14, z * 14, s ^ 0x77u) > 0.66f ? 7 : 0;   // dark spots
     case CP_VAN: return (head && y > 0.7f) || tail ? 0 : 10;   // white with color only on the head top and tail
+    case CP_SADDLE: return !under && y > 0.62f && z > -0.32f && z < 0.24f && !head ? 9 : 0;   // a black saddle on the back
+    case CP_TRI: return under || paw || (z > 0.46f && y < 0.75f) || (tail && z < -0.48f) ? 10 : !under && y > 0.6f && z > -0.32f && z < 0.24f && !head ? 9 : 0;   // white, black saddle, tan
+    case CP_MERLE: return under && n2 > 0.55f ? 10 : n1 * 0.5f + nf * 0.5f > 0.58f ? 9 : 0;   // a mottled coat with black blotches
+    case CP_BRINDLE: return !under && sinf(z * 38 + n1 * 9 + p.y * 6) > 0.45f ? 7 : 0;   // dark wavy streaks
+    case CP_DALM: return cnoise(x * 16, p.y * 16, z * 16, s ^ 0x33u) > 0.68f ? 9 : 10;   // white with black spots
+    case CP_COWPATCH: return cnoise(x * 3.6f, p.y * 3.6f, z * 3.6f, s ^ 0x44u) + (under ? -0.2f : 0) > 0.5f ? 0 : 10;   // white with big blotches of the coat
+    case CP_BELT: return z > -0.16f && z < 0.12f && y > 0.3f ? 10 : 0;   // a white band round the middle
+    case CP_PINTO: return n2 + (y < 0.3f ? 0.15f : 0) > 0.6f ? 10 : 0;   // big white blotches
+    case CP_APPY: return z < -0.05f && y > 0.5f + 0.1f * n1 ? (cnoise(x * 15, p.y * 15, z * 15, s ^ 0x66u) > 0.62f ? 9 : 10) : 0;   // a white spotted rump
+    case CP_SOCKS: return paw || y < 0.1f + 0.12f * n1 || (z > 0.44f && fabsf(x) < 0.035f && y > 0.55f) ? 10 : 0;   // white socks and a blaze
+    case CP_PATCH: return n1 > 0.62f ? 5 : 0;   // blotches of the second color
+    case CP_FACE: return head || (z > 0.4f && y > 0.45f) ? 10 : under && n2 > 0.5f ? 10 : 0;   // a white face
     }
     return 0;
 }
@@ -188,9 +210,12 @@ static void build_hi(void) {
                     patch = np > 1 && (h >> 19) % 3 == 0;
                 }
             }
-            int pat = -1;   // a cat's coat pattern, and the coat colors that go with it
-            if (type == P_CAT) {
-                pat = CP_SHARE[(h >> 5) % 20];
+            int pat = -1;   // the coat pattern, and the coat colors that go with it
+            if (is_animal(type) && CP_SHARE[type - P_COW][19]) pat = CP_SHARE[type - P_COW][(h >> 5) % 20];
+            if (pat == CP_SOLID) pat = -1;
+            if (pat >= 0 && CR(c1) + CG(c1) + CB(c1) > 560 && (pat == CP_COWPATCH || pat == CP_PINTO || pat == CP_BELT || pat == CP_FACE || pat == CP_SOCKS || pat == CP_BI)) c1 = cscale(C3(60, 45, 35), 1);   // white marks need a darker coat
+            if (pat >= 0) patch = false;
+            if (type == P_CAT && pat >= 0) {
                 static const rgb_t TAB[4] = {C3(120, 90, 60), C3(205, 125, 55), C3(135, 135, 140), C3(180, 178, 175)}, BIC[5] = {C3(34, 30, 28), C3(130, 130, 135), C3(205, 125, 55), C3(120, 90, 60), C3(225, 200, 160)};
                 float sh = 0.9f + 0.2f * ((h >> 24) & 255) / 255.0f;
                 if (pat == CP_TABBY || pat == CP_SPOT) c1 = cscale(TAB[(h >> 9) % 4], sh);
@@ -222,18 +247,31 @@ static void build_hi(void) {
                 float j = 0.9f + 0.2f * ((hash3(h, (uint32_t)i, 11u) & 255) / 255.0f);
                 int role = hp->role;
                 if (role == 0 && coat0 && c1 != coat && hp->nt * 10 > tot && abs(CR(c) - CR(coat0)) + abs(CG(c) - CG(coat0)) + abs(CB(c) - CB(coat0)) < 60) role = 1;   // a big part near the coat's own color is coat too
-                if (pat >= 0 && role) {   // each face painted by the pattern, its edge lines kept
-                    uint8_t *tf = xalloc(hp->nt);
+                if (pat >= 0 && role) {   // each face painted by the pattern. Where a pattern edge crosses a face, it is split in four for a finer edge
+                    int cap_v = hp->nv + hp->nt * 3, cap_t = hp->nt * 4, nv2 = hp->nv, nt2 = 0;
+                    float *vv = xalloc((size_t)cap_v * 12); uint16_t *t2 = xalloc((size_t)cap_t * 6); uint8_t *tf = xalloc((size_t)cap_t);
+                    v3 *P0 = xalloc(sizeof(v3) * (size_t)cap_v);   // the corners before bending
+                    for (int k = 0; k < hp->nv; k++) P0[k] = V3(hp->v[k * 3] / 16384.0f, hp->v[k * 3 + 1] / 16384.0f, hp->v[k * 3 + 2] / 16384.0f);
                     for (int k = 0; k < hp->nt; k++) {
                         const uint16_t *tt = &hp->t[k * 3];
-                        v3 a = V3(hp->v[tt[0] * 3] / 16384.0f, hp->v[tt[0] * 3 + 1] / 16384.0f, hp->v[tt[0] * 3 + 2] / 16384.0f);
-                        v3 b = V3(hp->v[tt[1] * 3] / 16384.0f, hp->v[tt[1] * 3 + 1] / 16384.0f, hp->v[tt[1] * 3 + 2] / 16384.0f);
-                        v3 cc = V3(hp->v[tt[2] * 3] / 16384.0f, hp->v[tt[2] * 3 + 1] / 16384.0f, hp->v[tt[2] * 3 + 2] / 16384.0f);
-                        v3 nn = vcross(vsub(b, a), vsub(cc, a)); float nl = vlen(nn);
-                        v3 mid = vmul(vadd(vadd(a, b), cc), 1.0f / 3);
-                        tf[k] = (uint8_t)((hp->tf[k] & 15) | cat_slot(pat, mid, hH, nl > 1e-9f ? nn.y / nl : 0, h) << 4);
+                        v3 a = P0[tt[0]], b = P0[tt[1]], cc = P0[tt[2]];
+                        v3 nn = vcross(vsub(b, a), vsub(cc, a)); float nl = vlen(nn), ny = nl > 1e-9f ? nn.y / nl : 0;
+                        int sm = coat_slot(pat, vmul(vadd(vadd(a, b), cc), 1.0f / 3), hH, ny, h);
+                        bool same = coat_slot(pat, vadd(vmul(a, 0.8f), vmul(vadd(b, cc), 0.1f)), hH, ny, h) == sm && coat_slot(pat, vadd(vmul(b, 0.8f), vmul(vadd(a, cc), 0.1f)), hH, ny, h) == sm
+                                    && coat_slot(pat, vadd(vmul(cc, 0.8f), vmul(vadd(a, b), 0.1f)), hH, ny, h) == sm;
+                        uint8_t e = hp->tf[k] & 7;
+                        if (same || nv2 + 3 > 4096) { t2[nt2 * 3] = tt[0]; t2[nt2 * 3 + 1] = tt[1]; t2[nt2 * 3 + 2] = tt[2]; tf[nt2++] = (uint8_t)(e | sm << 4); continue; }
+                        uint16_t ab = (uint16_t)nv2, bc = (uint16_t)(nv2 + 1), ca = (uint16_t)(nv2 + 2);
+                        P0[ab] = vmul(vadd(a, b), 0.5f); P0[bc] = vmul(vadd(b, cc), 0.5f); P0[ca] = vmul(vadd(cc, a), 0.5f); nv2 += 3;
+                        const uint16_t T4[4][3] = {{tt[0], ab, ca}, {ab, tt[1], bc}, {ca, bc, tt[2]}, {ab, bc, ca}};
+                        const uint8_t E4[4] = {(uint8_t)((e & 1) | (e & 4)), (uint8_t)(e & 3), (uint8_t)(e & 6), 0};
+                        for (int q4 = 0; q4 < 4; q4++) {
+                            v3 m4 = vmul(vadd(vadd(P0[T4[q4][0]], P0[T4[q4][1]]), P0[T4[q4][2]]), 1.0f / 3);
+                            memcpy(&t2[nt2 * 3], T4[q4], 6); tf[nt2++] = (uint8_t)(E4[q4] | coat_slot(pat, m4, hH, ny, h) << 4);
+                        }
                     }
-                    ms->tf = tf;
+                    for (int k = 0; k < nv2; k++) { v3 pb = hm_bend(&mo, P0[k]); vv[k * 3] = pb.x * sc; vv[k * 3 + 1] = pb.y * sc; vv[k * 3 + 2] = pb.z * sc; }
+                    ms->nv = (uint16_t)nv2; ms->nt = (uint16_t)nt2; ms->v = vv; ms->t = t2; ms->tf = tf;
                     q->col = cscale(c1, j); q->col2 = c2;
                     continue;
                 }
