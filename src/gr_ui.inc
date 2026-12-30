@@ -196,6 +196,16 @@ static void draw_hud(void) {
     else fill_rect(3, RH - 9, 4 + w + 3, RH - 2, rgb565(210, 214, 224));   // a light frame shows how long the bar is when full
     fill_rect(4, RH - 8, 4 + w + 2, RH - 3, rgb565(34, 34, 42));      // the empty part, dark
     gloss_rect(5, RH - 7, 5 + fill, RH - 4, hc);
+    if (costs_on()) {   // the gas gauge beside it, amber, red when low
+        int gx0 = 4 + w + 10, gw = 40, gf = (int)(fuel_lvl() * gw + 0.5f);
+        uint16_t gc = fuel < 0.15f ? rgb565(240, 60, 50) : rgb565(240, 170, 40);
+        int tw = text_w(F0, "Gas");
+        if (glass) gl_glass(gx0 - 3, RH - 11, gx0 + tw + 4 + gw + 3, RH - 1, 2);
+        text(F0, "Gas", gx0, RH - 12, fuel <= 0 && ((int)(game_t * 3) & 1) ? rgb565(240, 60, 50) : WHITE);
+        int bx = gx0 + tw + 3;
+        fill_rect(bx, RH - 8, bx + gw + 2, RH - 3, rgb565(34, 34, 42));
+        if (gf > 0) gloss_rect(bx + 1, RH - 7, bx + 1 + gf, RH - 4, gc);
+    }
     if (msg_t > 0) text_c(F1, msg, RW / 2, 40, msg_t > 0.3f || ((int)(msg_t * 20) & 1) ? WHITE : DIM);
     if (pc.dead) { snprintf(b, sizeof b, "Replacement Car Arriving in %d", (int)(4.99f - pc.dead_t)); text(F0, b, RW - 4 - text_w(F0, b), msg2_y() + 11, WHITE); }   // under the claim line, top right
 }
@@ -247,7 +257,7 @@ static int view_idx(void);
 // Navigator, the treasure and getting unstuck), then your things, your car, saved games and the world, settings, help, exit.
 // My Stuff, Car and Settings each open their own short list with Back at the end.
 enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_STUFF, MI_CARS, MI_WORLD, MI_SETTINGS, MI_HELP, MI_EXIT,
-       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_BACK, MI_N };
+       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_BACK, MI_N };
 static int m_sel;
 static int m_sub;   // 0 the main rows, or the short list showing in their place: 1 My Stuff, 2 Car, 3 Settings
 static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SHOP ? 2 : 3; }
@@ -287,14 +297,15 @@ static void draw_menu(void) {
 // The one menu, on the start screen and when paused: the same rows, names and short lists in both
 static void menu_rows(int y0) {
     static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Inventory", "Car", "Saved Games and World", "Settings", "Help and Tips", "Exit",
-                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Back"};
+                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Back"};
     static const char *const SUBN[4] = {"", "Inventory", "Car", "Settings"};
     if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
         int i = mi[r];
         char b[40];
-        if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
+        if (i == MI_COSTS) snprintf(b, sizeof b, costs_on() ? "Costs On" : "Costs Off");
+        else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
         else if (i == MI_RESUME && state == ST_TITLE) snprintf(b, sizeof b, "%s", driving || have_spot ? "Back to Driving" : "Drive");
         else snprintf(b, sizeof b, "%s", MN[i]);

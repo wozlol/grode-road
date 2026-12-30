@@ -34,6 +34,16 @@ Stop in front of a store to go in. To go back in after you leave, pull away a fe
 
 A thing you blew up shows as Blown Up in its store, and an animal you scared off shows as Ran Off. Neither can be bought until it is back in the world. What you buy goes into Collection, under Inventory in the store and the menu, along with the zone it came from. Choose a thing in Collection and press Enter to see it large with what it is worth at the nearest store of each kind of town, the price at the nearest store over the last 7 days and what you paid, the same as in a store. Up and Down go through your collection there. For a car, Enter offers See Worth, Drive and Change Look. Names come from the thing itself and cannot be changed. A store sells one of each thing, so something you have shows You Have It instead of a price. A car you bought drives the way its kind does, a sports car fast and a bus slow, and Change Look opens the Car page for it. Sell things back at any store. A store pays more for things from far away, and more again for things from another zone, so you can trade your way to more coins or keep everything and build a collection. Stores do not take prizes.
 
+## Gas and the Market
+
+The car burns gas as it drives, about 30 km to a tank, shown by the Gas gauge beside the health bar. Every store sells a fill-up from its front page. A tank costs about $40, more the farther the store is from where the roads begin. With too little money it buys what you can pay for. An empty tank still crawls along at about 15 mph, so the car is never stuck.
+
+Stores notice what you trade. Each thing of a kind you buy at a store puts the price of that kind up 6% there, and each one you sell puts what it pays down 8%. Both fade by a third each day. Spread your buying and selling around for the best prices.
+
+Wrecking the car files an insurance claim with a deductible, a tenth of your cash, from $25 up to $1,500.
+
+Settings has a Costs switch. Costs Off turns off gas and the deductible for free play.
+
 ## Store Zones
 
 | Zone | Color |

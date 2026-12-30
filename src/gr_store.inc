@@ -144,11 +144,58 @@ static void ev_text(TownEv e, char *b, size_t n) {
     else b[0] = 0;
 }
 static int round_price(float v) { int r = v < 100 ? 5 : v < 1000 ? 10 : 50; return ((int)v + r - 1) / r * r; }
+// The market: what you buy up and sell off moves prices at that store. Each thing of a kind bought there puts its price up 6%,
+// each one sold puts what it pays down 8%. Both fade by a third each day, so a store is back to normal in about a week.
+#define MK_N 96
+typedef struct { uint32_t key; int16_t type, day; float sold, bought; } Mkt;
+static Mkt mk[MK_N];
+static int mk_n;
+static bool mk_loaded;
+static uint32_t mk_seed;
+static void blob_save(const char *name, const char *txt);
+static char *blob_load(const char *name);
+static float mk_fade(int days) { float f = 1; for (int i = 0; i < days && i < 20; i++) f *= 0.66f; return f; }
+static void mk_load(void) {
+    if (mk_loaded && mk_seed == (uint32_t)wseed) return;
+    mk_loaded = true; mk_seed = (uint32_t)wseed; mk_n = 0;
+    char *b = blob_load("market");
+    if (!b) return;
+    unsigned sd = 0; char *line = strtok(b, "\n");
+    if (line && sscanf(line, "seed %u", &sd) == 1 && sd == (unsigned)wseed)
+        for (line = strtok(NULL, "\n"); line && mk_n < MK_N; line = strtok(NULL, "\n")) {
+            unsigned k; int t, d; float so, bo;
+            if (sscanf(line, "%u %d %d %f %f", &k, &t, &d, &so, &bo) != 5 || t < 0 || t > 30000 || d < 0 || !isfinite(so) || !isfinite(bo) || so < 0 || bo < 0 || so > 999 || bo > 999) continue;
+            mk[mk_n++] = (Mkt){k, (int16_t)t, (int16_t)d, so, bo};
+        }
+    free(b);
+}
+static void mk_save(void) {
+    char *b = malloc(MK_N * 48 + 32); if (!b) return;
+    int o = snprintf(b, 32, "seed %u\n", (unsigned)wseed);
+    for (int i = 0; i < mk_n; i++) o += snprintf(b + o, 48, "%u %d %d %.2f %.2f\n", (unsigned)mk[i].key, mk[i].type, mk[i].day, mk[i].sold, mk[i].bought);
+    blob_save("market", b); free(b);
+}
+static const Mkt *mk_find(const Site *st, int type) { mk_load(); for (int i = 0; i < mk_n; i++) if (mk[i].key == st->key && mk[i].type == type) return &mk[i]; return NULL; }
+static void mk_add(const Site *st, int type, float dsold, float dbought) {   // counts faded to today first
+    mk_load();
+    Mkt *m = NULL;
+    for (int i = 0; i < mk_n; i++) if (mk[i].key == st->key && mk[i].type == type) m = &mk[i];
+    if (!m) {
+        if (mk_n == MK_N) { int w = 0; for (int i = 1; i < mk_n; i++) if (mk[i].day < mk[w].day) w = i; mk[w] = mk[--mk_n]; }   // the oldest makes room
+        m = &mk[mk_n++]; *m = (Mkt){st->key, (int16_t)type, (int16_t)t_day, 0, 0};
+    }
+    float f = mk_fade(t_day - m->day);
+    m->sold = fmaxf(0, m->sold * f + dsold); m->bought = fmaxf(0, m->bought * f + dbought); m->day = (int16_t)t_day;
+    mk_save();
+}
+static float mk_buy_mul(const Site *st, int type) { const Mkt *m = mk_find(st, type); return m ? 1 + 0.06f * fminf(10, m->bought * mk_fade(t_day - m->day)) : 1; }
+static float mk_sell_mul(const Site *st, int type) { const Mkt *m = mk_find(st, type); return m ? 1 / (1 + 0.08f * fminf(12, m->sold * mk_fade(t_day - m->day))) : 1; }
 static int buy_at(const Item *it, const Site *st, int day) {   // what this store asks on that day
     TownEv e = town_ev(st, day);
     float v = (float)item_value(it) * trend_mul(st, it->type, day);
     if (e.kind == EV_SALE && e.cat == it->cat) v *= 1 - e.pct / 100.0f;
     { Trade tr = trade_of(st, day); if (tr.cheap_cat == it->cat) v *= 1 - tr.cheap_pct / 100.0f; }   // the kind it always sells cheap
+    if (day == t_day) v *= mk_buy_mul(st, it->type);   // bought up here lately
     return round_price(v);
 }
 // Wanted: some stores want one kind of thing from one kind of town for three days, and pay more for it. Nearby stores tell of it.
@@ -167,6 +214,7 @@ static int sell_at(const Item *it, const Site *st, int day) {   // what this sto
     { int wc, wz, wp; if (wanted_at(st, day, &wc, &wz, &wp) && wc == it->cat && wz == it->zone) v *= 1 + wp / 100.0f; }
     { Trade tr = trade_of(st, day); if (tr.wk_cat == it->cat) v *= 1 + tr.wk_pct / 100.0f; }   // this week's trend
     if (e.cat == it->cat) { if (e.kind == EV_SHOW) v *= 1 + e.pct / 100.0f; else if (e.kind == EV_SLOW) v *= 1 - e.pct / 100.0f; }
+    if (day == t_day) v *= mk_sell_mul(st, it->type);   // sold off here lately
     return (int)v / 5 * 5;
 }
 
@@ -585,8 +633,31 @@ static bool for_sale(const Item *it) { return !it->gone && !owned_count(it); }  
 static void sell_sort(void);
 static const char *kind_nm(int t) { return t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t]; }
 static bool pv_full;   // the store page shows an item: the whole screen is dimmed behind it in 3D, the item stays bright
+// The store's front page rows. Fill Up shows while Costs are on.
+enum { FR_BUY, FR_SELL, FR_INV, FR_SETS, FR_RUMOR, FR_GAS, FR_LEAVE };
+static int front_rows(int *out) {
+    int n = 0;
+    for (int r = FR_BUY; r <= FR_LEAVE; r++) { if (r == FR_GAS && !costs_on()) continue; out[n++] = r; }
+    return n;
+}
+// A full tank's price at a store: about $40, more the farther the store is from where the roads begin, a little up or down by store.
+static int gas_price(const Site *st) {
+    float km = sqrtf(st->x * st->x + st->z * st->z) / 1000;
+    float v = 40 * (1 + fminf(0.6f, km / 50)) * (0.88f + (hash3(st->key, wseed, 0x6A5u) % 25) / 100.0f);
+    return (int)v;
+}
+static int gas_cost(const Site *st) { return (int)ceilf(gas_price(st) * (1 - fuel_lvl())); }
+static void gas_fill(void) {
+    char b[48];
+    int full = gas_price(&st_cur), cost = gas_cost(&st_cur);
+    if (fuel_lvl() >= 0.995f) { pop("Tank Is Full"); return; }
+    if (coins <= 0) { pop("No Money for Gas"); return; }
+    if (coins < cost) { fuel_put(fuel + (float)coins / full); snprintf(b, sizeof b, "Bought $%d of Gas", coins); coins = 0; }
+    else { coins -= cost; fuel_put(1); snprintf(b, sizeof b, "Filled Up for $%d", cost); }
+    settings_set("gr_coins", coins); pop(b);
+}
 static int st_rows(void) {
-    if (st_lv == 0) return 6;
+    if (st_lv == 0) { int fr[8]; return front_rows(fr); }
     if (st_lv == 5) return 0;
     if (st_lv == 1 || st_lv == 6) return CT_N + 1;   // Everything, then each kind
     if (st_lv == 2) return nsub;
@@ -635,6 +706,7 @@ static void bundle_buy(void) {
         if (got.rare) { static int rg2; rare_got[rg2++ % 16] = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; }
         coll[ncoll++] = got;
     }
+    for (int i = 0; i < n; i++) mk_add(&st_cur, copy[i].type, 0, 1);   // after, so every price in the bundle stays what was shown
     settings_set("gr_coins", coins); st_sold_ok = false;
     coll_save(); store_catalog(); sets_check();
     snprintf(b, sizeof b, "Bought %d for $%d", n, tot); pop(b); msg2_t = 2.5f;
@@ -642,7 +714,7 @@ static void bundle_buy(void) {
 }
 static void bundle_sell(void) {   // every one of the group you have. Things bought on this visit go back for what was paid
     sale_final();
-    int n = 0, tot = 0, w = 0, nd = -1;
+    int n = 0, tot = 0, w = 0, nd = -1, mt[NCOLL]; bool mr[NCOLL];
     bool drove = false;
     for (int i = 0; i < ncoll; i++) {
         Item *it = &coll[i];
@@ -651,9 +723,11 @@ static void bundle_sell(void) {   // every one of the group you have. Things bou
         if (it->ret && it->rare) { uint32_t rk = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; for (int k = 0; k < 16; k++) if (rare_got[k] == rk) rare_got[k] = 0; }
         if (!it->ret && it->paid > 0) lg_add(it->name, p - (int)it->paid);
         if (i == drive_it) drove = true;
+        mt[n] = it->type; mr[n] = it->ret;
         coins += p; tot += p; n++;
     }
     if (!n) { pop("Nothing to Sell"); return; }
+    for (int i = 0; i < n; i++) mk_add(&st_cur, mt[i], mr[i] ? 0 : 1, mr[i] ? -1 : 0);
     ncoll = w; drive_it = drove ? -1 : nd;
     coll_save(); settings_set("gr_drive", drive_it + 1); settings_set("gr_coins", coins);
     if (drove) build_player();
@@ -687,6 +761,7 @@ static void store_buy(const Item *it) {
     got.uid = 0; got.paid = p; got.ret = true;
     coll[ncoll] = got;
     st_just = ncoll++;
+    mk_add(&st_cur, got.type, 0, 1);
     if (got.rare) { static int rg; rare_got[rg++ % 16] = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; }
     coll_save(); store_catalog(); sets_check();
     snprintf(b, sizeof b, "Bought for $%d", p); pop(b);
@@ -701,6 +776,7 @@ static void store_sell(int i) {   // a thing bought on this visit goes back for 
     if (!back) { sale_final(); st_sale = *it; st_sale.ret = false; st_sale_p = p; }
     if (back && it->type >= IT_CAR && st_sold_ok && it->tex == veh_tex(st_sold.uid) && nseen < 96) { seen[nseen++] = st_sold; st_sold_ok = false; }   // the car goes back on sale
     coins += p; settings_set("gr_coins", coins);
+    mk_add(&st_cur, it->type, back ? 0 : 1, back ? -1 : 0);
     snprintf(b, sizeof b, back ? "Undid Buy, $%d Back" : "Sold for $%d", p); pop(b);
     coll_remove(i);
     store_catalog();
@@ -714,6 +790,7 @@ static void sale_undo(void) {   // the thing comes back and the money goes back 
     coins -= st_sale_p; if (coins < 0) coins = 0;
     settings_set("gr_coins", coins);
     coll[ncoll++] = st_sale; coll_save();
+    mk_add(&st_cur, st_sale.type, -1, 0);
     pop("Undid Sale"); confetti();
 }
 static void card_close(bool undo) {   // Keep It or Done goes back to the list. Undo takes back the buy or the sale
@@ -780,11 +857,13 @@ static void store_key(uint16_t c) {
         else st_lv--;
     } else if (c == K_ENTER || (c == K_RIGHT && !showing) || c == K_SPACE) {
         if (st_lv == 0) {
-            if (*s == 0) { st_lv = 1; st_sel[1] = 1; }
-            else if (*s == 1) { st_lv = 6; st_sel[6] = 1; }
-            else if (*s == 2) { page_back = ST_STORE; cl_sel = 0; cl_lv = 0; cl_look = false; state = ST_COLL; }
-            else if (*s == 3) st_lv = 5;
-            else if (*s == 4) { page_back = ST_STORE; rm_sel = 0; state = ST_RUMOR; }
+            int fr[8], fn = front_rows(fr), r = *s < fn ? fr[*s] : FR_LEAVE;
+            if (r == FR_BUY) { st_lv = 1; st_sel[1] = 1; }
+            else if (r == FR_SELL) { st_lv = 6; st_sel[6] = 1; }
+            else if (r == FR_INV) { page_back = ST_STORE; cl_sel = 0; cl_lv = 0; cl_look = false; state = ST_COLL; }
+            else if (r == FR_SETS) st_lv = 5;
+            else if (r == FR_RUMOR) { page_back = ST_STORE; rm_sel = 0; state = ST_RUMOR; }
+            else if (r == FR_GAS) gas_fill();
             else store_close();
         } else if (st_lv == 1 && *s == 0) { st_cat = -1; st_sub = -1; st_lv = 3; st_sel[3] = 0; }   // Everything here in one list
         else if (st_lv == 6) {
@@ -1121,9 +1200,15 @@ static void draw_store(void) {
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
         text(F0, b, x0, 20, DIM);
-        static const char *const H[6] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Leave"};
-        for (int r = 0; r < 6; r++) { int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar()); text(F0, H[r], x0, y, r == st_sel[0] ? GOLD : WHITE); }
-        int yy = y0 + 90;
+        static const char *const H[FR_LEAVE + 1] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Fill Up Gas", "Leave"};
+        int fr[8], fn = front_rows(fr);
+        for (int r = 0; r < fn; r++) {
+            int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar());
+            const char *h = H[fr[r]];
+            if (fr[r] == FR_GAS) { if (fuel_lvl() >= 0.995f) snprintf(b, sizeof b, "Gas Tank Full"); else snprintf(b, sizeof b, "Fill Up Gas, $%d", gas_cost(&st_cur)); h = b; }
+            text(F0, h, x0, y, r == st_sel[0] ? GOLD : WHITE);
+        }
+        int yy = y0 + fn * 14 + 6;
         TownEv e = town_ev(&st_cur, t_day);
         if (e.kind) { char eb[64]; ev_text(e, eb, sizeof eb); text(F0, "Today Here", x0, yy, GOLD); text(F0, eb, x0, yy + 12, e.kind == EV_SLOW ? rgb565(230, 120, 110) : rgb565(150, 230, 150)); yy += 30; }
         int z; TownEv re;

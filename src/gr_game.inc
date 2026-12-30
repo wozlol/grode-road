@@ -214,6 +214,19 @@ static bool hood = true;      // first person: the hood and dashboard are seen. 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
 // Coverage: the world looks after you, like good insurance. A small gold line at the top right with the other short messages, never mid screen
 static void cover(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 3.0f; msg3[0] = 0; }
+// Costs: gas and the insurance deductible. Settings has a switch to turn them off for free play.
+static int costs_v = -1;
+static bool costs_on(void) { if (costs_v < 0) costs_v = settings_get("gr_costs", 1) ? 1 : 0; return costs_v; }
+static void costs_set(bool on) { costs_v = on; settings_set("gr_costs", on); }
+// Gas: a full tank goes 30 km. Stores sell a fill-up. An empty tank still crawls along, so the car is never stuck.
+#define TANK_M 30000.0f
+#define FUMES_TOP 7.0f   // meters a second on an empty tank, about 15 mph
+static float fuel = -1, fuel_saved;
+static bool fuel_warned;
+static float fuel_lvl(void) { if (fuel < 0) { fuel = settings_get("gr_fuel", 1000) / 1000.0f; fuel_saved = fuel; } return fuel; }
+static void fuel_put(float f) { fuel = fminf(1, fmaxf(0, f)); if (fabsf(fuel - fuel_saved) >= 0.01f || fuel <= 0 || fuel >= 1) { fuel_saved = fuel; settings_set("gr_fuel", (int32_t)(fuel * 1000 + 0.5f)); } }
+// The deductible on a wreck: a tenth of the cash on hand, $25 to $1,500, never more than there is.
+static int deductible(void) { int d = coins / 10; if (d < 25) d = 25; if (d > 1500) d = 1500; return d > coins ? coins : d; }
 static void store_check(void);
 static void seen_update(void);
 static uint32_t veh_tex(uint32_t uid) { return hash2(uid, 0x7E57u) | 2u; }   // a traffic vehicle's texture seed, never 1, the garage car's
@@ -463,7 +476,9 @@ static void player_explode(void) {
     fireball(vadd(pc.p, V3(0, 1, 0)), 1.8f);
     pc.dead = true; pc.dead_t = 0;
     flash = 1.0f; shake = 1.0f;
-    cover("Insurance Policy Claim Filed");
+    int dd = costs_on() ? deductible() : 0;
+    if (dd > 0) { coins -= dd; settings_set("gr_coins", coins); char b[48]; snprintf(b, sizeof b, "Insurance Claim Filed, $%d Deductible", dd); cover(b); }
+    else cover("Insurance Policy Claim Filed");
     if (mayhem > best_mayhem) { best_mayhem = mayhem; settings_set("gr_best", best_mayhem); }
 }
 static void hurt(float d) {
@@ -1296,6 +1311,13 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     }
     float wd = water_depth(pc.p.x, pc.p.z);
     float top = cdim.top * (pc.onroad || tune[TU_TIRES] ? 1 : 0.62f);   // off-road tires keep full speed on dirt and grass
+    if (costs_on()) {   // gas burns with the distance driven, and an empty tank crawls
+        float f = fuel_lvl();
+        if (f > 0) fuel_put(f - sqrtf(pc.vel.x * pc.vel.x + pc.vel.z * pc.vel.z) * dt / TANK_M);
+        if (fuel <= 0) top = fminf(top, FUMES_TOP);
+        if (fuel < 0.15f && !fuel_warned) { fuel_warned = true; cover(fuel <= 0 ? "Out of Gas, Running on Fumes" : "Gas Low, Fill Up at a Store"); }
+        if (fuel >= 0.15f) fuel_warned = false;
+    }
     float sm = STEER_V[tune[TU_STEER]];
     // the steering input eases in, so a tap is a small turn and a hold builds smoothly, and lets go a little faster
     float rate = steer_in == 0 ? 4.5f : steer_in * pc.sin_ < 0 ? 6.0f : 3.0f * sm;
