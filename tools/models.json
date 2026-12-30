@@ -682,6 +682,314 @@
    "kind": "dog",
    "file": "ppd/greyhound_4ioK8LxVtuP.glb",
    "budget": 700
+  },
+  {
+   "name": "car_basic",
+   "kind": "car_sedan",
+   "file": "x/cars1/Car Pack/OBJ/BasicCar.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "tex": "x/cars1/Car Pack/Blends/CarTexture.png",
+   "body": [
+    94,
+    160,
+    242
+   ]
+  },
+  {
+   "name": "car_taxi1",
+   "kind": "car_sedan",
+   "file": "x/cars1/Car Pack/OBJ/Taxi.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "tex": "x/cars1/Car Pack/Blends/TaxiTexture.png",
+   "body": [
+    232,
+    223,
+    115
+   ]
+  },
+  {
+   "name": "car_taxi2",
+   "kind": "car_sedan",
+   "file": "x/transport/Public Transport/OBJ/Taxi.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "tex": "x/transport/Public Transport/Blends/TaxiTexture.png",
+   "body": [
+    232,
+    223,
+    115
+   ]
+  },
+  {
+   "name": "car_short",
+   "kind": "car_hatch",
+   "file": "x/cars1/Car Pack/OBJ/SimpleCarShort.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "tex": "x/cars1/Car Pack/Blends/CarTexture.png",
+   "body": [
+    94,
+    160,
+    242
+   ]
+  },
+  {
+   "name": "car_high",
+   "kind": "car_suv",
+   "file": "x/cars1/Car Pack/OBJ/SimpleCarHigh.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "tex": "x/cars1/Car Pack/Blends/CarTexture.png",
+   "body": [
+    94,
+    160,
+    242
+   ]
+  },
+  {
+   "name": "car_race",
+   "kind": "car_sport",
+   "file": "x/cars1/Car Pack/OBJ/RaceCar.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "tex": "x/cars1/Car Pack/Blends/RaceCarTexture.png",
+   "body": [
+    254,
+    241,
+    243
+   ]
+  },
+  {
+   "name": "car_cop",
+   "kind": "car_police",
+   "file": "x/cars1/Car Pack/OBJ/CopCar.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "tex": "x/cars1/Car Pack/Blends/CopTexture.png",
+   "body": [
+    255,
+    255,
+    255
+   ]
+  },
+  {
+   "name": "car_ambul",
+   "kind": "car_ambul",
+   "file": "x/transport/Public Transport/OBJ/Ambulance.obj",
+   "yaw": 0,
+   "budget": 600,
+   "colors": 8,
+   "names": {
+    "Bumper": [
+     60,
+     60,
+     64
+    ],
+    "Details": [
+     50,
+     50,
+     54
+    ],
+    "Lights": [
+     250,
+     240,
+     200
+    ],
+    "Wheel": [
+     28,
+     28,
+     30
+    ],
+    "Windows": [
+     60,
+     90,
+     120
+    ],
+    "Yellow": [
+     245,
+     190,
+     30
+    ],
+    "Bottom": [
+     45,
+     45,
+     50
+    ],
+    "Top": [
+     230,
+     230,
+     226
+    ],
+    "Material": [
+     28,
+     28,
+     30
+    ],
+    "Grey": [
+     150,
+     150,
+     154
+    ],
+    "Red": [
+     210,
+     40,
+     40
+    ],
+    "White": [
+     236,
+     236,
+     232
+    ]
+   }
+  },
+  {
+   "name": "car_bus",
+   "kind": "car_bus",
+   "file": "x/transport/Public Transport/OBJ/Bus.obj",
+   "yaw": 90,
+   "budget": 600,
+   "colors": 8,
+   "names": {
+    "Bumper": [
+     60,
+     60,
+     64
+    ],
+    "Details": [
+     50,
+     50,
+     54
+    ],
+    "Lights": [
+     250,
+     240,
+     200
+    ],
+    "Wheel": [
+     28,
+     28,
+     30
+    ],
+    "Windows": [
+     60,
+     90,
+     120
+    ],
+    "Yellow": [
+     245,
+     190,
+     30
+    ],
+    "Bottom": [
+     45,
+     45,
+     50
+    ],
+    "Top": [
+     230,
+     230,
+     226
+    ],
+    "Material": [
+     28,
+     28,
+     30
+    ],
+    "Grey": [
+     150,
+     150,
+     154
+    ],
+    "Red": [
+     210,
+     40,
+     40
+    ],
+    "White": [
+     236,
+     236,
+     232
+    ]
+   }
+  },
+  {
+   "name": "car_school",
+   "kind": "car_bus",
+   "file": "x/transport/Public Transport/OBJ/SchoolBus.obj",
+   "yaw": 90,
+   "budget": 600,
+   "colors": 8,
+   "names": {
+    "Bumper": [
+     60,
+     60,
+     64
+    ],
+    "Details": [
+     50,
+     50,
+     54
+    ],
+    "Lights": [
+     250,
+     240,
+     200
+    ],
+    "Wheel": [
+     28,
+     28,
+     30
+    ],
+    "Windows": [
+     60,
+     90,
+     120
+    ],
+    "Yellow": [
+     245,
+     190,
+     30
+    ],
+    "Bottom": [
+     45,
+     45,
+     50
+    ],
+    "Top": [
+     230,
+     230,
+     226
+    ],
+    "Material": [
+     200,
+     40,
+     40
+    ],
+    "Grey": [
+     150,
+     150,
+     154
+    ],
+    "Red": [
+     210,
+     40,
+     40
+    ],
+    "White": [
+     236,
+     236,
+     232
+    ]
+   }
   }
  ]
 }

@@ -440,6 +440,14 @@ static int veh_rim_force = -1;
 
 enum { T_NONE, T_BOAT, T_CAMPER, T_UTIL };
 typedef struct { float hl, hw, hh; } Dims;
+// Free model looks for some kinds (gr_hmodel.inc fills these at start). They are whole models of their own and never mix with built parts.
+// veh_look picks one for the next build: 0 the built look, k the free look k-1. A saved or for sale vehicle keeps its own number.
+#define CAR_FREE_MAX 4
+typedef struct { MPart p[10]; uint8_t n, livery; float hl, hw, hh; } CarFree;
+static CarFree car_free[V_KINDS][CAR_FREE_MAX];
+static uint8_t car_free_n[V_KINDS];
+static uint8_t veh_look;
+static void build_car_free(void);
 
 static void build_vehicle_parts(int kind, Dims *d) {
     scheme_pick();
@@ -449,6 +457,24 @@ static void build_vehicle_parts(int kind, Dims *d) {
     if (veh_force_on && veh_rim_force >= 0) rim = RIM[veh_rim_force % 6];
     float L, W, H;
     MPart *p;
+    if (veh_look && car_free_n[kind]) {   // a free model look: its own shape and colors, the body in this car's paint
+        const CarFree *cf = &car_free[kind][(veh_look - 1) % car_free_n[kind]];
+        for (int i = 0; i < cf->n; i++) {
+            const MPart *q = &cf->p[i];
+            p = P(q->m, 1, 1, 1, 0, 0, 0, q->role == 1 && (!cf->livery || (veh_force_on && veh_paint_force)) ? col : q->col);
+            if (q->role == 1 && (!cf->livery || (veh_force_on && veh_paint_force))) p->role = 1;   // a taxi or bus keeps its own colors unless its owner paints it
+        }
+        L = cf->hl * 2; W = cf->hw * 2; H = cf->hh;
+        if (V_EMERGENCY(kind)) {   // the same flashing bar as the built ones, on the roof
+            rgb_t b1 = BEAC_R, b2 = kind == V_POLICE ? BEAC_B : BEAC_W;
+            P(M_BOX, W * 0.6f, 0.1f, 0.3f, 0, H, -L * 0.05f, C3(24, 24, 28));
+            for (int k = 0; k < 4; k++) P(M_BOX, W * 0.14f, 0.13f, 0.26f, (k - 1.5f) * W * 0.15f, H + 0.11f, -L * 0.05f, k < 2 ? b1 : b2)->f |= PF_GLOW;
+            H += 0.25f;
+        }
+        if (!V_EMERGENCY(kind)) tag_roles(a0, col, col2);
+        d->hl = L * 0.5f; d->hw = W * 0.5f; d->hh = H;
+        return;
+    }
     switch (kind) {
     case V_SEDAN: case V_HATCH: case V_WAGON: {
         L = kind == V_HATCH ? frange(3.7f, 4.1f) : frange(4.4f, 4.9f); W = frange(1.7f, 1.86f); H = 0.62f;

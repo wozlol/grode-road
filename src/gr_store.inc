@@ -1,5 +1,5 @@
 // ---------- stores: a catalog of what was made around each store, to buy, sell and collect. Included by groderoad.c.
-typedef struct { uint8_t cat, type, var, zone; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; int32_t paid; bool ret; uint8_t rare, gone; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought. paid: what it was bought for, 0 not known. ret: bought on this visit, so it can go back for what was paid
+typedef struct { uint8_t cat, type, var, zone, look; float ox, oz; char name[28]; uint8_t paint, rim, pat, patc, lights; uint32_t uid, tex; int32_t paid; bool ret; uint8_t rare, gone; } Item;   // ox oz: the store it came from. A car keeps its paint and wheels (0 its own, else 1 more than the choice), pattern, pattern color and lights. uid: the traffic vehicle it is, while for sale. tex: the texture seed of that vehicle, kept once bought. paid: what it was bought for, 0 not known. ret: bought on this visit, so it can go back for what was paid
 enum { CT_CARS, CT_ANIMALS, CT_BUILDINGS, CT_ASSORTED, CT_N };
 static const char *const CT_NAME[CT_N] = {"Cars", "Animals", "Buildings", "Assorted"};
 #define IT_CAR 200   // item types from here up are vehicle kinds
@@ -36,12 +36,14 @@ static int item_cat(int t) {
 // the car shown and named for a car item: the same kind and look every time
 static MPart car_parts[40];
 static int car_n;
-static void car_build(int kind, int var) {
+static void car_build(int kind, int var, int look) {
     uint32_t keep = rng; int ks = cur_sch;
     rng = hash3((uint32_t)kind, (uint32_t)var, 7771u) | 1u; cur_sch = var % NSCH;
     Dims d;
     mset(car_parts, 40);
+    veh_look = (uint8_t)look;
     build_vehicle(kind, &d);
+    veh_look = 0;
     car_n = cmn;
     rng = keep; cur_sch = ks;
 }
@@ -74,7 +76,7 @@ static int item_value(const Item *it) {   // its price in a store of its own zon
 }
 static void item_name(Item *it) {
     const char *sz = size_word(item_sizef(it));
-    if (it->type >= IT_CAR) { car_build(it->type - IT_CAR, it->var); snprintf(it->name, sizeof it->name, "%s %s", color_word(car_parts[0].col), VK_NAME[(it->type - IT_CAR) % V_KINDS]); }
+    if (it->type >= IT_CAR) { car_build(it->type - IT_CAR, it->var, it->look); rgb_t bc = car_parts[0].col; int bn = -1; for (int i = 0; i < car_n; i++) { if (car_parts[i].role == 1) { bc = car_parts[i].col; bn = 1 << 30; break; } } if (it->look && bn < (1 << 30)) { int k = (it->type - IT_CAR) % V_KINDS; if (car_free_n[k]) { const CarFree *cf = &car_free[k][(it->look - 1) % car_free_n[k]]; for (int j = 0; j < cf->n; j++) if (cf->p[j].role == 1) for (int i = 0; i < car_n; i++) if (car_parts[i].m == cf->p[j].m) bc = car_parts[i].col; } } /* a free look in its own colors is named by its biggest part */ snprintf(it->name, sizeof it->name, "%s %s", color_word(bc), VK_NAME[(it->type - IT_CAR) % V_KINDS]); }
     else if (is_animal(it->type)) snprintf(it->name, sizeof it->name, "%s the %s%s%s", OLD_NAME[(it->var * 7 + it->type * 3) % 48], sz, sz[0] ? " " : "", TY_NAME[it->type]);
     else {
         const Model *m = &lib[it->type][it->var % (lib_nv[it->type] ? lib_nv[it->type] : 1)];
@@ -200,6 +202,7 @@ static size_t item_line(char *b, size_t cap, const Item *it) {   // one line of 
     char pd[16] = "";
     if (it->paid > 0) snprintf(pd, sizeof pd, " $%d", (int)it->paid);   // what it was bought for
     if (it->rare) strncat(pd, " ^", sizeof pd - strlen(pd) - 1);   // a rare find
+    if (it->type >= IT_CAR && it->look) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s ~%d,%d,%d,%d,%d,%u,%d~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->paint, it->rim, it->pat, it->patc, it->lights, (unsigned)it->tex, it->look, it->name);   // a free model look adds its number last
     if (it->type >= IT_CAR) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s ~%d,%d,%d,%d,%d,%u~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->paint, it->rim, it->pat, it->patc, it->lights, (unsigned)it->tex, it->name);
     return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->name);
 }
@@ -223,7 +226,7 @@ static void coll_load(void) {
         (void)c; it.type = (uint8_t)t; it.var = (uint8_t)v; it.zone = (uint8_t)(((z % ZN_N) + ZN_N) % ZN_N);
         if (line[n] == '$') { int pp, m = 0; if (sscanf(line + n, "$%d %n", &pp, &m) >= 1 && m > 0) { it.paid = pp; n += m; } }
         if (line[n] == '^') { it.rare = 1; n++; while (line[n] == ' ') n++; }
-        if (line[n] == '~') { int a, b, c2, d, e, m = 0; unsigned tx = 0; if ((sscanf(line + n, "~%d,%d,%d,%d,%d,%u~ %n", &a, &b, &c2, &d, &e, &tx, &m) >= 6 && m > 0) || (tx = 0, sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0)) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; it.tex = tx; n += m; } }
+        if (line[n] == '~') { int a, b, c2, d, e, m = 0, lk = 0; unsigned tx = 0; if ((sscanf(line + n, "~%d,%d,%d,%d,%d,%u,%d~ %n", &a, &b, &c2, &d, &e, &tx, &lk, &m) >= 7 && m > 0) || (lk = 0, m = 0, sscanf(line + n, "~%d,%d,%d,%d,%d,%u~ %n", &a, &b, &c2, &d, &e, &tx, &m) >= 6 && m > 0) || (tx = 0, sscanf(line + n, "~%d,%d,%d,%d,%d~ %n", &a, &b, &c2, &d, &e, &m) >= 5 && m > 0)) { it.paint = (uint8_t)a; it.rim = (uint8_t)b; it.pat = (uint8_t)c2; it.patc = (uint8_t)d; it.lights = (uint8_t)e; it.tex = tx; it.look = (uint8_t)(lk > 0 && lk < 16 ? lk : 0); n += m; } }
         if (item_cat(it.type) < 0) continue;
         it.cat = (uint8_t)item_cat(it.type);   // the kind always follows the thing, never the file
         if (it.type < IT_CAR && !lib_nv[it.type]) continue;
@@ -349,7 +352,7 @@ static float st_leave_x, st_leave_z;   // just left a store: not again until the
 static bool st_left;
 // Traffic seen near each store. Every half second each vehicle on the road is listed under the store nearest to it,
 // so a car that drives into the next town is for sale at that town's store. The list keeps the last 96.
-typedef struct { uint32_t uid; uint8_t kind, var; float sx, sz; } SeenCar;
+typedef struct { uint32_t uid; uint8_t kind, var, look; float sx, sz; } SeenCar;
 static SeenCar seen[96];
 static int nseen;
 static int st_view;   // on the item pages: 0 the list with the item on the right, 1 one item large with its worth in each town, 2 the item alone
@@ -383,7 +386,7 @@ static void seen_update(void) {
             if (nseen == 96) { memmove(seen, seen + 1, sizeof seen[0] * 95); nseen--; k = nseen; }
             nseen++;
         }
-        seen[k].uid = v->uid; seen[k].kind = v->kind; seen[k].var = v->var; seen[k].sx = s.x; seen[k].sz = s.z;
+        seen[k].uid = v->uid; seen[k].kind = v->kind; seen[k].var = v->var; seen[k].look = v->look; seen[k].sx = s.x; seen[k].sz = s.z;
     }
 }
 static void seen_sold(uint32_t uid) {   // bought: gone from the list, and off the road
@@ -399,7 +402,7 @@ static void store_catalog(void) {   // everything made around the store, each lo
         if (fabsf(seen[k].sx - st_cur.x) > 1 || fabsf(seen[k].sz - st_cur.z) > 1) continue;
         Item *it = &cat_it[ncat++];
         memset(it, 0, sizeof *it);
-        it->type = (uint8_t)(IT_CAR + seen[k].kind); it->var = seen[k].var; it->cat = CT_CARS; it->uid = seen[k].uid; it->tex = veh_tex(seen[k].uid);
+        it->type = (uint8_t)(IT_CAR + seen[k].kind); it->var = seen[k].var; it->look = seen[k].look; it->cat = CT_CARS; it->uid = seen[k].uid; it->tex = veh_tex(seen[k].uid);
         it->zone = (uint8_t)st_cur.zone; it->ox = st_cur.x; it->oz = st_cur.z;
         item_name(it);
     }
@@ -577,6 +580,7 @@ static int sub_items(Item **out) {   // the items of the chosen kind, in the cho
     return n;
 }
 static int owned_count(const Item *it) { int n = 0; for (int i = 0; i < ncoll; i++) n += coll[i].type == it->type && coll[i].var == it->var; return n; }
+static bool for_sale(const Item *it) { return !it->gone && !owned_count(it); }   // what the counts and price ranges in Buy are made of
 static void sell_sort(void);
 static const char *kind_nm(int t) { return t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t]; }
 static bool pv_full;   // the store page shows an item: the whole screen is dimmed behind it in 3D, the item stays bright
@@ -817,7 +821,7 @@ static int avg_price(int cat, int type, int *lo, int *hi) {
     double sum = 0; int n = 0; *lo = 0; *hi = 0; avg_ref = 0;
     for (int j = 0; j < (avg_own ? ncoll : ncat); j++) {
         const Item *it = avg_own ? &coll[j] : &cat_it[j];
-        if (it->cat != cat || (type >= 0 && it->type != type)) continue;
+        if (it->cat != cat || (type >= 0 && it->type != type) || (!avg_own && !for_sale(it))) continue;
         int p = avg_own ? sell_at(it, &st_cur, t_day) : buy_at(it, &st_cur, t_day);
         if (avg_own) { double r = 0; int k = 0; for (int z = 0; z < ZN_N; z++) if (tv_has[z]) { r += sell_price(it, &tv_site[z]); k++; } avg_ref += k ? r / k : item_value(it) * 0.6; }   // what the towns around pay, on average
         else avg_ref += item_value(it);   // the asking price with no town's trend, sale or trade
@@ -838,7 +842,7 @@ static void avg_head(int x1, int y) {
 }
 static void avg_bar(int cat, int type, int x1, int y) {
     int lo, hi, p = avg_price(cat, type, &lo, &hi), px = avg_px(x1), bx = avg_bx(x1);
-    int n = 0; for (int j = 0; j < (avg_own ? ncoll : ncat); j++) { const Item *it = avg_own ? &coll[j] : &cat_it[j]; n += it->cat == cat && (type < 0 || it->type == type); }
+    int n = 0; for (int j = 0; j < (avg_own ? ncoll : ncat); j++) { const Item *it = avg_own ? &coll[j] : &cat_it[j]; n += it->cat == cat && (type < 0 || it->type == type) && (avg_own || for_sale(it)); }
     fill_rect(bx, y + 2, bx + AVG_BW, y + 6, rgb565(90, 90, 105));
     if (n && avg_ref > 0) {
         float d = (float)(p * (double)n / avg_ref) - 1;   // above 0: this store's price is over the average everywhere
@@ -866,15 +870,18 @@ static void avg_tops(bool subs) {
     int n = subs ? (avg_own ? cl_nsub : nsub) : CT_N, lo, hi;
     for (int i = 0; i < n; i++) { if (subs) avg_price(avg_own ? cl_cat : st_cat, avg_own ? cl_subs[i] : sub_ty[i], &lo, &hi); else avg_price(i, -1, &lo, &hi); if (hi > avg_top) avg_top = hi; }
 }
-static void row_cat(int i, int x0, int x1, int y, bool on) { int k = 0; for (int j = 0; j < ncat; j++) k += cat_it[j].cat == i; char b[40]; snprintf(b, sizeof b, "%s", CT_NAME[i]); int fit = (avg_bx(x1) - 4 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0; text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM); if (k) avg_bar(i, -1, x1, y); snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM); }
+static void row_cat(int i, int x0, int x1, int y, bool on) { int k = 0; for (int j = 0; j < ncat; j++) k += cat_it[j].cat == i && for_sale(&cat_it[j]); char b[40]; snprintf(b, sizeof b, "%s", CT_NAME[i]); int fit = (avg_bx(x1) - 4 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0; text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM); if (k) avg_bar(i, -1, x1, y); snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM); }
 static void row_cat_e(int r, int x0, int x1, int y, bool on) {   // Everything first, then each kind
     if (r) { row_cat(r - 1, x0, x1, y, on); return; }
-    char b[16]; text(F0, "Everything", x0, y, on ? GOLD : WHITE); snprintf(b, sizeof b, "%d", ncat); text(F0, b, x1 - text_w(F0, b), y, DIM);
+    int k = 0; for (int j = 0; j < ncat; j++) k += for_sale(&cat_it[j]);
+    char b[16]; text(F0, "Everything", x0, y, on ? GOLD : k ? WHITE : DIM); snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM);
 }
 static uint16_t gain_col(int price, int cost);
 // Sell columns, right to left: Profit (groups only), Here, what this store pays, and Paid, what you paid
 #define SC_W (text_w(F0, "-$00.0k") + 6)
+#define SC_PW (text_w(F0, "-000%") + 6)
 static void sell_head(int x1, bool groups, int y) {
+    if (groups) x1 -= SC_PW;   // the profit percent sits right of the profit
     int xh = groups ? x1 - SC_W : x1, xd = xh - SC_W;
     if (groups) { text(F0, "Profit", x1 - text_w(F0, "Profit"), y, DIM); text(F0, "Have", xd - SC_W + 6 - text_w(F0, "Have"), y, DIM); }
     text(F0, "Here", xh - text_w(F0, "Here"), y, DIM); text(F0, "Paid", xd - text_w(F0, "Paid"), y, DIM);
@@ -883,6 +890,7 @@ static void row_have(const char *nm, int cat, int type, int x0, int x1, int y, b
     int k = 0, p = 0, pd = 0;
     for (int i = 0; i < ncoll; i++) if ((cat < 0 || coll[i].cat == cat) && (type < 0 || coll[i].type == type)) { k++; p += sell_now(&coll[i]); pd += coll[i].paid; }
     char b[40], pb[16];
+    int xp = x1; x1 -= SC_PW;
     int xh = x1 - SC_W, xd = xh - SC_W, xc = xd - SC_W + 6;
     snprintf(b, sizeof b, "%s", nm);
     int fit = (xc - text_w(F0, "000") - 6 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0;
@@ -893,17 +901,18 @@ static void row_have(const char *nm, int cat, int type, int x0, int x1, int y, b
     money_short(pb, sizeof pb, p); text(F0, pb, xh - text_w(F0, pb), y, gain_col(p, pd));
     int g = p - pd; char m[12]; money_short(m, sizeof m, g < 0 ? -g : g); snprintf(pb, sizeof pb, "%s%s", g < 0 ? "-" : g > 0 ? "+" : "", m);
     text(F0, pb, x1 - text_w(F0, pb), y, gain_col(p, pd));
+    if (pd > 0) { int pc = (int)lroundf((p - pd) * 100.0f / pd); if (pc > 999) pc = 999; if (pc < -99) pc = -99; snprintf(pb, sizeof pb, "%s%d%%", pc > 0 ? "+" : "", pc); text(F0, pb, xp - text_w(F0, pb), y, gain_col(p, pd)); }
 }
 static void row_scat(int r, int x0, int x1, int y, bool on) { row_have(r ? CT_NAME[r - 1] : "Everything", r - 1, -1, x0, x1, y, on); }
 static void row_ssub(int r, int x0, int x1, int y, bool on) { row_have(kind_nm(sl_ty[r]), sl_cat, sl_ty[r], x0, x1, y, on); }
 static void row_sub(int i, int x0, int x1, int y, bool on) {
     int t = sub_ty[i], k = 0;
-    for (int j = 0; j < ncat; j++) k += cat_it[j].type == t;
+    for (int j = 0; j < ncat; j++) k += cat_it[j].type == t && for_sale(&cat_it[j]);
     char b[40];
     snprintf(b, sizeof b, "%s", t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t]);
     int fit = (avg_bx(x1) - 4 - x0) / F0->w;   // a long name is cut short before the bar
     if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0;
-    text(F0, b, x0, y, on ? GOLD : WHITE);
+    text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM);
     if (k) avg_bar(st_cat, t, x1, y);
     snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM);
 }
@@ -985,7 +994,7 @@ static void draw_look(void) {
         if (st_card == 1) { snprintf(b, sizeof b, "Bought for $%d", (int)it->paid); text_c(F0, b, cx, y, rgb565(150, 230, 150)); }
         else {
             snprintf(b, sizeof b, "Sold for $%d", st_sale_p); text_c(F0, b, cx, y, rgb565(150, 230, 150));
-            if (it->paid > 0) { int g = st_sale_p - (int)it->paid; snprintf(b, sizeof b, g >= 0 ? "Profit $%d" : "Loss $%d", g >= 0 ? g : -g); text_c(F0, b, cx, y + 12, gain_col(st_sale_p, it->paid)); }
+            if (it->paid > 0) { int g = st_sale_p - (int)it->paid; snprintf(b, sizeof b, g >= 0 ? "Profit $%d, %d%%" : "Loss $%d, %d%%", g >= 0 ? g : -g, (int)lroundf((g >= 0 ? g : -g) * 100.0f / it->paid)); text_c(F0, b, cx, y + 12, gain_col(st_sale_p, it->paid)); }
         }
         snprintf(b, sizeof b, "You Have $%d Now", coins); text_c(F0, b, cx, y + (st_card == 2 && it->paid > 0 ? 24 : 12), DIM);
         static const char *const CH[2][2] = {{"Keep It", "Undo Buy"}, {"Done", "Undo Sale"}};
@@ -1011,7 +1020,7 @@ static void draw_look(void) {
             snprintf(b, sizeof b, cl_far ? "Nearest Store Pays $%d" : "Sells Here for $%d", p); text_c(F0, b, cx, y, WHITE);
             if (it->paid > 0) {
                 int g = p - (int)it->paid;
-                snprintf(b, sizeof b, g >= 0 ? "Paid $%d, Profit $%d" : "Paid $%d, Loss $%d", (int)it->paid, g >= 0 ? g : -g);
+                snprintf(b, sizeof b, g >= 0 ? "Paid $%d, Profit $%d, %d%%" : "Paid $%d, Loss $%d, %d%%", (int)it->paid, g >= 0 ? g : -g, (int)lroundf((g >= 0 ? g : -g) * 100.0f / it->paid));
                 text_c(F0, b, cx, y + 12, gain_col(p, it->paid));
             } else text_c(F0, "Paid Not Known", cx, y + 12, DIM);
         }
@@ -1455,9 +1464,9 @@ static void draw_preview(void) {
     const MPart *p; int n; bool real = false;   // real: a free model, its size is in its corners
     if (prev_it->type >= IT_CAR) {   // with the paint and wheels its owner chose
         veh_force_on = true; veh_paint_force = prev_it->paint ? PAINT[(prev_it->paint - 1) % 24] : 0; veh_rim_force = prev_it->rim ? (prev_it->rim - 1) % 6 : -1;
-        car_build(prev_it->type - IT_CAR, prev_it->var);
+        car_build(prev_it->type - IT_CAR, prev_it->var, prev_it->look);
         veh_force_on = false; veh_paint_force = 0; veh_rim_force = -1;
-        p = car_parts; n = car_n;
+        p = car_parts; n = car_n; real = prev_it->look != 0;
     }
     else {   // the free model above Detail Low, the same look as in the world
         int t = prev_it->type;
@@ -1561,7 +1570,9 @@ static bool owned_car_build(void) {
     veh_force_on = true; veh_paint_force = it->paint ? PAINT[(it->paint - 1) % 24] : 0; veh_rim_force = it->rim ? (it->rim - 1) % 6 : -1;
     Dims d;
     mset(pcar, 48);
+    veh_look = it->look;
     build_vehicle(kind, &d);
+    veh_look = 0;
     pcn = cmn;
     veh_force_on = false; veh_paint_force = 0; veh_rim_force = -1;
     rng = keep; cur_sch = ks;

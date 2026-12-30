@@ -332,6 +332,7 @@ typedef struct {
     float pers, lat, pv, pyaw;   // its driver: 0 calm to 1 wobbly, where in the lane now, last speed and heading
     uint32_t uid;   // a number of its own, so a store can sell this very one
     uint8_t var;    // its look: the same kind and var build the same vehicle in a store
+    uint8_t look;   // 0 the built look, k free model look k-1
     uint8_t who, act, brk, sig_i, sig, siren;   // siren: an emergency vehicle on a call, its lights flashing   // sig_i: the first of its four amber corner lamps, sig: which are lit, 1 left, 2 right, 3 both   // who drives: DR_ below. act: what it is doing now. brk: brake lights on
     float act_t, cur, vy, still_t, lat_want;   // time in this act, speed now, up and down speed when knocked loose, time sitting still, where in the lane it steers to
 } Veh;
@@ -845,6 +846,7 @@ static void veh_spawn(void) {
     const float KW[V_KINDS] = {14, 8, 5, 14, 7, 7, 5, city ? 7.0f : 3.0f, 7, 10, 6, city ? 2.0f : 5.0f, city ? 5.0f : 2.0f, city ? 2.0f : 0.5f, city ? 2.0f : 0.6f, 2, 3, city ? 1.4f : 0.8f, city ? 0.8f : 0.5f, city ? 0.6f : 0.35f, 0.6f};   // how common each kind is, by the land
     float tw = 0; for (int k = 0; k < V_KINDS; k++) tw += KW[k];
     int kind = 0; r *= tw; while (kind < V_KINDS - 1 && r >= KW[kind]) r -= KW[kind++];
+    if (getenv("GR_CARKIND")) kind = atoi(getenv("GR_CARKIND")) % V_KINDS;   // test: every vehicle this kind
     mset(v->parts, 34);
     {   // its look comes from its kind and var alone, so a store can show and sell this same vehicle
         static uint32_t next_uid = 1;
@@ -852,7 +854,10 @@ static void veh_spawn(void) {
         v->var = (uint8_t)(rnd32() & 255);
         uint32_t keep = rng;
         rng = hash3((uint32_t)kind, v->var, 7771u) | 1u;
+        { uint32_t hl = hash3(v->uid, (uint32_t)kind, 0x100Cu); v->look = car_free_n[kind] && (hl % 4 == 0 || getenv("GR_CARLOOK")) ? (uint8_t)(1 + (hl >> 8) % car_free_n[kind]) : 0; }   // one in four of a kind with free looks
+        veh_look = v->look;
         build_vehicle(kind, &v->d);
+        veh_look = 0;
         rng = keep;
     }
     v->np = (uint8_t)cmn;

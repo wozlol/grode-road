@@ -956,6 +956,7 @@ static void build_props(void) {
     build_ramps();
     build_bridges();
     build_hi();   // last, once every built look is made
+    build_car_free();
 }
 
 // ---------- chunks of things, made when they come near, kept while near

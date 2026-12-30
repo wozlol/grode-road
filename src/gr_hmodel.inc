@@ -319,3 +319,41 @@ static void build_hi(void) {
         }
     }
 }
+
+// Free model looks for vehicles: each sized to its kind's built size, at most 15% off in width or height from an even scale, so it
+// fits the roads, the hits and the handling of that kind. Built once at start. The built looks are never changed.
+static void build_car_free(void) {
+    static const struct { const char *k; int kind; } CK[] = {{"car_sedan", V_SEDAN}, {"car_hatch", V_HATCH}, {"car_suv", V_SUV}, {"car_sport", V_SPORT},
+                                                            {"car_police", V_POLICE}, {"car_ambul", V_AMBUL}, {"car_bus", V_BUS}};
+    static MPart tmp[48];
+    MPart *c0 = cm; int n0 = cmn, cap0 = cmcap; uint32_t keep = rng; uint8_t lk = veh_look; veh_look = 0;
+    for (unsigned ki = 0; ki < sizeof CK / sizeof CK[0]; ki++) {
+        int kind = CK[ki].kind;
+        float bl = 0, bw = 0, bh = 0;   // the built look's size, on average over a few
+        for (int v = 0; v < 8; v++) { Dims d; rng = hash3((uint32_t)kind, (uint32_t)v, 7771u) | 1u; mset(tmp, 48); build_vehicle_parts(kind, &d); bl += d.hl * 0.25f; bw += d.hw * 0.25f; bh += d.hh / 8; }
+        for (int i = 0; i < NHMODEL && car_free_n[kind] < CAR_FREE_MAX; i++) {
+            const HModel *hm = &HMODELS[i];
+            if (strcmp(hm->kind, CK[ki].k)) continue;
+            float w0 = 1e9f, w1 = -1e9f, h1 = 0;
+            for (int j = 0; j < hm->np; j++) for (int k = 0; k < hm->p[j].nv; k++) { float x = hm->p[j].v[k * 3] / 16384.0f, y = hm->p[j].v[k * 3 + 1] / 16384.0f; w0 = fminf(w0, x); w1 = fmaxf(w1, x); h1 = fmaxf(h1, y); }
+            float u = bl, sx = fminf(fmaxf(bw / fmaxf(w1 - w0, 0.01f), u * 0.85f), u * 1.15f), sy = fminf(fmaxf(bh / fmaxf(h1, 0.01f), u * 0.85f), u * 1.15f);
+            CarFree *cf = &car_free[kind][car_free_n[kind]++];
+            memset(cf, 0, sizeof *cf);
+            cf->livery = strstr(hm->name, "taxi") || strstr(hm->name, "cop") || strstr(hm->name, "ambul") || strstr(hm->name, "school");
+            for (int j = 0; j < hm->np && cf->n < 10; j++) {
+                const HPart *hp = &hm->p[j];
+                Mesh *ms = xalloc(sizeof *ms);
+                ms->nv = hp->nv; ms->nt = hp->nt; ms->box = false; ms->t = (uint16_t *)hp->t; ms->tf = (uint8_t *)hp->tf;
+                ms->v = xalloc((size_t)hp->nv * 12);
+                for (int k = 0; k < hp->nv; k++) { ms->v[k * 3] = hp->v[k * 3] / 16384.0f * sx; ms->v[k * 3 + 1] = hp->v[k * 3 + 1] / 16384.0f * sy; ms->v[k * 3 + 2] = hp->v[k * 3 + 2] / 16384.0f * u; }
+                MPart *q = &cf->p[cf->n++];
+                memset(q, 0, sizeof *q);
+                q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
+                q->col = C3(hp->r, hp->g, hp->b); q->role = hp->role == 1 ? 1 : 0;
+            }
+            cf->hl = u * 0.5f; cf->hw = (w1 - w0) * sx * 0.5f; cf->hh = h1 * sy;
+        }
+    }
+    cm = c0; cmn = n0; cmcap = cap0; rng = keep; veh_look = lk;
+}
+

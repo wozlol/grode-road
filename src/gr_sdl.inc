@@ -2329,9 +2329,9 @@ int main(int argc, char **argv) {
         if (getenv("GR_MAP")) { map_mpp = (float)atof(getenv("GR_MAP")); map_open(); state = ST_MAP; }   // test: the map at this many meters a dot
         if (getenv("GR_WCHECK")) {   // test: flush wheels moved on every car kind and look, then a second check that finds none left
             int tot = 0;
-            for (int k = 0; k < V_KINDS; k++) { int m0 = wheel_moves; for (int v = 0; v < 32; v++) car_build(k, v); if (wheel_moves > m0) SDL_Log("kind %d: %d wheel moves", k, wheel_moves - m0); tot += wheel_moves - m0; }
+            for (int k = 0; k < V_KINDS; k++) { int m0 = wheel_moves; for (int v = 0; v < 32; v++) car_build(k, v, 0); if (wheel_moves > m0) SDL_Log("kind %d: %d wheel moves", k, wheel_moves - m0); tot += wheel_moves - m0; }
             int left = 0;
-            for (int k = 0; k < V_KINDS; k++) for (int v = 0; v < 32; v++) { car_build(k, v); MPart *km = cm; int kn = cmn, kc = cmcap; cm = car_parts; cmn = car_n; cmcap = car_n; int m0 = wheel_moves; wheel_clear(0); left += wheel_moves - m0; cm = km; cmn = kn; cmcap = kc; }
+            for (int k = 0; k < V_KINDS; k++) for (int v = 0; v < 32; v++) { car_build(k, v, 0); MPart *km = cm; int kn = cmn, kc = cmcap; cm = car_parts; cmn = car_n; cmcap = car_n; int m0 = wheel_moves; wheel_clear(0); left += wheel_moves - m0; cm = km; cmn = kn; cmcap = kc; }
             int sp = 0; for (int md = 0; md < 4; md++) { CarSpec c = {md, 0, 0, 0, 0}; MPart tmp[64]; MPart *km = cm; int kn = cmn, kc = cmcap; mset(tmp, 64); int m0 = wheel_moves; build_sports(&c); sp += wheel_moves - m0; cm = km; cmn = kn; cmcap = kc; }
             SDL_Log("wheel check: %d moves on traffic, %d left after, %d on garage cars", tot, left, sp);
         }

@@ -18,22 +18,32 @@ def mtl_colors(path):
         for i, k in enumerate(cols): cols[k] = (255, 0, 255 - 60 * i)
     return cols
 
-def read_obj(path):
-    vs, tris, cols = [], [], []
-    mats, cur = {}, (180, 180, 180)
+def read_obj(path, tex=None, names=None):   # tex: a picture the faces take their colors from. names: colors by material name, for gray materials
+    vs, vts, tris, cols, uvs = [], [], [], [], []
+    mats, cur, curn = {}, (180, 180, 180), ""
     d = os.path.dirname(path)
     for ln in open(path, errors="replace"):
         p = ln.split()
         if not p: continue
         if p[0] == "mtllib": mats.update(mtl_colors(os.path.join(d, " ".join(p[1:]))))
-        elif p[0] == "usemtl": cur = mats.get(" ".join(p[1:]), (180, 180, 180))
+        elif p[0] == "usemtl": curn = " ".join(p[1:]); cur = tuple(names[curn]) if names and curn in names else mats.get(curn, (180, 180, 180))
         elif p[0] == "v": vs.append([float(x) for x in p[1:4]])
+        elif p[0] == "vt": vts.append([float(x) for x in p[1:3]])
         elif p[0] == "f":
             ix = [int(x.split("/")[0]) for x in p[1:]]
             ix = [i - 1 if i > 0 else len(vs) + i for i in ix]
+            it = [int(x.split("/")[1]) if len(x.split("/")) > 1 and x.split("/")[1] else 0 for x in p[1:]]
+            it = [i - 1 if i > 0 else len(vts) + i for i in it]
             for k in range(1, len(ix) - 1):
                 tris.append([vs[ix[0]], vs[ix[k]], vs[ix[k + 1]]]); cols.append(cur)
-    return np.array(tris, dtype=np.float64), np.array(cols, dtype=np.float64)
+                uvs.append([vts[it[j]] if vts and it[j] < len(vts) else [0, 0] for j in (0, k, k + 1)])
+    C = np.array(cols, dtype=np.float64)
+    if tex:   # each face takes the picture's color at its middle
+        im = np.asarray(Image.open(tex).convert("RGB"), dtype=np.float64); h, w = im.shape[:2]
+        U = np.array(uvs).mean(1)
+        x = np.clip((U[:, 0] % 1) * w, 0, w - 1).astype(int); y = np.clip((1 - U[:, 1] % 1) * h, 0, h - 1).astype(int)
+        C = im[y, x]
+    return np.array(tris, dtype=np.float64), C
 
 def mat4_node(n):
     if "matrix" in n: return np.array(n["matrix"], dtype=np.float64).reshape(4, 4).T
@@ -272,7 +282,7 @@ def main():
     models = []
     for m in cfg["models"]:
         src = os.path.join(root, "assets_src", m["file"])
-        T, C = read_glb(src) if src.endswith(".glb") else read_obj(src)
+        T, C = read_glb(src) if src.endswith(".glb") else read_obj(src, os.path.join(root, "assets_src", m["tex"]) if m.get("tex") else None, m.get("names"))
         T = normalize(T, m.get("yaw", 0), m.get("up", "y"), "h" if m.get("obj") else "l")
         A = tri_area(T)
         keep = A > 1e-9
@@ -285,6 +295,7 @@ def main():
         preview(T, C, os.path.join(out_prev, name + ".png"))
         parts = []
         coat = int(np.argmax([g[1] for g in groups]))
+        if m.get("body"): coat = int(np.argmin([sum((a - b) ** 2 for a, b in zip(g[0], m["body"])) for g in groups]))   # the body named by its color, when the biggest area is not it
         Hm = T.reshape(-1, 3)[:, 1].max()
         marks = [g for g in range(len(groups)) if groups[g][0][0] > 240 and groups[g][0][1] < 15]
         sels = []

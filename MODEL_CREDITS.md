@@ -1,6 +1,6 @@
 # Model Credits
 
-The animals and objects seen up close at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.
+The animals, objects and some cars seen up close at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.
 
 ## Creative Commons Attribution 3.0
 
@@ -87,15 +87,19 @@ These are used under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). E
 No attribution is required for these. They are listed with thanks.
 
 - Alpaca by Quaternius, CC0 1.0, https://poly.pizza/m/bCVFD48i2l
+- Ambulance from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - Autumn Tree by Quaternius, CC0 1.0, https://poly.pizza/m/2lRubrT6Na
 - Barrel by Quaternius, CC0 1.0, https://poly.pizza/m/ONdghDBByN
 - Barrel by Quaternius, CC0 1.0, https://poly.pizza/m/zjCQP1TAci
+- BasicCar from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
 - BigPalmTree from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Bull by Quaternius, CC0 1.0, https://poly.pizza/m/a8PIIYwF7r
+- Bus from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - Cactus from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Cactus2 from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Cactus3 from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Cat from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
+- CopCar from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
 - Cow by Quaternius, CC0 1.0, https://poly.pizza/m/26zM1outCr
 - Cow from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Deer by Quaternius, CC0 1.0, https://poly.pizza/m/T6Cs7tmMHJ
@@ -109,13 +113,19 @@ No attribution is required for these. They are listed with thanks.
 - Pig from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Pug by Quaternius, CC0 1.0, https://poly.pizza/m/1gXKv15ik8
 - Pug from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- RaceCar from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
 - Rock1 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Rock2 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Rock3 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
+- SchoolBus from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - Sheep from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Shiba Inu by Quaternius, CC0 1.0, https://poly.pizza/m/y4wdQpg767
+- SimpleCarHigh from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- SimpleCarShort from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
 - SmallPalmTree from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Stag by Quaternius, CC0 1.0, https://poly.pizza/m/tQdzbZ1Cmw
+- Taxi from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- Taxi from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - TrafficCone from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - Tree from the savanna by hat_my_guy, CC0 1.0, https://poly.pizza/m/uLxXsCfYb7
 - Tree1 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
