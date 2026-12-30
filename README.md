@@ -44,6 +44,12 @@ Wrecking the car files an insurance claim with a deductible, a tenth of your cas
 
 Settings has a Costs switch. Costs Off turns off gas and the deductible for free play.
 
+## Giving
+
+Every store has a Give page with its town's causes, from park benches and a playground up through a library wing, a hospital wing, a university wing, an observatory and a clean water plant. Choose a cause to give as much as you have toward it, up to what it still needs. What you have given stays, so a big cause can be filled a little at a time.
+
+Causes come in six tiers, from $150 up to $5,000,000. Finishing three causes of a tier, in any towns, opens the next tier. Every town has its own causes, so there is always more to give to. The Give page and the main menu show your total given, the causes done, and your title, from Helper and Good Neighbor up to Legend of Giving and Giver of the Ages.
+
 ## Store Zones
 
 | Zone | Color |

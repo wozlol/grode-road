@@ -392,7 +392,7 @@ static Site st_cur;   // the store being visited
 static int st_bundle, bd_cat, bd_type, bd_arm; static bool bd_own, bd_sell;   // a whole group, checked before buying or selling all of it: st_bundle 1 showing, bd_cat and bd_type -1 for any, bd_arm asking
 static Item cat_it[200];
 static int ncat;
-static int st_lv, st_sel[8], st_scroll, st_cat, st_sub;   // level: 0 home, 1 kinds of thing, 2 one kind, 3 the items, 4 the things to sell, 5 sets, 6 kinds you have, 7 one kind you have. st_cat and st_sub -1 for Everything
+static int st_lv, st_sel[9], st_scroll, st_cat, st_sub;   // level: 0 home, 1 kinds of thing, 2 one kind, 3 the items, 4 the things to sell, 5 sets, 6 kinds you have, 7 one kind you have, 8 Give. st_cat and st_sub -1 for Everything
 #define SIX (st_lv == 4 || st_lv == 5 ? 3 : st_lv)   // the row kept for each level
 static int sl_cat = -1, sl_sub = -1, sl_ty[64], nsl, nsell;   // Sell: the kind and smaller kind chosen, -1 for any, and how many things are in the list
 static int sub_ty[64], nsub;
@@ -633,8 +633,99 @@ static bool for_sale(const Item *it) { return !it->gone && !owned_count(it); }  
 static void sell_sort(void);
 static const char *kind_nm(int t) { return t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t]; }
 static bool pv_full;   // the store page shows an item: the whole screen is dimmed behind it in 3D, the item stays bright
+// ---------- Giving: every town has causes to give to, in six tiers. Giving to three causes of a tier anywhere opens the next.
+// Each town's cause is done once, and with every town having its own, there is always more to give to.
+#define GV_N 36
+#define GV_TIER 6
+static const char *const GV_NAME[GV_N] = {
+    "Park Benches", "Tree Planting", "Little Free Library", "Bike Racks", "Picnic Tables", "Bird Houses",
+    "Playground", "Dog Park", "Community Garden", "Skate Park", "Food Pantry", "Bus Shelter",
+    "Library Wing", "Animal Shelter", "Fire Truck", "School Gym", "Swimming Pool", "Music Room",
+    "Hospital Wing", "Museum Hall", "Science Center", "Children's Ward", "Community Center", "Theater",
+    "University Wing", "Research Lab", "Observatory", "Aquarium", "Botanical Garden", "Stadium",
+    "New Hospital", "Space Museum", "Zoo", "University Campus", "Wildlife Reserve", "Clean Water Plant"};
+static const int GV_COST[GV_N] = {
+    150, 200, 250, 300, 400, 500,
+    1000, 1500, 1800, 2200, 2500, 3000,
+    5000, 7000, 9000, 11000, 13000, 15000,
+    25000, 35000, 45000, 55000, 65000, 75000,
+    100000, 150000, 200000, 300000, 400000, 500000,
+    1000000, 1500000, 2000000, 3000000, 4000000, 5000000};
+#define GV_MAX 512
+typedef struct { uint32_t key; uint8_t cause; int32_t given; } Gift;
+static Gift gv[GV_MAX];
+static int gv_n;
+static bool gv_loaded;
+static uint32_t gv_seed;
+static int gv_sel;
+static void gv_load(void) {
+    if (gv_loaded && gv_seed == (uint32_t)wseed) return;
+    gv_loaded = true; gv_seed = (uint32_t)wseed; gv_n = 0;
+    char *b = blob_load("giving");
+    if (!b) return;
+    unsigned sd = 0; char *line = strtok(b, "\n");
+    if (line && sscanf(line, "seed %u", &sd) == 1 && sd == (unsigned)wseed)
+        for (line = strtok(NULL, "\n"); line && gv_n < GV_MAX; line = strtok(NULL, "\n")) {
+            unsigned k; int c, g;
+            if (sscanf(line, "%u %d %d", &k, &c, &g) != 3 || c < 0 || c >= GV_N || g <= 0 || g > GV_COST[c]) continue;
+            gv[gv_n++] = (Gift){k, (uint8_t)c, g};
+        }
+    free(b);
+}
+static void gv_save(void) {
+    char *b = malloc(GV_MAX * 32 + 32); if (!b) return;
+    int o = snprintf(b, 32, "seed %u\n", (unsigned)wseed);
+    for (int i = 0; i < gv_n; i++) o += snprintf(b + o, 32, "%u %d %d\n", (unsigned)gv[i].key, gv[i].cause, (int)gv[i].given);
+    blob_save("giving", b); free(b);
+}
+static int gv_given(uint32_t key, int c) { gv_load(); for (int i = 0; i < gv_n; i++) if (gv[i].key == key && gv[i].cause == c) return gv[i].given; return 0; }
+static void gv_totals(int64_t *total, int *done, int *done_tier) {   // done_tier holds GV_TIER counts
+    gv_load(); *total = 0; *done = 0;
+    for (int t = 0; t < GV_TIER; t++) done_tier[t] = 0;
+    for (int i = 0; i < gv_n; i++) { *total += gv[i].given; if (gv[i].given >= GV_COST[gv[i].cause]) { (*done)++; done_tier[gv[i].cause / 6]++; } }
+}
+static int64_t gv_total_all(void) { int64_t t; int d, dt[GV_TIER]; gv_totals(&t, &d, dt); return t; }
+static int gv_open_tiers(void) { int64_t t; int d, dt[GV_TIER]; gv_totals(&t, &d, dt); int n = 1; while (n < GV_TIER && dt[n - 1] >= 3) n++; return n; }
+static const char *gv_title(int64_t total) {
+    static const int64_t AT[9] = {0, 1, 1000, 10000, 50000, 250000, 1000000, 5000000, 20000000};
+    static const char *const NM[9] = {"Just Starting", "Helper", "Good Neighbor", "Town Friend", "Local Hero", "Big Heart", "Champion", "Legend of Giving", "Giver of the Ages"};
+    int k = 0; while (k < 8 && total >= AT[k + 1]) k++;
+    return NM[k];
+}
+static int gv_rows(int *out) { int n = 0, ot = gv_open_tiers(); for (int c = 0; c < ot * 6; c++) out[n++] = c; return n; }
+static void row_give(int i, int x0, int x1, int y, bool on) {
+    int rc[GV_N]; gv_rows(rc);
+    int c = rc[i], g = gv_given(st_cur.key, c);
+    char b[48];
+    bool done = g >= GV_COST[c];
+    text(F0, GV_NAME[c], x0, y, on ? GOLD : done ? DIM : WHITE);
+    if (done) snprintf(b, sizeof b, "Done");
+    else if (g) snprintf(b, sizeof b, "$%d of $%d", g, GV_COST[c]);
+    else snprintf(b, sizeof b, "$%d", GV_COST[c]);
+    text(F0, b, x1 - text_w(F0, b), y, done ? GOLD : g ? rgb565(150, 230, 150) : DIM);
+}
+static void gv_give(int row) {   // gives as much as you have toward it, up to what it still needs
+    int rc[GV_N], n = gv_rows(rc);
+    if (row < 0 || row >= n) return;
+    int c = rc[row], g = gv_given(st_cur.key, c), need = GV_COST[c] - g;
+    char b[64];
+    if (need <= 0) { pop("Already Done, Thank You"); return; }
+    if (coins <= 0) { pop("No Money to Give"); return; }
+    int amt = coins < need ? coins : need, ot = gv_open_tiers();
+    coins -= amt; settings_set("gr_coins", coins);
+    Gift *f = NULL;
+    for (int i = 0; i < gv_n; i++) if (gv[i].key == st_cur.key && gv[i].cause == c) f = &gv[i];
+    if (!f && gv_n < GV_MAX) { f = &gv[gv_n++]; *f = (Gift){st_cur.key, (uint8_t)c, 0}; }
+    if (f) f->given += amt;
+    gv_save();
+    if (amt == need) {
+        snprintf(b, sizeof b, "%s %s Done!", town_name(st_cur.x, st_cur.z), GV_NAME[c]); pop(b); msg2_t = 3;
+        if (gv_open_tiers() > ot) { pop("Bigger Causes Open Now"); msg2_t = 3; }
+        confetti();
+    } else { snprintf(b, sizeof b, "Gave $%d, $%d to Go", amt, need - amt); pop(b); }
+}
 // The store's front page rows. Fill Up shows while Costs are on.
-enum { FR_BUY, FR_SELL, FR_INV, FR_SETS, FR_RUMOR, FR_GAS, FR_LEAVE };
+enum { FR_BUY, FR_SELL, FR_INV, FR_SETS, FR_RUMOR, FR_GIVE, FR_GAS, FR_LEAVE };
 static int front_rows(int *out) {
     int n = 0;
     for (int r = FR_BUY; r <= FR_LEAVE; r++) { if (r == FR_GAS && !costs_on()) continue; out[n++] = r; }
@@ -658,6 +749,7 @@ static void gas_fill(void) {
 }
 static int st_rows(void) {
     if (st_lv == 0) { int fr[8]; return front_rows(fr); }
+    if (st_lv == 8) { int rc[GV_N]; return gv_rows(rc); }
     if (st_lv == 5) return 0;
     if (st_lv == 1 || st_lv == 6) return CT_N + 1;   // Everything, then each kind
     if (st_lv == 2) return nsub;
@@ -834,7 +926,7 @@ static void store_key(uint16_t c) {
         if (!st_rows() && !st_card) st_view = 0;
         return;
     }
-    if ((c == K_V || c == K_B) && n > 0 && st_lv != 0 && st_lv != 5) {   // Buy or Sell: the thing on the row at once, or all of a group after one check
+    if ((c == K_V || c == K_B) && n > 0 && st_lv != 0 && st_lv != 5 && st_lv != 8) {   // Buy or Sell: the thing on the row at once, or all of a group after one check
         if (st_lv == 1) group_open(false, *s - 1, -1);
         else if (st_lv == 2) group_open(false, st_cat, sub_ty[*s]);
         else if (st_lv == 6) group_open(true, *s - 1, -1);
@@ -851,7 +943,7 @@ static void store_key(uint16_t c) {
     if (c == K_UP || c == K_DOWN) {}
     else if (c == K_ESC || c == K_M || (c == K_LEFT && !showing)) {
         if (st_lv == 0) store_close();
-        else if (st_lv == 5 || st_lv == 6) st_lv = 0;
+        else if (st_lv == 5 || st_lv == 6 || st_lv == 8) st_lv = 0;
         else if (st_lv == 3) st_lv = st_cat < 0 ? 1 : 2;
         else if (st_lv == 4) st_lv = sl_cat < 0 ? 6 : 7;
         else st_lv--;
@@ -864,8 +956,10 @@ static void store_key(uint16_t c) {
             else if (r == FR_SETS) st_lv = 5;
             else if (r == FR_RUMOR) { page_back = ST_STORE; rm_sel = 0; state = ST_RUMOR; }
             else if (r == FR_GAS) gas_fill();
+            else if (r == FR_GIVE) { st_lv = 8; st_sel[8] = 0; }
             else store_close();
-        } else if (st_lv == 1 && *s == 0) { st_cat = -1; st_sub = -1; st_lv = 3; st_sel[3] = 0; }   // Everything here in one list
+        } else if (st_lv == 8) gv_give(*s);
+        else if (st_lv == 1 && *s == 0) { st_cat = -1; st_sub = -1; st_lv = 3; st_sel[3] = 0; }   // Everything here in one list
         else if (st_lv == 6) {
             if (*s == 0) { sl_cat = -1; sl_sub = -1; st_lv = 4; st_sel[3] = 0; }
             else { sl_cat = *s - 1; nsl = 0; for (int i = 0; i < ncoll && nsl < 64; i++) if (coll[i].cat == sl_cat) { bool have = false; for (int j = 0; j < nsl; j++) have |= sl_ty[j] == coll[i].type; if (!have) sl_ty[nsl++] = coll[i].type; } if (nsl) { st_lv = 7; st_sel[7] = 0; } }
@@ -1195,12 +1289,12 @@ static void draw_store(void) {
     text_c(text_w(F1, b) < pw - 4 ? F1 : F0, b, pw / 2, 4, zcol);
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
-    int x0 = 10, x1 = st_lv == 1 || st_lv == 2 || st_lv == 6 || st_lv == 7 ? RW - 10 : pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;   // the kind lists use the whole width for the price columns
+    int x0 = 10, x1 = st_lv == 1 || st_lv == 2 || st_lv == 6 || st_lv == 7 || st_lv == 8 ? RW - 10 : pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;   // the kind lists use the whole width for the price columns
     prev_it = NULL;
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
         text(F0, b, x0, 20, DIM);
-        static const char *const H[FR_LEAVE + 1] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Fill Up Gas", "Leave"};
+        static const char *const H[FR_LEAVE + 1] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Give", "Fill Up Gas", "Leave"};
         int fr[8], fn = front_rows(fr);
         for (int r = 0; r < fn; r++) {
             int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar());
@@ -1248,6 +1342,17 @@ static void draw_store(void) {
         if (st_lv == 6) list_rows(CT_N + 1, st_sel[6], x0, x1, y0, vis, row_scat);
         else list_rows(nsl, st_sel[7], x0, x1, y0, vis, row_ssub);
         text(F0, "The store does not take prizes.", x0, RH - 26, DIM);
+    }
+    else if (st_lv == 8) {   // Give: this town's causes, the open tiers, and your Giving score
+        int64_t tot; int dn, dt[GV_TIER]; gv_totals(&tot, &dn, dt);
+        snprintf(b, sizeof b, "Give in %s", town_name(st_cur.x, st_cur.z));
+        text(F0, b, x0, 20, DIM);
+        int rc[GV_N], n = gv_rows(rc), ot = gv_open_tiers();
+        list_rows(n, st_sel[8], x0, x1, y0, vis - 1, row_give);
+        snprintf(b, sizeof b, "Given $%lld, %d Done, %s", (long long)tot, dn, gv_title(tot));
+        text(F0, b, x0, RH - 38, GOLD);
+        if (ot < GV_TIER) { snprintf(b, sizeof b, "Finish %d more to open bigger causes.", 3 - dt[ot - 1]); text(F0, b, x0, RH - 26, DIM); }
+        else text(F0, "Every tier is open.", x0, RH - 26, DIM);
     }
     else if (st_lv == 5) {   // sets and the trade ledger, across the whole page
         int done = settings_get("gr_sets", 0), cx[4] = {92, 136, 196, 262};

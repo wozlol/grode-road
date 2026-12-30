@@ -216,6 +216,7 @@ static void draw_hud(void) {
 #else
 #define MI_SHOWN MI_N
 #endif
+static int64_t gv_total_all(void);
 static int c_row;
 #define CARROW_N 8   // Car, Paint, Wheels, Wing, Stripe, Pattern, Pattern Color, Lights
 static state_t car_back = ST_TITLE;   // where Esc on the Car page goes
@@ -239,7 +240,7 @@ static void draw_garage(void) {
 #else
     text_c(F3, "GRODE ROAD", RW / 2, 4, rgb565(255, 190, 60));
 #endif
-    snprintf(b, sizeof b, "Wins %d   $%d   Best %d", chests, coins, best_mayhem);
+    { int64_t gt = gv_total_all(); if (gt > 0) snprintf(b, sizeof b, "Wins %d   $%d   Best %d   Given $%lld", chests, coins, best_mayhem, (long long)gt); else snprintf(b, sizeof b, "Wins %d   $%d   Best %d", chests, coins, best_mayhem); }
 #ifdef SDLGL
     text_c(F0, b, RW / 2, 8 + (int)(RW * 0.88f * TITLE_H / TITLE_W) + 7, WHITE);   // a little room under the title
 #else
