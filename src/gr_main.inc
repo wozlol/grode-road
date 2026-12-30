@@ -145,7 +145,6 @@ static void handle_key(uint16_t c) {
         else if (c == K_DOWN) m_sel = (m_sel + 1) % mn;
         else if ((c == K_ESC || c == K_M) && m_sub) { int was = m_sub == 1 ? MI_STUFF : m_sub == 2 ? MI_CARS : MI_SETTINGS; m_sub = 0; m_sel = 0; int mm[MI_N], k = menu_items(mm); for (int r = 0; r < k; r++) if (mm[r] == was) m_sel = r; }   // out of a short list, back on its row
         else if (c == K_ESC || c == K_M) { if (!title) state = ST_PLAY; else if (driving) state = ST_PLAY; else platform_exit(); }
-        else if (it == MI_OUTLINES && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { outlines = !outlines; settings_set("gr_edges", outlines); }
         else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
         else if (c == K_ENTER || (title && c == K_SPACE)) {
             page_back = here; car_back = here;   // each page goes back to the menu it came from
@@ -222,8 +221,8 @@ static void handle_key(uint16_t c) {
     case ST_TOUCH: touch_page_key(c); break;
     case ST_RUMOR: rumors_key(c); break;
     case ST_GFX:
-        if (c == K_UP) x_row = (x_row + GX_N - 1) % GX_N;
-        else if (c == K_DOWN) x_row = (x_row + 1) % GX_N;
+        if (c == K_UP) x_row = (x_row + GX_ROWS - 1) % GX_ROWS;
+        else if (c == K_DOWN) x_row = (x_row + 1) % GX_ROWS;
         else if (c == K_LEFT || c == K_A) gfx_step(x_row, -1);
         else if (c == K_RIGHT || c == K_D || c == K_ENTER) gfx_step(x_row, 1);
         else if (c == K_ESC || c == K_M) state = (state_t)page_back;

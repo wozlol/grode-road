@@ -2264,7 +2264,7 @@ int main(int argc, char **argv) {
                     seen_update();
                     if (getenv("GR_BLOW")) for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; if ((o->id & 1) && o->alive) { o->alive = 0; mark_dead_why(o->id, is_animal(o->type)); } }   // test: half of everything gone
                     store_open(st);
-                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : *k == 'O' ? K_O : *k == 'V' ? K_V : K_ESC); }
+                    for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : *k == 'O' ? K_O : *k == 'V' ? K_V : *k == 'B' ? K_B : K_ESC); }
                     SDL_Log("catalog %d things, collection %d, coins %d, state %d page_back %d", ncat, ncoll, coins, state, page_back);
                 }
             }

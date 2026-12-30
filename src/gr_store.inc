@@ -337,10 +337,12 @@ static int cl_lv, cl_cat, cl_sub, cl_subs[64], cl_nsub, cl_map[NCOLL], cl_n, cl_
 static double pv_now_ms(void);
 static int cl_menu = -1;   // the car choices open on My Collection: 0 Drive, 1 Change Look, 2 Rename
 static Site st_cur;   // the store being visited
-static int st_bundle, bd_cat, bd_type, bd_arm; static bool bd_own;   // See All: st_bundle 1 showing, bd_type -1 for the whole kind, bd_arm asked once
+static int st_bundle, bd_cat, bd_type, bd_arm; static bool bd_own, bd_sell;   // a whole group, checked before buying or selling all of it: st_bundle 1 showing, bd_cat and bd_type -1 for any, bd_arm asking
 static Item cat_it[200];
 static int ncat;
-static int st_lv, st_sel[4], st_scroll, st_cat, st_sub;   // level: 0 home, 1 kinds of thing, 2 one kind, 3 the items, 4 selling
+static int st_lv, st_sel[8], st_scroll, st_cat, st_sub;   // level: 0 home, 1 kinds of thing, 2 one kind, 3 the items, 4 the things to sell, 5 sets, 6 kinds you have, 7 one kind you have. st_cat and st_sub -1 for Everything
+#define SIX (st_lv == 4 || st_lv == 5 ? 3 : st_lv)   // the row kept for each level
+static int sl_cat = -1, sl_sub = -1, sl_ty[64], nsl, nsell;   // Sell: the kind and smaller kind chosen, -1 for any, and how many things are in the list
 static int sub_ty[64], nsub;
 static const Item *prev_it;   // the item turning in the corner
 static float st_leave_x, st_leave_z;   // just left a store: not again until the car is away from it
@@ -570,23 +572,26 @@ static int item_gain(const Item *it) {   // how much more than the price here th
 }
 static int sub_items(Item **out) {   // the items of the chosen kind, in the chosen order
     int n = 0, key[200];
-    for (int i = 0; i < ncat && n < 200; i++) if (cat_it[i].cat == st_cat && cat_it[i].type == sub_ty[st_sub]) { key[n] = it_sort ? item_gain(&cat_it[i]) : buy_at(&cat_it[i], &st_cur, t_day); out[n++] = &cat_it[i]; }
+    for (int i = 0; i < ncat && n < 200; i++) if ((st_cat < 0 || cat_it[i].cat == st_cat) && (st_sub < 0 || cat_it[i].type == sub_ty[st_sub])) { key[n] = it_sort ? item_gain(&cat_it[i]) : buy_at(&cat_it[i], &st_cur, t_day); out[n++] = &cat_it[i]; }
     for (int i = 1; i < n; i++) { Item *o = out[i]; int k = key[i], j = i - 1; while (j >= 0 && key[j] < k) { out[j + 1] = out[j]; key[j + 1] = key[j]; j--; } out[j + 1] = o; key[j + 1] = k; }
     return n;
 }
 static int owned_count(const Item *it) { int n = 0; for (int i = 0; i < ncoll; i++) n += coll[i].type == it->type && coll[i].var == it->var; return n; }
+static void sell_sort(void);
+static const char *kind_nm(int t) { return t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t]; }
 static bool pv_full;   // the store page shows an item: the whole screen is dimmed behind it in 3D, the item stays bright
 static int st_rows(void) {
     if (st_lv == 0) return 6;
     if (st_lv == 5) return 0;
-    if (st_lv == 1) return CT_N;
+    if (st_lv == 1 || st_lv == 6) return CT_N + 1;   // Everything, then each kind
     if (st_lv == 2) return nsub;
+    if (st_lv == 7) return nsl;
     if (st_lv == 3) { Item *tmp[200]; return sub_items(tmp); }
-    return ncoll;
+    sell_sort(); return nsell;
 }
 static void list_move(int d, int n) {
     if (n <= 0) return;
-    int *s = &st_sel[st_lv > 3 ? 3 : st_lv];
+    int *s = &st_sel[SIX];
     *s = (*s + d + n) % n;
 }
 static uint16_t wasd(uint16_t c) { return c == K_W ? K_UP : c == K_S ? K_DOWN : c == K_A ? K_LEFT : c == K_D ? K_RIGHT : c; }   // W A S D work like the arrows in the store
@@ -598,17 +603,18 @@ static void coll_remove(int i) {   // gone from My Collection, the car being dri
     if (drove) build_player();
     st_just = -1;
 }
-// See All: one whole kind at this store, or one smaller kind like all the cats, priced together like one thing.
-// Enter once asks, Enter again buys every one you do not have yet.
-   // st_bundle: 0 off, 1 showing. bd_type -1 for the whole kind
-static int bundle_items(Item **out) {   // the ones not had yet, or with bd_own your own of that kind
+// Buy or Sell on a kind row, like Cats, or a whole kind like Animals, or Everything: the group priced together on one page,
+// which asks once. Buy or Enter again buys every one you do not have yet, or sells every one you have.
+static bool bd_in(const Item *it) { return (bd_cat < 0 || it->cat == bd_cat) && (bd_type < 0 || it->type == bd_type); }
+static int sell_now(const Item *it) { return it->ret ? (int)it->paid : sell_at(it, &st_cur, t_day); }   // bought on this visit: it goes back for what was paid
+static int bundle_items(Item **out) {   // out holds NCOLL. To buy: the ones not had yet. To sell, or bd_own: your own of that group
     int n = 0;
-    if (bd_own) { for (int i = 0; i < ncoll && n < 200; i++) if (coll[i].cat == bd_cat && (bd_type < 0 || coll[i].type == bd_type)) out[n++] = &coll[i]; return n; }
-    for (int i = 0; i < ncat && n < 200; i++) { Item *it = &cat_it[i]; if (it->cat != bd_cat || (bd_type >= 0 && it->type != bd_type) || owned_count(it) || it->gone) continue; bool dup = false; for (int j = 0; j < n; j++) dup |= out[j]->type == it->type && out[j]->var == it->var; if (!dup) out[n++] = it; }
+    if (bd_own || bd_sell) { for (int i = 0; i < ncoll; i++) if (bd_in(&coll[i])) out[n++] = &coll[i]; return n; }
+    for (int i = 0; i < ncat && n < 200; i++) { Item *it = &cat_it[i]; if (!bd_in(it) || owned_count(it) || it->gone) continue; bool dup = false; for (int j = 0; j < n; j++) dup |= out[j]->type == it->type && out[j]->var == it->var; if (!dup) out[n++] = it; }
     return n;
 }
 static void bundle_buy(void) {
-    Item *bi[200], copy[200];
+    Item *bi[NCOLL], copy[200];
     int n = bundle_items(bi), tot = 0;
     for (int i = 0; i < n; i++) { copy[i] = *bi[i]; tot += buy_at(bi[i], &st_cur, t_day); }   // copies, since the catalog is made again after
     char b[48];
@@ -627,8 +633,41 @@ static void bundle_buy(void) {
     settings_set("gr_coins", coins); st_sold_ok = false;
     coll_save(); store_catalog(); sets_check();
     snprintf(b, sizeof b, "Bought %d for $%d", n, tot); pop(b); msg2_t = 2.5f;
+    st_bundle = 0; confetti();
+}
+static void bundle_sell(void) {   // every one of the group you have. Things bought on this visit go back for what was paid
+    sale_final();
+    int n = 0, tot = 0, w = 0, nd = -1;
+    bool drove = false;
+    for (int i = 0; i < ncoll; i++) {
+        Item *it = &coll[i];
+        if (!bd_in(it)) { if (i == drive_it) nd = w; coll[w++] = *it; continue; }
+        int p = sell_now(it);
+        if (it->ret && it->rare) { uint32_t rk = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; for (int k = 0; k < 16; k++) if (rare_got[k] == rk) rare_got[k] = 0; }
+        if (!it->ret && it->paid > 0) lg_add(it->name, p - (int)it->paid);
+        if (i == drive_it) drove = true;
+        coins += p; tot += p; n++;
+    }
+    if (!n) { pop("Nothing to Sell"); return; }
+    ncoll = w; drive_it = drove ? -1 : nd;
+    coll_save(); settings_set("gr_drive", drive_it + 1); settings_set("gr_coins", coins);
+    if (drove) build_player();
+    st_just = -1; st_bundle = 0;
+    store_catalog();
+    char b[48]; snprintf(b, sizeof b, "Sold %d for $%d", n, tot); pop(b); msg2_t = 2.5f;
     confetti();
 }
+static void group_open(bool sell, int cat, int type) {   // Buy or Sell on a group row: its page, already asking
+    Item *bi[NCOLL];
+    bd_own = false; bd_sell = sell; bd_cat = cat; bd_type = type;
+    if (!bundle_items(bi)) { pop(sell ? "Nothing to Sell" : "You Have All of These"); return; }
+    st_bundle = 1; bd_arm = 1;
+}
+static void store_buy(const Item *it);
+static void store_sell(int i);
+static void card_close(bool undo);
+static void buy_now(const Item *it) { store_buy(it); if (st_card == 1) { st_card = 0; st_just = -1; } st_view = 0; }   // Buy on a row: no card, Sell lists it as Undo Buy
+static void sell_now_row(int ix) { store_sell(ix); if (st_card == 2) card_close(false); st_view = 0; }
 static void store_buy(const Item *it) {
     int p = buy_at(it, &st_cur, t_day);
     char b[48];
@@ -681,20 +720,18 @@ static void sell_sort(void);
 static int sell_ix(int r);
 static void bundle_key(uint16_t c) {
     if (bd_own) { if (c == K_O) tv_sort ^= 1; else if (c == K_ESC || c == K_M || c == K_V || c == K_ENTER) st_bundle = 0; return; }
-    if ((c == K_ENTER || c == K_SPACE) && bd_arm) { bd_arm = 0; bundle_buy(); return; }
-    if (c == K_ENTER || c == K_SPACE) { Item *bi[200]; if (bundle_items(bi)) bd_arm = 1; else pop("You Have All of These"); return; }
-    bd_arm = 0;
+    bool yes = c == K_ENTER || c == K_SPACE || c == K_V || c == K_B;
+    if (yes && bd_arm) { bd_arm = 0; if (bd_sell) bundle_sell(); else bundle_buy(); return; }
+    if (yes) { Item *bi[NCOLL]; if (bundle_items(bi)) bd_arm = 1; else pop(bd_sell ? "Nothing to Sell" : "You Have All of These"); return; }
     if (c == K_O) tv_sort ^= 1;
-    else if (c == K_ESC || c == K_M || c == K_V) st_bundle = 0;
+    else if (c == K_ESC || c == K_M) st_bundle = 0;
 }
 static bool pv_look(void) { return (state == ST_STORE && (st_lv == 3 || st_lv == 4) && (st_view || st_just >= 0 || st_card)) || (state == ST_COLL && cl_look); }   // one item large: W S tilt it, A D zoom
 static void store_key(uint16_t c) {
     if (st_bundle) { bundle_key(c); return; }
-    if (c == K_V && st_lv == 1) { bd_own = false; bd_cat = st_sel[1]; bd_type = -1; st_bundle = 1; bd_arm = 0; return; }
-    if (c == K_V && st_lv == 2 && nsub) { bd_own = false; bd_cat = st_cat; bd_type = sub_ty[st_sel[2]]; st_bundle = 1; bd_arm = 0; return; }
     bool items = st_lv == 3 || st_lv == 4;
     if (!pv_look()) c = wasd(c);   // in the list W A S D work like the arrows
-    int n = st_rows(), *s = &st_sel[st_lv > 3 ? 3 : st_lv];
+    int n = st_rows(), *s = &st_sel[SIX];
     if (*s >= n) *s = n ? n - 1 : 0;
     if (pv_look()) {
         if (c == K_V) { st_view = st_view == 2 ? 1 : 2; return; }
@@ -710,9 +747,18 @@ static void store_key(uint16_t c) {
         else if (c == K_ESC || c == K_M) st_view = st_view == 2 ? 1 : 0;
         else if ((c == K_ENTER || c == K_SPACE) && *s < n) {
             if (st_lv == 3) { Item *it[200]; sub_items(it); store_buy(it[*s]); }
-            else { sell_sort(); int ix = sell_ix(*s); bool undo = coll[ix].ret; store_sell(ix); sell_sort(); if (*s >= ncoll && ncoll) *s = ncoll - 1; if (undo) st_view = 0; }
+            else { sell_sort(); int ix = sell_ix(*s); bool undo = coll[ix].ret; store_sell(ix); sell_sort(); if (*s >= nsell && nsell) *s = nsell - 1; if (undo) st_view = 0; }
         }
         if (!st_rows() && !st_card) st_view = 0;
+        return;
+    }
+    if ((c == K_V || c == K_B) && n > 0 && st_lv != 0 && st_lv != 5) {   // Buy or Sell: the thing on the row at once, or all of a group after one check
+        if (st_lv == 1) group_open(false, *s - 1, -1);
+        else if (st_lv == 2) group_open(false, st_cat, sub_ty[*s]);
+        else if (st_lv == 6) group_open(true, *s - 1, -1);
+        else if (st_lv == 7) group_open(true, sl_cat, sl_ty[*s]);
+        else if (st_lv == 3) { Item *it[200]; sub_items(it); buy_now(it[*s]); }
+        else { sell_sort(); sell_now_row(sell_ix(*s)); sell_sort(); if (*s >= nsell && nsell) *s = nsell - 1; }
         return;
     }
     if (c == K_O && st_lv == 3) { it_sort ^= 1; st_sel[3] = 0; return; }
@@ -723,18 +769,25 @@ static void store_key(uint16_t c) {
     if (c == K_UP || c == K_DOWN) {}
     else if (c == K_ESC || c == K_M || (c == K_LEFT && !showing)) {
         if (st_lv == 0) store_close();
-        else if (st_lv == 4 || st_lv == 5) st_lv = 0;
+        else if (st_lv == 5 || st_lv == 6) st_lv = 0;
+        else if (st_lv == 3) st_lv = st_cat < 0 ? 1 : 2;
+        else if (st_lv == 4) st_lv = sl_cat < 0 ? 6 : 7;
         else st_lv--;
     } else if (c == K_ENTER || (c == K_RIGHT && !showing) || c == K_SPACE) {
         if (st_lv == 0) {
-            if (*s == 0) { st_lv = 1; st_sel[1] = 0; }
-            else if (*s == 1) { st_lv = 4; st_sel[3] = 0; }
+            if (*s == 0) { st_lv = 1; st_sel[1] = 1; }
+            else if (*s == 1) { st_lv = 6; st_sel[6] = 1; }
             else if (*s == 2) { page_back = ST_STORE; cl_sel = 0; cl_lv = 0; cl_look = false; state = ST_COLL; }
             else if (*s == 3) st_lv = 5;
             else if (*s == 4) { page_back = ST_STORE; rm_sel = 0; state = ST_RUMOR; }
             else store_close();
-        } else if (st_lv == 1) {
-            st_cat = *s; nsub = 0;
+        } else if (st_lv == 1 && *s == 0) { st_cat = -1; st_sub = -1; st_lv = 3; st_sel[3] = 0; }   // Everything here in one list
+        else if (st_lv == 6) {
+            if (*s == 0) { sl_cat = -1; sl_sub = -1; st_lv = 4; st_sel[3] = 0; }
+            else { sl_cat = *s - 1; nsl = 0; for (int i = 0; i < ncoll && nsl < 64; i++) if (coll[i].cat == sl_cat) { bool have = false; for (int j = 0; j < nsl; j++) have |= sl_ty[j] == coll[i].type; if (!have) sl_ty[nsl++] = coll[i].type; } if (nsl) { st_lv = 7; st_sel[7] = 0; } }
+        } else if (st_lv == 7) { if (nsl) { sl_sub = *s; st_lv = 4; st_sel[3] = 0; } }
+        else if (st_lv == 1) {
+            st_cat = *s - 1; nsub = 0;
             for (int i = 0; i < ncat && nsub < 64; i++) if (cat_it[i].cat == st_cat) { bool have = false; for (int j = 0; j < nsub; j++) have |= sub_ty[j] == cat_it[i].type; if (!have) sub_ty[nsub++] = cat_it[i].type; }
             { int lo, hi, k[64]; for (int i = 0; i < nsub; i++) k[i] = avg_price(st_cat, sub_ty[i], &lo, &hi);   // dearest kind first
               for (int i = 1; i < nsub; i++) { int t = sub_ty[i], kv = k[i], j = i - 1; while (j >= 0 && k[j] < kv) { sub_ty[j + 1] = sub_ty[j]; k[j + 1] = k[j]; j--; } sub_ty[j + 1] = t; k[j + 1] = kv; } }
@@ -812,6 +865,23 @@ static void avg_tops(bool subs) {
     for (int i = 0; i < n; i++) { if (subs) avg_price(avg_own ? cl_cat : st_cat, avg_own ? cl_subs[i] : sub_ty[i], &lo, &hi); else avg_price(i, -1, &lo, &hi); if (hi > avg_top) avg_top = hi; }
 }
 static void row_cat(int i, int x0, int x1, int y, bool on) { int k = 0; for (int j = 0; j < ncat; j++) k += cat_it[j].cat == i; char b[40]; snprintf(b, sizeof b, "%s", CT_NAME[i]); int fit = (avg_bx(x1) - 4 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0; text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM); if (k) avg_bar(i, -1, x1, y); snprintf(b, sizeof b, "%d", k); text(F0, b, x1 - text_w(F0, b), y, DIM); }
+static void row_cat_e(int r, int x0, int x1, int y, bool on) {   // Everything first, then each kind
+    if (r) { row_cat(r - 1, x0, x1, y, on); return; }
+    char b[16]; text(F0, "Everything", x0, y, on ? GOLD : WHITE); snprintf(b, sizeof b, "%d", ncat); text(F0, b, x1 - text_w(F0, b), y, DIM);
+}
+static void row_have(const char *nm, int cat, int type, int x0, int x1, int y, bool on) {   // Sell: a group you have, how many, and what they all fetch here
+    int k = 0, p = 0;
+    for (int i = 0; i < ncoll; i++) if ((cat < 0 || coll[i].cat == cat) && (type < 0 || coll[i].type == type)) { k++; p += sell_now(&coll[i]); }
+    char b[40], pb[16];
+    snprintf(b, sizeof b, "%s", nm);
+    int cx = x1 - text_w(F0, "$0000000") - 8;
+    int fit = (cx - text_w(F0, "000") - 6 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0;
+    text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM);
+    snprintf(pb, sizeof pb, "%d", k); text(F0, pb, cx - text_w(F0, pb), y, DIM);
+    if (k) { snprintf(pb, sizeof pb, "$%d", p); text(F0, pb, x1 - text_w(F0, pb), y, WHITE); }
+}
+static void row_scat(int r, int x0, int x1, int y, bool on) { row_have(r ? CT_NAME[r - 1] : "Everything", r - 1, -1, x0, x1, y, on); }
+static void row_ssub(int r, int x0, int x1, int y, bool on) { row_have(kind_nm(sl_ty[r]), sl_cat, sl_ty[r], x0, x1, y, on); }
 static void row_sub(int i, int x0, int x1, int y, bool on) {
     int t = sub_ty[i], k = 0;
     for (int j = 0; j < ncat; j++) k += cat_it[j].type == t;
@@ -857,11 +927,13 @@ static uint16_t gain_col(int price, int cost) { return cost <= 0 ? WHITE : price
 // The Sell list runs best profit first, things bought on this visit at the top. sell_ix turns a row into its place in the collection
 static int sell_ord[NCOLL];
 static int sell_gain(int i) { const Item *it = &coll[i]; return it->ret ? 1 << 30 : sl_sort ? sell_at(it, &st_cur, t_day) - (it->paid > 0 ? it->paid : 0) : sell_at(it, &st_cur, t_day); }   // things bought this visit stay on top
-static void sell_sort(void) {
-    for (int i = 0; i < ncoll; i++) sell_ord[i] = i;
-    for (int i = 1; i < ncoll; i++) { int k = sell_ord[i], g = sell_gain(k), j = i - 1; while (j >= 0 && sell_gain(sell_ord[j]) < g) { sell_ord[j + 1] = sell_ord[j]; j--; } sell_ord[j + 1] = k; }
+static bool sl_in(const Item *it) { return (sl_cat < 0 || it->cat == sl_cat) && (sl_sub < 0 || it->type == sl_ty[sl_sub]); }
+static void sell_sort(void) {   // the things in the chosen group only
+    nsell = 0;
+    for (int i = 0; i < ncoll; i++) if (sl_in(&coll[i])) sell_ord[nsell++] = i;
+    for (int i = 1; i < nsell; i++) { int k = sell_ord[i], g = sell_gain(k), j = i - 1; while (j >= 0 && sell_gain(sell_ord[j]) < g) { sell_ord[j + 1] = sell_ord[j]; j--; } sell_ord[j + 1] = k; }
 }
-static int sell_ix(int r) { return r >= 0 && r < ncoll ? sell_ord[r] : 0; }
+static int sell_ix(int r) { return r >= 0 && r < nsell ? sell_ord[r] : 0; }
 static void row_sell(int r, int x0, int x1, int y, bool on) {
     int i = sell_ix(r);
     char b[24];
@@ -875,7 +947,7 @@ static void row_sell(int r, int x0, int x1, int y, bool on) {
 static void draw_look(void) {
     char b[64];
     Item *tmp[200];
-    int n = cl_look ? ncoll : st_lv == 3 ? sub_items(tmp) : ncoll, *s = cl_look ? &cl_sel : &st_sel[3];
+    int n = cl_look ? ncoll : st_lv == 3 ? sub_items(tmp) : (sell_sort(), nsell), *s = cl_look ? &cl_sel : &st_sel[3];
     if (*s >= n) *s = n ? n - 1 : 0;
     bool buying = st_lv == 3 && !st_card && !cl_look;
     const Item *it = cl_look ? (n ? &coll[*s] : NULL) : st_card == 2 ? &st_sale : st_just >= 0 && st_just < ncoll ? &coll[st_just] : !n ? NULL : st_lv == 3 ? tmp[*s] : (sell_sort(), &coll[sell_ix(*s)]);
@@ -1000,7 +1072,7 @@ static void draw_look(void) {
 static void draw_bundle(void);
 static void draw_store(void) {
     int pw = RW * 62 / 100;   // the list on the left, the item on the right
-    pv_full = (st_lv == 3 && st_rows() > 0) || (st_lv == 4 && ncoll > 0) || pv_look();
+    pv_full = (st_lv == 3 && st_rows() > 0) || (st_lv == 4 && st_rows() > 0) || pv_look();
     if (pv_look()) { draw_look(); return; }
     if (st_bundle) { draw_bundle(); return; }
 #ifdef SDLGL
@@ -1015,7 +1087,7 @@ static void draw_store(void) {
     text_c(text_w(F1, b) < pw - 4 ? F1 : F0, b, pw / 2, 4, zcol);
     snprintf(b, sizeof b, "$%d", coins);
     text(F0, b, RW - 4 - text_w(F0, b), 3, rgb565(150, 230, 150));
-    int x0 = 10, x1 = st_lv == 1 || st_lv == 2 ? RW - 10 : pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;   // the kind lists use the whole width for the price columns
+    int x0 = 10, x1 = st_lv == 1 || st_lv == 2 || st_lv == 6 || st_lv == 7 ? RW - 10 : pw - 8, y0 = 34, vis = (RH - y0 - 30) / 12;   // the kind lists use the whole width for the price columns
     prev_it = NULL;
     if (st_lv == 0) {
         snprintf(b, sizeof b, "In %s, %s", town_name(st_cur.x, st_cur.z), ZONE_NAME[st_cur.zone]);
@@ -1053,9 +1125,15 @@ static void draw_store(void) {
     } else if (st_lv == 1) {
         static float rt;   // the cars on the roads change, so the counts here keep up
         if ((rt -= 1.0f / 30) <= 0) { rt = 2; store_catalog(); }
-        text(F0, "Buy", x0, 20, DIM); avg_head(x1, 20); avg_tops(false); list_rows(CT_N, st_sel[1], x0, x1, y0, vis, row_cat); avg_key(x0, RH - 26);
-        int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS;
-        if (!nc && st_sel[1] == CT_CARS) { text(F0, "No cars around here right now.", x0, y0 + CT_N * 12 + 8, DIM); text(F0, "Cars seen driving near this store", x0, y0 + CT_N * 12 + 20, DIM); text(F0, "are for sale here.", x0, y0 + CT_N * 12 + 32, DIM); }
+        text(F0, "Buy", x0, 20, DIM); avg_head(x1, 20); avg_tops(false); list_rows(CT_N + 1, st_sel[1], x0, x1, y0, vis, row_cat_e); avg_key(x0, RH - 26);
+        int nc = 0, yy = y0 + (CT_N + 1) * 12; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS;
+        if (!nc && st_sel[1] == CT_CARS + 1) { text(F0, "No cars around here right now.", x0, yy + 8, DIM); text(F0, "Cars seen driving near this store", x0, yy + 20, DIM); text(F0, "are for sale here.", x0, yy + 32, DIM); }
+    }
+    else if (st_lv == 6 || st_lv == 7) {   // Sell: the kinds you have, then the smaller kinds, with what they all fetch here
+        text(F0, st_lv == 6 ? "Sell" : CT_NAME[sl_cat], x0, 20, DIM); text(F0, "Pays Here", x1 - text_w(F0, "Pays Here"), 20, DIM);
+        if (st_lv == 6) list_rows(CT_N + 1, st_sel[6], x0, x1, y0, vis, row_scat);
+        else list_rows(nsl, st_sel[7], x0, x1, y0, vis, row_ssub);
+        text(F0, "The store does not take prizes.", x0, RH - 26, DIM);
     }
     else if (st_lv == 5) {   // sets and the trade ledger, across the whole page
         int done = settings_get("gr_sets", 0), cx[4] = {92, 136, 196, 262};
@@ -1091,8 +1169,8 @@ static void draw_store(void) {
     else if (st_lv == 2) { text(F0, CT_NAME[st_cat], x0, 20, DIM); avg_head(x1, 20); avg_tops(true); list_rows(nsub, st_sel[2], x0, x1, y0, vis, row_sub); avg_key(x0, RH - 26); }
     else if (st_lv == 3) {
         int n = sub_items(rows_it);
-        int t = sub_ty[st_sub];
-        snprintf(b, sizeof b, "%s, %s, %s", CT_NAME[st_cat], t >= IT_CAR ? VK_NAME[(t - IT_CAR) % V_KINDS] : TY_NAME[t], it_sort ? "Best Gain First" : "Priciest First");
+        if (st_cat < 0) snprintf(b, sizeof b, "Everything, %s", it_sort ? "Best Gain First" : "Priciest First");
+        else snprintf(b, sizeof b, "%s, %s, %s", CT_NAME[st_cat], kind_nm(sub_ty[st_sub]), it_sort ? "Best Gain First" : "Priciest First");
         text(F0, b, x0, 20, DIM);
         if (st_sel[3] >= n) st_sel[3] = n ? n - 1 : 0;
         list_rows(n, st_sel[3], x0, x1, y0, vis, row_item);
@@ -1101,18 +1179,22 @@ static void draw_store(void) {
     } else {
         sell_sort();
         int np = 0, tot = 0;
-        for (int i = 0; i < ncoll; i++) if (!coll[i].ret && coll[i].paid > 0) { int g = sell_at(&coll[i], &st_cur, t_day) - coll[i].paid; if (g > 0) { np++; tot += g; } }
-        if (np) { snprintf(b, sizeof b, "Sell, %d for a profit, $%d in all", np, tot); text(F0, b, x0, 20, rgb565(150, 230, 150)); }
-        else text(F0, sl_sort ? "Sell, best profit first" : "Sell, pays most first", x0, 20, DIM);
-        if (!ncoll) text(F0, "Nothing to sell yet.", x0, y0, DIM);
-        else { if (st_sel[3] >= ncoll) st_sel[3] = ncoll - 1; list_rows(ncoll, st_sel[3], x0, x1, y0, vis, row_sell); prev_it = &coll[sell_ix(st_sel[3])]; }
-        text(F0, "The store does not take prizes.", x0, RH - 24, DIM);
+        for (int r = 0; r < nsell; r++) { const Item *it = &coll[sell_ix(r)]; if (!it->ret && it->paid > 0) { int g = sell_at(it, &st_cur, t_day) - it->paid; if (g > 0) { np++; tot += g; } } }
+        const char *gn = sl_cat < 0 ? "Everything" : sl_sub < 0 ? CT_NAME[sl_cat] : kind_nm(sl_ty[sl_sub]);
+        if (np) { snprintf(b, sizeof b, "%s, %d for a profit, $%d", gn, np, tot); text(F0, b, x0, 20, rgb565(150, 230, 150)); }
+        else { snprintf(b, sizeof b, "%s, %s", gn, sl_sort ? "Best Profit First" : "Pays Most First"); text(F0, b, x0, 20, DIM); }
+        if (!nsell) text(F0, "Nothing left to sell here.", x0, y0, DIM);
+        else { if (st_sel[3] >= nsell) st_sel[3] = nsell - 1; list_rows(nsell, st_sel[3], x0, x1, y0, vis, row_sell); prev_it = &coll[sell_ix(st_sel[3])]; }
     }
     if (prev_it && prev_it->rare) gold_frame(pw + 2, 30, RW - 3, RH - 16);
     if (prev_it) { text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE); snprintf(b, sizeof b, "From %s", town_name(prev_it->ox, prev_it->oz)); rgb_t c2 = ZONE_COL[prev_it->zone]; text_c(F0, b, pw + (RW - pw) / 2, RH - 24, rgb565(CR(c2), CG(c2), CB(c2))); }
-    if (KEY_HINTS) text(F0, st_lv == 3 || st_lv == 4 ? "Enter Picks   Esc Back   O Sort" : st_lv == 1 || st_lv == 2 ? "Enter Picks   Esc Back   V See All" : "Enter Picks   Esc Back", x0, RH - 12, DIM);
-    else if (st_lv == 3 || st_lv == 4) text(F0, "Y Sort", x0, RH - 12, DIM);
-    else if (st_lv == 1 || st_lv == 2) text(F0, "X See All", x0, RH - 12, DIM);
+    {   // Enter opens a row, Buy (B, or X on a game pad) buys or sells what the row is: one thing at once, or a whole group after one check
+        static const char *const HK[8] = {"Enter Picks   Esc Back", "Enter Opens   B Buy All   Esc Back", "Enter Opens   B Buy All   Esc Back", "Enter Looks   B Buy   Esc Back   O Sort",
+                                          "Enter Looks   B Sell   Esc Back   O Sort", "Esc Back", "Enter Opens   B Sell All   Esc Back", "Enter Opens   B Sell All   Esc Back"};
+        static const char *const HP[8] = {"", "X Buy All", "X Buy All", "X Buy   Y Sort", "X Sell   Y Sort", "", "X Sell All", "X Sell All"};
+        int lv = st_lv < 8 ? st_lv : 0;
+        text(F0, KEY_HINTS ? HK[lv] : HP[lv], x0, RH - 12, DIM);
+    }
 }
 
 // ---------- My Collection: everything bought, where it came from and what it is worth at home
@@ -1218,7 +1300,7 @@ static void draw_coll(void) {
         for (int k = 0; k < 3; k++) { if (k == cl_menu) gloss_rect(x0 - 3, yy + k * 12 - 1, x0 + 103, yy + k * 12 + 11, sel_bar()); text_c(F0, CM[k], x0 + 50, yy + k * 12, k == cl_menu ? GOLD : WHITE); }
     }
     bool car = cl_lv == 2 && cl_n && coll[cl_sel].type >= IT_CAR;
-    if (cl_lv < 2) { text(F0, KEY_HINTS ? "Enter Picks   Esc Back   V See All" : "A Picks   B Back   X See All", 10, RH - 12, DIM); avg_key(RW - 10 - text_w(F0, "Cheap") - AVG_BW - 8 - text_w(F0, "Expensive"), RH - 26); }
+    if (cl_lv < 2) { text(F0, KEY_HINTS ? "Enter Opens   Esc Back" : "A Opens   B Back", 10, RH - 12, DIM); avg_key(RW - 10 - text_w(F0, "Cheap") - AVG_BW - 8 - text_w(F0, "Expensive"), RH - 26); }
     else if (KEY_HINTS) text(F0, cl_menu >= 0 ? "Enter Chooses   Esc Back" : car ? "Enter Worth, Drive or Change   Esc Back   O Sort" : "Enter Shows Its Worth   Esc Back   O Sort", 10, RH - 12, DIM);
     if (cl_lv == 2 && drive_it == cl_sel && car) text_c(F0, "Driving This One", pw + (RW - pw) / 2, RH - 24, rgb565(150, 230, 150));
 }
@@ -1316,7 +1398,6 @@ static void coll_key(uint16_t c) {
     int *sel = cl_lv == 2 ? &cl_pos : &cl_rows_sel[cl_lv];
     if (c == K_UP && n) *sel = (*sel + n - 1) % n;
     else if (c == K_DOWN && n) *sel = (*sel + 1) % n;
-    else if (c == K_V && cl_lv < 2) { bd_own = true; bd_cat = cl_lv == 0 ? cl_rows_sel[0] : cl_cat; bd_type = cl_lv == 0 ? -1 : cl_subs[cl_rows_sel[1]]; int k = 0; for (int i = 0; i < ncoll; i++) k += coll[i].cat == bd_cat && (bd_type < 0 || coll[i].type == bd_type); if (k) st_bundle = 1; }
     else if (c == K_O && cl_lv == 2) { cl_sort ^= 1; cl_pos = 0; }
     else if (c == K_ENTER || c == K_SPACE || (c == K_RIGHT && cl_lv < 2)) {
         if (cl_lv == 0) { int k = 0; cl_cat = cl_rows_sel[0]; for (int i = 0; i < ncoll; i++) k += coll[i].cat == cl_cat; if (k) { cl_lv = 1; cl_rows_sel[1] = 0; } }
@@ -1357,7 +1438,11 @@ static void draw_preview(void) {
         veh_force_on = false; veh_paint_force = 0; veh_rim_force = -1;
         p = car_parts; n = car_n;
     }
-    else { const Model *m = &lib[prev_it->type][prev_it->var % (lib_nv[prev_it->type] ? lib_nv[prev_it->type] : 1)]; p = m->p; n = m->n; }
+    else {   // the free model above Detail Low, the same look as in the world
+        int t = prev_it->type;
+        const Model *m = gx[GX_DETAIL] && lib_hi_nv[t] ? &lib_hi[t][prev_it->var % lib_hi_nv[t]] : &lib[t][prev_it->var % (lib_nv[t] ? lib_nv[t] : 1)];
+        p = m->p; n = m->n;
+    }
     // its own clock: the game stands still in a store
     static double pv_ms;
     double ms = pv_now_ms();
@@ -1621,28 +1706,31 @@ static bool nav_hint(const Site *st, char *b, size_t n, uint16_t *col) {
 
 static void draw_bundle(void) {
     darken(0, 0, RW, RH);
-    Item *bi[200];
-    int n = bundle_items(bi), have = 0, all = 0, tot = 0;
-    for (int i = 0; i < ncat; i++) { const Item *it = &cat_it[i]; if (it->cat == bd_cat && (bd_type < 0 || it->type == bd_type)) all++; }
-    for (int i = 0; i < ncoll; i++) if (coll[i].cat == bd_cat && (bd_type < 0 || coll[i].type == bd_type)) have++;
+    static Item *bi[NCOLL];
+    int n = bundle_items(bi), have = 0, all = 0, tot = 0, now = 0;
+    bool mine = bd_own || bd_sell;
+    for (int i = 0; i < ncat; i++) all += bd_in(&cat_it[i]);
+    for (int i = 0; i < ncoll; i++) have += bd_in(&coll[i]);
     for (int i = 0; i < n; i++) tot += buy_at(bi[i], &st_cur, t_day);
     char b[64];
-    const char *kn = bd_type < 0 ? CT_NAME[bd_cat] : bd_type >= IT_CAR ? VK_NAME[(bd_type - IT_CAR) % V_KINDS] : TY_NAME[bd_type];
+    const char *kn = bd_cat < 0 ? "Things" : bd_type < 0 ? CT_NAME[bd_cat] : kind_nm(bd_type);
     int cx = RW * 27 / 100;
-    snprintf(b, sizeof b, bd_own ? "Your %s" : bd_type < 0 ? "All %s" : "Every %s", kn);
+    if (mine) snprintf(b, sizeof b, "Your %s", kn);
+    else if (bd_cat < 0) snprintf(b, sizeof b, "Everything Here");
+    else snprintf(b, sizeof b, bd_type < 0 ? "All %s" : "Every %s", kn);
     text_c(text_w(F1, b) < cx * 2 - 8 ? F1 : F0, b, cx, 6, GOLD);
-    if (bd_own) {
-        int paid = 0, now = 0;
-        for (int i = 0; i < n; i++) { paid += bi[i]->paid; now += sell_at(bi[i], &st_cur, t_day); }
+    if (mine) {
+        int paid = 0;
+        for (int i = 0; i < n; i++) { paid += bi[i]->paid; now += bd_sell ? sell_now(bi[i]) : sell_at(bi[i], &st_cur, t_day); }
         tot = paid;
         snprintf(b, sizeof b, "You have %d.", n); text_c(F0, b, cx, 30, DIM);
         snprintf(b, sizeof b, "Paid $%d", paid); text_c(F0, b, cx, 50, WHITE);
-        snprintf(b, sizeof b, cl_far ? "Nearest store pays $%d" : "This store pays $%d", now); text_c(F0, b, cx, 62, gain_col(now, paid));
+        snprintf(b, sizeof b, bd_sell ? "Sell all for $%d" : cl_far ? "Nearest store pays $%d" : "This store pays $%d", now); text_c(F0, b, cx, 62, gain_col(now, paid));
         for (int i = 0; i < n && i < 9; i++) { char nm[28]; snprintf(nm, sizeof nm, "%s", bi[i]->name); int fit = (cx * 2 - 8) / F0->w; if (fit > 0 && fit < (int)sizeof nm) nm[fit] = 0; text_c(F0, nm, cx, 80 + i * 11, rgb565(190, 190, 200)); }
         if (n > 9) { snprintf(b, sizeof b, "and %d more", n - 9); text_c(F0, b, cx, 80 + 9 * 11, DIM); }
     }
     else { snprintf(b, sizeof b, "%d here, you have %d.", all, have); text_c(F0, b, cx, 30, DIM); }
-    if (bd_own) {}
+    if (mine) {}
     else if (!n) text_c(F0, "You have every one of these.", cx, 50, WHITE);
     else {
         snprintf(b, sizeof b, "Buy %d for $%d", n, tot); text_c(F0, b, cx, 50, WHITE);
@@ -1682,17 +1770,19 @@ static void draw_bundle(void) {
         text(F0, b, x0, ty + ZN_N * 12 + 4, g >= 0 ? GOLD : rgb565(230, 120, 110));
         // all of them together, the price here over the last 7 days
         int ph[7], lo = 1 << 30, hi = 0, gy = ty + ZN_N * 12 + 30, gh = 20, bw = (x1 - x0) / 7;
-        for (int d = 0; d < 7; d++) { ph[d] = 0; for (int i = 0; i < n; i++) ph[d] += bd_own ? sell_at(bi[i], &st_cur, t_day - 6 + d) : buy_at(bi[i], &st_cur, t_day - 6 + d); if (ph[d] < lo) lo = ph[d]; if (ph[d] > hi) hi = ph[d]; }
-        text(F0, bd_own ? "Pays Here, Last 7 Days" : "All Here, Last 7 Days", x0, gy - 12, DIM);
+        for (int d = 0; d < 7; d++) { ph[d] = 0; for (int i = 0; i < n; i++) ph[d] += mine ? sell_at(bi[i], &st_cur, t_day - 6 + d) : buy_at(bi[i], &st_cur, t_day - 6 + d); if (ph[d] < lo) lo = ph[d]; if (ph[d] > hi) hi = ph[d]; }
+        text(F0, mine ? "Pays Here, Last 7 Days" : "All Here, Last 7 Days", x0, gy - 12, DIM);
         int base = lo - (hi - lo) / 3 - 1, by = gy;
         for (int d = 0; d < 7; d++) { int y = by + gh - 3 - (int)((float)(ph[d] - base) / (float)(hi - base) * (gh - 3)); fill_rect(x0 + d * bw + 1, y, x0 + d * bw + bw - 2, by + gh, d == 6 ? GOLD : rgb565(120, 130, 150)); }
         int ch = ph[0] ? (ph[6] - ph[0]) * 100 / ph[0] : 0;
         if (hi == lo || !ch) snprintf(b, sizeof b, "Steady"); else snprintf(b, sizeof b, "%s %d%%", ch > 0 ? "Up" : "Down", ch > 0 ? ch : -ch);
-        text(F0, b, x0, by + gh + 2, hi == lo || !ch ? DIM : (ch < 0) != bd_own ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
+        text(F0, b, x0, by + gh + 2, hi == lo || !ch ? DIM : (ch < 0) != mine ? rgb565(150, 230, 150) : rgb565(230, 120, 110));
     }
     if (bd_own) { text_c(F0, KEY_HINTS ? "Esc Back   O Sort" : "B Back   Y Sort", RW / 2, RH - 12, DIM); return; }
-    if (bd_arm) { snprintf(b, sizeof b, KEY_HINTS ? "Buy all %d for $%d? Enter Yes, Esc No" : "Buy all %d for $%d? A Yes, B No", n, tot); text_c(F0, b, RW / 2, RH - 12, GOLD); }
-    else text_c(F0, KEY_HINTS ? "Enter Buy All   Esc Back   O Sort" : "A Buy All   B Back   Y Sort", RW / 2, RH - 12, DIM);
+    const char *act = bd_sell ? "Sell" : "Buy";
+    int amt = bd_sell ? now : tot;
+    if (bd_arm) { snprintf(b, sizeof b, KEY_HINTS ? "%s %s%d for $%d? Enter Yes, Esc No" : "%s %s%d for $%d? A Yes, B No", act, n > 1 ? "all " : "", n, amt); text_c(F0, b, RW / 2, RH - 12, GOLD); }
+    else { snprintf(b, sizeof b, KEY_HINTS ? "Enter %s All   Esc Back   O Sort" : "A %s All   B Back   Y Sort", act); text_c(F0, b, RW / 2, RH - 12, DIM); }
 }
 
 // Teleport Tax: a share of what your things would fetch at that store. The share grows with how good a place it is for them,

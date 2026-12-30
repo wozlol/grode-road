@@ -34,7 +34,8 @@
   {
    "name": "q_pug",
    "kind": "dog",
-   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Pug.obj"
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Pug.obj",
+   "budget": 700
   },
   {
    "name": "giraffe_80w8kwQU0QH",
@@ -253,32 +254,38 @@
   {
    "name": "dog_0BnDT3T1wTE",
    "kind": "dog",
-   "file": "pp/dog_0BnDT3T1wTE.glb"
+   "file": "pp/dog_0BnDT3T1wTE.glb",
+   "budget": 700
   },
   {
    "name": "dog_y4wdQpg767",
    "kind": "dog",
-   "file": "pp/dog_y4wdQpg767.glb"
+   "file": "pp/dog_y4wdQpg767.glb",
+   "budget": 700
   },
   {
    "name": "dog_wcWiuEqwzq",
    "kind": "dog",
-   "file": "pp/dog_wcWiuEqwzq.glb"
+   "file": "pp/dog_wcWiuEqwzq.glb",
+   "budget": 700
   },
   {
    "name": "cat_6dM1J6f6pm9",
    "kind": "cat",
-   "file": "pp/cat_6dM1J6f6pm9.glb"
+   "file": "pp/cat_6dM1J6f6pm9.glb",
+   "budget": 700
   },
   {
    "name": "cat_4dXgbKLHD9",
    "kind": "cat",
-   "file": "pp/cat_4dXgbKLHD9.glb"
+   "file": "pp/cat_4dXgbKLHD9.glb",
+   "budget": 700
   },
   {
    "name": "cat_dBJgGEu5bHW",
    "kind": "cat",
-   "file": "pp/cat_dBJgGEu5bHW.glb"
+   "file": "pp/cat_dBJgGEu5bHW.glb",
+   "budget": 700
   },
   {
    "name": "zebra_8Ut7mhb_aqK",
@@ -506,6 +513,27 @@
    "file": "ppo/tumbleweed_0ySmwTitJrP.glb",
    "obj": 1,
    "budget": 80
+  },
+  {
+   "name": "q_cat",
+   "kind": "cat",
+   "file": "x/animals2/Animal Pack Vol.2 by @Quaternius/OBJ/Cat.obj",
+   "budget": 700,
+   "yaw": -90
+  },
+  {
+   "name": "q_dog",
+   "kind": "dog",
+   "file": "x/animals2/Animal Pack Vol.2 by @Quaternius/OBJ/Dog.obj",
+   "budget": 700,
+   "yaw": -90
+  },
+  {
+   "name": "q_wolf_dog",
+   "kind": "dog",
+   "file": "x/animals2/Animal Pack Vol.2 by @Quaternius/OBJ/Wolf.obj",
+   "budget": 700,
+   "yaw": -90
   }
  ]
 }

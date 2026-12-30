@@ -456,22 +456,23 @@ static void draw_precip(float dt) {
 
 // ---------- the Graphics page
 static int x_row;
+#define GX_ROWS (GX_N + 1)   // the Graphics settings, then Outlines, kept in its own saved setting
 static void draw_gfx_page(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Graphics", RW / 2, 4, GOLD);
-    for (int r = 0; r < GX_N; r++) {
+    for (int r = 0; r < GX_ROWS; r++) {
         char b[48];
-        const char *v = GX_VAL[r][gx[r]];
+        const char *v = r == GX_N ? (outlines ? "On" : "Off") : GX_VAL[r][gx[r]];
         char nv[32];
         if (r == GX_SMOOTH && gx[r] != gx_smooth_start) { snprintf(nv, sizeof nv, "%s, Next Start", v); v = nv; }
         int y = 28 + r * 14;
         uint16_t col = r == x_row ? GOLD : WHITE;
-        text(F0, GX_NAME[r], 10, y, col);
+        text(F0, r == GX_N ? "Outlines" : GX_NAME[r], 10, y, col);
         snprintf(b, sizeof b, r == x_row ? "< %s >" : "  %s", v);
         text(F0, b, 106, y, col);
     }
 }
-static void gfx_step(int r, int d) { gx[r] = (gx[r] + d + GX_COUNT[r]) % GX_COUNT[r]; if (r == GX_AUTO || r == GX_DIST) auto_k = 1; gx_save(); }
+static void gfx_step(int r, int d) { if (r == GX_N) { outlines = !outlines; settings_set("gr_edges", outlines); return; } gx[r] = (gx[r] + d + GX_COUNT[r]) % GX_COUNT[r]; if (r == GX_AUTO || r == GX_DIST) auto_k = 1; gx_save(); }
 
 // ---------- the Sky and Weather page
 static int k_row;

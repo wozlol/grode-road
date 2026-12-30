@@ -814,8 +814,11 @@ static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
     }
 }
 // The look to draw: the free model up close at Detail Medium and up, the built one far off and at Low.
+static const float HI_DIST[4] = {0, 90, 200, 400};   // the free models up to this far, by Detail
 static inline const Model *model_near(const Obj *o, float dist) {
-    if (gx[GX_DETAIL] == 0 || !lib_hi_nv[o->type] || dist > 70 * det_mul() * (o->sc > 2 ? o->sc * 0.6f : 1)) return &lib[o->type][o->var];
+    static float hd = -1; if (hd < 0) hd = getenv("GR_HIDIST") ? (float)atof(getenv("GR_HIDIST")) : 0;   // test: a set distance
+    float lim = hd > 0 ? hd : HI_DIST[gx[GX_DETAIL]];
+    if (gx[GX_DETAIL] == 0 || !lib_hi_nv[o->type] || dist > lim * (o->sc > 2 ? o->sc * 0.6f : 1)) return &lib[o->type][o->var];
     return &lib_hi[o->type][o->var % lib_hi_nv[o->type]];
 }
 static float lod_mul = 1;

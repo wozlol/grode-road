@@ -76,6 +76,25 @@ static void hm_old_size(int type, int v, float *L, float *H, float *Wd, rgb_t *c
     }
     *L = z1 > z0 ? z1 - z0 : 1; *H = y1 > 0 ? y1 : 1; *Wd = fmaxf(*L, x1 > x0 ? x1 - x0 : 1);
 }
+// Natural coats for each animal: each look picks a main coat and a second color, and some looks wear the second as patches.
+// Zebras and giraffes keep their own markings.
+static const uint8_t COATS[][8][3] = {
+    [0] = {{30, 30, 32}, {110, 65, 35}, {235, 230, 225}, {180, 130, 80}, {140, 60, 40}, {60, 45, 35}},                                   // cow
+    [1] = {{235, 230, 215}, {225, 210, 180}, {40, 38, 36}, {110, 80, 55}, {150, 148, 140}, {245, 240, 230}},                              // sheep
+    [2] = {{110, 60, 30}, {150, 80, 40}, {35, 30, 30}, {150, 150, 150}, {215, 180, 110}, {225, 222, 215}, {170, 140, 95}, {80, 50, 30}},   // horse
+    [3] = {{235, 232, 225}, {120, 80, 50}, {40, 36, 34}, {190, 150, 100}, {140, 140, 135}, {170, 110, 60}},                               // goat
+    [4] = {{235, 170, 160}, {240, 195, 185}, {45, 40, 40}, {120, 80, 60}, {225, 150, 140}},                                               // pig
+    [5] = {{150, 100, 60}, {130, 90, 55}, {170, 120, 75}, {110, 80, 50}, {160, 115, 80}},                                                 // deer
+    [6] = {{235, 232, 225}, {140, 135, 130}, {120, 85, 55}, {40, 36, 34}, {190, 150, 105}, {225, 205, 170}, {95, 90, 88}},                // rabbit
+    [7] = {{205, 160, 90}, {35, 32, 30}, {110, 70, 40}, {230, 225, 215}, {190, 150, 100}, {140, 135, 130}, {160, 80, 40}, {225, 205, 170}}, // dog
+    [8] = {{30, 30, 32}, {235, 232, 225}, {130, 130, 135}, {215, 130, 50}, {225, 200, 160}, {120, 90, 60}, {70, 70, 75}, {180, 180, 185}},  // cat
+    [9] = {{90, 140, 60}, {130, 100, 60}, {110, 130, 100}, {180, 110, 50}, {70, 110, 90}},                                                // lizard
+    [10] = {{40, 38, 36}, {120, 100, 85}, {90, 80, 72}},                                                                                  // ostrich
+    [11] = {{200, 160, 110}, {180, 140, 95}, {215, 180, 130}, {160, 120, 80}},                                                            // camel
+    [12] = {{235, 232, 225}, {120, 80, 50}, {40, 36, 34}, {190, 150, 105}, {225, 205, 170}, {140, 135, 130}},                             // llama
+    [13] = {{100, 65, 40}, {30, 28, 28}, {150, 90, 50}, {70, 45, 30}},                                                                    // bear
+    [16] = {{130, 125, 120}, {110, 105, 100}, {150, 145, 140}, {120, 112, 105}},                                                          // elephant
+};
 static void build_hi(void) {
     for (unsigned ki = 0; ki < sizeof HKIND / sizeof HKIND[0]; ki++) {
         int type = HKIND[ki].t, ids[24], n = 0;
@@ -90,8 +109,8 @@ static void build_hi(void) {
             HMorph mo;
             float r[6];
             for (int k = 0; k < 6; k++) r[k] = (hash3(h, (uint32_t)k, 7u) & 0xFFFF) / 32767.5f - 1;   // -1 to 1 each
-            mo.kl = 1 + r[0] * HKIND[ki].leg; mo.kb = 1 + r[1] * 0.1f; mo.kg = 1 + r[2] * 0.12f;
-            mo.kn = 1 + r[3] * HKIND[ki].neck; mo.kh = 1 + r[4] * 0.12f;
+            mo.kl = 1 + r[0] * HKIND[ki].leg * 1.5f; mo.kb = 1 + r[1] * 0.18f; mo.kg = 1 + r[2] * 0.2f;   // legs, body length, stockiness
+            mo.kn = 1 + r[3] * HKIND[ki].neck * 1.5f; mo.kh = 1 + r[4] * 0.18f;   // neck height, head size
             mo.graze = HKIND[ki].graze && v % 3 == 0 ? 0.55f + 0.25f * fabsf(r[5]) : 0;
             float hH = 0, hz = 0, hy = 0; int hn = 0;   // its height, and the middle of its head
             for (int i = 0; i < hm->np; i++) for (int k = 0; k < hm->p[i].nv; k++) { float y = hm->p[i].v[k * 3 + 1] / 16384.0f; if (y > hH) hH = y; }
@@ -109,6 +128,19 @@ static void build_hi(void) {
                 sc = 0.75f * oH + 0.25f * (hw > 0.02f ? oW / (2 * hw) : oH);
                 mo.kg = 1 + r[2] * 0.08f; mo.kb = 1 + r[1] * 0.08f; mo.kh = 1 + r[4] * 0.06f; mo.graze = 0;
             }
+            rgb_t c1 = coat, c2 = coat; bool patch = false;   // the animal's coat, and a second color for patches
+            if (is_animal(type)) {
+                const uint8_t (*pl)[3] = COATS[type - P_COW];
+                int np = 0; while (np < 8 && (pl[np][0] | pl[np][1] | pl[np][2])) np++;
+                if (np) {
+                    int a = (int)((h >> 3) % (uint32_t)np), b2 = (int)((h >> 11) % (uint32_t)np);
+                    if (b2 == a) b2 = (a + 1) % np;
+                    float sh = 0.88f + 0.24f * ((h >> 24) & 255) / 255.0f;
+                    c1 = cscale(C3(pl[a][0], pl[a][1], pl[a][2]), sh); c2 = C3(pl[b2][0], pl[b2][1], pl[b2][2]);
+                    patch = np > 1 && (h >> 19) % 3 == 0;
+                }
+            }
+            int tot = 0; for (int i = 0; i < hm->np; i++) tot += hm->p[i].nt;
             Model *M = &lib_hi[type][v];
             *M = lib[type][v];   // the same reach and height for hits and shadows
             M->p = xalloc(sizeof(MPart) * hm->np); M->n = hm->np; M->nph = 0;
@@ -128,13 +160,16 @@ static void build_hi(void) {
                 q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
                 rgb_t c = C3(hp->r, hp->g, hp->b);
                 float j = 0.9f + 0.2f * ((hash3(h, (uint32_t)i, 11u) & 255) / 255.0f);
-                if (hp->role == 2) {   // no color of its own: the built look's part nearest its height
+                if (hp->role == 2 && c1 != coat) q->col = q->col2 = cscale(patch && hp->r < 112 ? c2 : c1, j);   // an animal with no colors of its own: its coat, socks on some
+                else if (hp->role == 2) {   // no color of its own: the built look's part nearest its height
                     const Model *od = &lib[type][v];
                     float want = hp->r / 250.0f * oH, bd = 1e9f;
                     c = coat;
                     for (int k = 0; k < od->n; k++) { float d = fabsf(od->p[k].o[1] - want); if (d < bd && !(od->p[k].f & PF_GLOW)) { bd = d; c = od->p[k].col; } }
                     q->col = q->col2 = cscale(c, j);
-                } else q->col = q->col2 = hp->role ? cmix(c, coat, 0.55f) : cscale(c, j);
+                } else if (hp->role) q->col = q->col2 = c1 == coat ? cmix(c, coat, 0.55f) : cmix(c, c1, 0.85f);
+                else if (patch && hp->nt * 8 > tot && (CR(c) + CG(c) + CB(c)) > 120) q->col = q->col2 = cmix(c, c2, 0.8f);   // a big part in the second color: patches, socks or a pale belly
+                else q->col = q->col2 = cscale(c, j);
             }
         }
     }

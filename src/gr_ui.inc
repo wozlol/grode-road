@@ -236,6 +236,9 @@ static void draw_garage(void) {
     text_c(F0, b, RW / 2, 30, WHITE);
 #endif
     darken(0, 0, RW, RH);   // the whole view, like the pause menu, so the title and text glow
+#ifdef GR_BUILD
+    { char vb[16]; snprintf(vb, sizeof vb, "Build %d", GR_BUILD); text(F0, vb, RW - 4 - text_w(F0, vb), RH - 12, DIM); }   // which build is running
+#endif
     menu_rows(70);
 }
 // ---------- the menu while driving
@@ -244,7 +247,7 @@ static int view_idx(void);
 // Navigator, the treasure and getting unstuck), then your things, your car, saved games and the world, settings, help, exit.
 // My Stuff, Car and Settings each open their own short list with Back at the end.
 enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_STUFF, MI_CARS, MI_WORLD, MI_SETTINGS, MI_HELP, MI_EXIT,
-       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_OUTLINES, MI_BACK, MI_N };
+       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_BACK, MI_N };
 static int m_sel;
 static int m_sub;   // 0 the main rows, or the short list showing in their place: 1 My Stuff, 2 Car, 3 Settings
 static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SHOP ? 2 : 3; }
@@ -281,15 +284,14 @@ static void draw_menu(void) {
 // The one menu, on the start screen and when paused: the same rows, names and short lists in both
 static void menu_rows(int y0) {
     static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Inventory", "Car", "Saved Games and World", "Settings", "Help and Tips", "Exit",
-                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Outlines", "Back"};
+                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Back"};
     static const char *const SUBN[4] = {"", "Inventory", "Car", "Settings"};
     if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
     for (int r = 0; r < mn; r++) {
         int i = mi[r];
         char b[40];
-        if (i == MI_OUTLINES) snprintf(b, sizeof b, "Outlines %s", outlines ? "On" : "Off");
-        else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
+        if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
         else if (i == MI_RESUME && state == ST_TITLE) snprintf(b, sizeof b, "%s", driving || have_spot ? "Back to Driving" : "Drive");
         else snprintf(b, sizeof b, "%s", MN[i]);
