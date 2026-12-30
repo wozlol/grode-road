@@ -869,16 +869,28 @@ static void row_cat_e(int r, int x0, int x1, int y, bool on) {   // Everything f
     if (r) { row_cat(r - 1, x0, x1, y, on); return; }
     char b[16]; text(F0, "Everything", x0, y, on ? GOLD : WHITE); snprintf(b, sizeof b, "%d", ncat); text(F0, b, x1 - text_w(F0, b), y, DIM);
 }
-static void row_have(const char *nm, int cat, int type, int x0, int x1, int y, bool on) {   // Sell: a group you have, how many, and what they all fetch here
-    int k = 0, p = 0;
-    for (int i = 0; i < ncoll; i++) if ((cat < 0 || coll[i].cat == cat) && (type < 0 || coll[i].type == type)) { k++; p += sell_now(&coll[i]); }
+static uint16_t gain_col(int price, int cost);
+// Sell columns, right to left: Profit (groups only), Here, what this store pays, and Paid, what you paid
+#define SC_W (text_w(F0, "-$00.0k") + 6)
+static void sell_head(int x1, bool groups, int y) {
+    int xh = groups ? x1 - SC_W : x1, xd = xh - SC_W;
+    if (groups) { text(F0, "Profit", x1 - text_w(F0, "Profit"), y, DIM); text(F0, "Have", xd - SC_W + 6 - text_w(F0, "Have"), y, DIM); }
+    text(F0, "Here", xh - text_w(F0, "Here"), y, DIM); text(F0, "Paid", xd - text_w(F0, "Paid"), y, DIM);
+}
+static void row_have(const char *nm, int cat, int type, int x0, int x1, int y, bool on) {   // Sell: a group you have, how many, what you paid, what they all fetch here and the profit
+    int k = 0, p = 0, pd = 0;
+    for (int i = 0; i < ncoll; i++) if ((cat < 0 || coll[i].cat == cat) && (type < 0 || coll[i].type == type)) { k++; p += sell_now(&coll[i]); pd += coll[i].paid; }
     char b[40], pb[16];
+    int xh = x1 - SC_W, xd = xh - SC_W, xc = xd - SC_W + 6;
     snprintf(b, sizeof b, "%s", nm);
-    int cx = x1 - text_w(F0, "$0000000") - 8;
-    int fit = (cx - text_w(F0, "000") - 6 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0;
+    int fit = (xc - text_w(F0, "000") - 6 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof b && (int)strlen(b) > fit) b[fit] = 0;
     text(F0, b, x0, y, on ? GOLD : k ? WHITE : DIM);
-    snprintf(pb, sizeof pb, "%d", k); text(F0, pb, cx - text_w(F0, pb), y, DIM);
-    if (k) { snprintf(pb, sizeof pb, "$%d", p); text(F0, pb, x1 - text_w(F0, pb), y, WHITE); }
+    snprintf(pb, sizeof pb, "%d", k); text(F0, pb, xc - text_w(F0, pb), y, DIM);
+    if (!k) return;
+    money_short(pb, sizeof pb, pd); text(F0, pb, xd - text_w(F0, pb), y, WHITE);
+    money_short(pb, sizeof pb, p); text(F0, pb, xh - text_w(F0, pb), y, gain_col(p, pd));
+    int g = p - pd; char m[12]; money_short(m, sizeof m, g < 0 ? -g : g); snprintf(pb, sizeof pb, "%s%s", g < 0 ? "-" : g > 0 ? "+" : "", m);
+    text(F0, pb, x1 - text_w(F0, pb), y, gain_col(p, pd));
 }
 static void row_scat(int r, int x0, int x1, int y, bool on) { row_have(r ? CT_NAME[r - 1] : "Everything", r - 1, -1, x0, x1, y, on); }
 static void row_ssub(int r, int x0, int x1, int y, bool on) { row_have(kind_nm(sl_ty[r]), sl_cat, sl_ty[r], x0, x1, y, on); }
@@ -934,14 +946,18 @@ static void sell_sort(void) {   // the things in the chosen group only
     for (int i = 1; i < nsell; i++) { int k = sell_ord[i], g = sell_gain(k), j = i - 1; while (j >= 0 && sell_gain(sell_ord[j]) < g) { sell_ord[j + 1] = sell_ord[j]; j--; } sell_ord[j + 1] = k; }
 }
 static int sell_ix(int r) { return r >= 0 && r < nsell ? sell_ord[r] : 0; }
-static void row_sell(int r, int x0, int x1, int y, bool on) {
+static void row_sell(int r, int x0, int x1, int y, bool on) {   // a thing: its name, what you paid, and what this store pays, green for a profit and red for a loss
     int i = sell_ix(r);
-    char b[24];
-    text(F0, coll[i].name, x0, y, on ? GOLD : WHITE);
-    int p = coll[i].ret ? coll[i].paid : sell_at(&coll[i], &st_cur, t_day);
+    char b[24], nm[28];
+    int p = coll[i].ret ? coll[i].paid : sell_at(&coll[i], &st_cur, t_day), xd = x1 - SC_W;
     if (coll[i].rare) gold_frame(x0 - 3, y - 2, x1 + 3, y + 11);
-    snprintf(b, sizeof b, coll[i].ret ? "Undo Buy $%d" : "$%d", p);
-    text(F0, b, x1 - text_w(F0, b), y, coll[i].ret ? WHITE : gain_col(p, coll[i].paid));
+    snprintf(nm, sizeof nm, "%s", coll[i].name);
+    if (sl_sub >= 0) { const char *kn = kind_nm(coll[i].type); size_t ln = strlen(nm), lk = strlen(kn); if (ln > lk + 1 && !strcmp(nm + ln - lk, kn) && nm[ln - lk - 1] == ' ') nm[ln - lk - 1] = 0; ln = strlen(nm); if (ln > 4 && !strcmp(nm + ln - 4, " the")) nm[ln - 4] = 0; }   // one kind showing: its name once in the heading, not on every row
+    int fit = (xd - text_w(F0, "$0.0k") - 6 - x0) / F0->w; if (fit > 0 && fit < (int)sizeof nm && (int)strlen(nm) > fit) nm[fit] = 0;
+    text(F0, nm, x0, y, on ? GOLD : WHITE);
+    if (coll[i].ret) { money_short(b, sizeof b, coll[i].paid); text(F0, b, xd - text_w(F0, b), y, WHITE); text(F0, "Undo", x1 - text_w(F0, "Undo"), y, WHITE); return; }
+    if (coll[i].paid > 0) { money_short(b, sizeof b, coll[i].paid); text(F0, b, xd - text_w(F0, b), y, WHITE); } else text(F0, "-", xd - text_w(F0, "-"), y, DIM);
+    money_short(b, sizeof b, p); text(F0, b, x1 - text_w(F0, b), y, gain_col(p, coll[i].paid));
 }
 // one item large: its name on top, its price, and on the right what it is worth at the nearest store of each kind of town
 static void draw_look(void) {
@@ -1130,7 +1146,7 @@ static void draw_store(void) {
         if (!nc && st_sel[1] == CT_CARS + 1) { text(F0, "No cars around here right now.", x0, yy + 8, DIM); text(F0, "Cars seen driving near this store", x0, yy + 20, DIM); text(F0, "are for sale here.", x0, yy + 32, DIM); }
     }
     else if (st_lv == 6 || st_lv == 7) {   // Sell: the kinds you have, then the smaller kinds, with what they all fetch here
-        text(F0, st_lv == 6 ? "Sell" : CT_NAME[sl_cat], x0, 20, DIM); text(F0, "Pays Here", x1 - text_w(F0, "Pays Here"), 20, DIM);
+        text(F0, st_lv == 6 ? "Sell" : CT_NAME[sl_cat], x0, 20, DIM); sell_head(x1, true, 20);
         if (st_lv == 6) list_rows(CT_N + 1, st_sel[6], x0, x1, y0, vis, row_scat);
         else list_rows(nsl, st_sel[7], x0, x1, y0, vis, row_ssub);
         text(F0, "The store does not take prizes.", x0, RH - 26, DIM);
@@ -1183,8 +1199,9 @@ static void draw_store(void) {
         const char *gn = sl_cat < 0 ? "Everything" : sl_sub < 0 ? CT_NAME[sl_cat] : kind_nm(sl_ty[sl_sub]);
         if (np) { snprintf(b, sizeof b, "%s, %d for a profit, $%d", gn, np, tot); text(F0, b, x0, 20, rgb565(150, 230, 150)); }
         else { snprintf(b, sizeof b, "%s, %s", gn, sl_sort ? "Best Profit First" : "Pays Most First"); text(F0, b, x0, 20, DIM); }
+        if (nsell) sell_head(x1, false, y0);   // the column names on their own line, the list under them
         if (!nsell) text(F0, "Nothing left to sell here.", x0, y0, DIM);
-        else { if (st_sel[3] >= nsell) st_sel[3] = nsell - 1; list_rows(nsell, st_sel[3], x0, x1, y0, vis, row_sell); prev_it = &coll[sell_ix(st_sel[3])]; }
+        else { if (st_sel[3] >= nsell) st_sel[3] = nsell - 1; list_rows(nsell, st_sel[3], x0, x1, y0 + 13, vis - 1, row_sell); prev_it = &coll[sell_ix(st_sel[3])]; }
     }
     if (prev_it && prev_it->rare) gold_frame(pw + 2, 30, RW - 3, RH - 16);
     if (prev_it) { text_c(F0, prev_it->name, pw + (RW - pw) / 2, RH - 36, WHITE); snprintf(b, sizeof b, "From %s", town_name(prev_it->ox, prev_it->oz)); rgb_t c2 = ZONE_COL[prev_it->zone]; text_c(F0, b, pw + (RW - pw) / 2, RH - 24, rgb565(CR(c2), CG(c2), CB(c2))); }
