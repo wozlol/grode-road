@@ -486,7 +486,7 @@ static void draw_help(void) {
             "Up close, animals and things are made from",
             "free models. CC-BY 3.0 models by Poly by",
             "Google, Danni Bittman, elkiotbear, Pixel,",
-            "jeremy, madtrollstudio, alwayshasbean,",
+            "jeremy, madtrollstudio,",
             "Sherkiz, KolosStudios, Jason Wilhelm and",
             "Jarlan Perez. CC0 models by Quaternius",
             "and hat_my_guy.",

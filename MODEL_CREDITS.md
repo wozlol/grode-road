@@ -23,7 +23,6 @@ These are used under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). E
 - Cow by Poly by Google, CC-BY 3.0, https://poly.pizza/m/4w-_VbcSECP
 - Deer by Pixel, CC-BY 3.0, https://poly.pizza/m/gSnNhVBbwg
 - Deer by Poly by Google, CC-BY 3.0, https://poly.pizza/m/fUo4AIcd8XR
-- Dingus the cat by alwayshasbean, CC-BY 3.0, https://poly.pizza/m/4dXgbKLHD9
 - Dumpster by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/8s2mfCSvF6t
 - Dumpster by KolosStudios, CC-BY 3.0, https://poly.pizza/m/ASkP8wjEGs
 - Elephant by Poly by Google, CC-BY 3.0, https://poly.pizza/m/a27MA0rXyyj
@@ -72,9 +71,11 @@ No attribution is required for these. They are listed with thanks.
 - Cactus from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Cactus2 from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Cactus3 from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
+- Cat from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
 - Cow by Quaternius, CC0 1.0, https://poly.pizza/m/26zM1outCr
 - Cow from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Deer by Quaternius, CC0 1.0, https://poly.pizza/m/T6Cs7tmMHJ
+- Dog from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
 - Exploding Barrel by Quaternius, CC0 1.0, https://poly.pizza/m/1orHe0kCc1
 - Fire Hydrant by Quaternius, CC0 1.0, https://poly.pizza/m/DKkMQbEklp
 - Horse by Quaternius, CC0 1.0, https://poly.pizza/m/qvTrSG9pZF
@@ -95,4 +96,5 @@ No attribution is required for these. They are listed with thanks.
 - Tree1 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Tree3 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Tree4 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
+- Wolf from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
 - Zebra from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack

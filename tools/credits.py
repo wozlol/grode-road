@@ -7,7 +7,8 @@ for d in ("pp", "ppo"):
     p = f"{root}/assets_src/{d}/index.json"
     if os.path.exists(p):
         for k, v in json.load(open(p)).items(): idx[f"{d}/{v['file']}"] = v
-QP = {"farm": ("Farm Animals pack by Quaternius", "https://opengameart.org/content/lowpoly-animated-farm-animal-pack"),
+QP = {"animals2": ("Animal Pack Vol. 2 by Quaternius", "https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip"),
+      "farm": ("Farm Animals pack by Quaternius", "https://opengameart.org/content/lowpoly-animated-farm-animal-pack"),
       "nature3": ("Nature Pack Vol. 3 by Quaternius", "https://opengameart.org/content/lowpoly-nature-pack"),
       "desert": ("Desert Pack by Quaternius", "https://opengameart.org/content/low-poly-desert-assets"),
       "street": ("Street Pack by Quaternius", "https://opengameart.org/content/lowpoly-modular-street-pack"),
