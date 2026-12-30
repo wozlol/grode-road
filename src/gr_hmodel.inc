@@ -162,6 +162,28 @@ static int coat_slot(int pat, v3 p, float H, float ny, uint32_t s) {
     }
     return 0;
 }
+// Moving animals up close: each corner of a standing animal's model carries 4 weights, how much it is leg and which leg,
+// how much head and how much tail, with the hip, neck and tail places, so the draw can swing the legs, dip the head and swish the tail.
+typedef struct { float hipY, neckY, neckZ, tailZ, H, L; uint8_t **w; } HAnim;
+static HAnim *lib_hi_an[P_COUNT];
+static void hi_anim_prep(HAnim *A, const Model *M) {
+    float zmin = 1e9f, zmax = -1e9f, ymax = 0;
+    for (int i = 0; i < M->n; i++) { const Mesh *m = M->p[i].m; for (int k = 0; k < m->nv; k++) { float y = m->v[k * 3 + 1], z = m->v[k * 3 + 2]; zmin = fminf(zmin, z); zmax = fmaxf(zmax, z); ymax = fmaxf(ymax, y); } }
+    A->H = ymax; A->L = zmax - zmin; A->hipY = 0.45f * ymax; A->neckY = 0.55f * ymax; A->neckZ = zmax - 0.3f * A->L; A->tailZ = zmin + 0.2f * A->L;
+    float mid = (zmin + zmax) / 2;
+    A->w = xalloc(sizeof(uint8_t *) * (size_t)M->n);
+    for (int i = 0; i < M->n; i++) {
+        const Mesh *m = M->p[i].m;
+        uint8_t *w = A->w[i] = xalloc((size_t)m->nv * 4);
+        for (int k = 0; k < m->nv; k++) {
+            float x = m->v[k * 3], y = m->v[k * 3 + 1], z = m->v[k * 3 + 2];
+            float lw = y < A->hipY && z < zmax - 0.12f * A->L && z > zmin + 0.08f * A->L ? (A->hipY - y) / A->hipY : 0;
+            float hw = lw == 0 && z > A->neckZ ? fminf(1, (z - A->neckZ) / (0.12f * A->L)) : 0;
+            float tw = z < A->tailZ && y > 0.3f * ymax ? fminf(1, (A->tailZ - z) / (0.2f * A->L)) : 0;
+            w[k * 4] = (uint8_t)(lw * 255); w[k * 4 + 1] = (uint8_t)((z > mid ? 2 : 0) | (x > 0 ? 1 : 0)); w[k * 4 + 2] = (uint8_t)(hw * 255); w[k * 4 + 3] = (uint8_t)(tw * 255);
+        }
+    }
+}
 static void build_hi(void) {
     for (unsigned ki = 0; ki < sizeof HKIND / sizeof HKIND[0]; ki++) {
         int type = HKIND[ki].t, ids[24], n = 0;
@@ -170,6 +192,7 @@ static void build_hi(void) {
         int nv = lib_nv[type];
         lib_hi[type] = xalloc(sizeof(Model) * (size_t)nv);
         lib_hi_nv[type] = (uint16_t)nv;
+        if (is_animal(type)) lib_hi_an[type] = xalloc(sizeof(HAnim) * (size_t)nv);
         for (int v = 0; v < nv; v++) {
             uint32_t h = hash3((uint32_t)type, (uint32_t)v, 0x4D0Du);
             const HModel *hm = &HMODELS[ids[(v + (h >> 20)) % (uint32_t)n]];
@@ -287,6 +310,7 @@ static void build_hi(void) {
                 else if (patch && hp->nt * 8 > tot && (CR(c) + CG(c) + CB(c)) > 120) q->col = q->col2 = cmix(c, c2, 0.8f);   // a big part in the second color: patches, socks or a pale belly
                 else q->col = q->col2 = cscale(c, j);
             }
+            if (lib_hi_an[type] && hm->obj == 0) hi_anim_prep(&lib_hi_an[type][v], M);   // standing animals move up close, lying ones stay still
         }
     }
 }

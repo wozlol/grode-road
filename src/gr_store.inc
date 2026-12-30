@@ -1412,6 +1412,7 @@ static void draw_pview(void) {
     v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
     for (int i = 0; i < 16 && pview_first + i < (int)lib_nv[pview_type]; i++) {
         const Model *m = pview_hi && lib_hi_nv[pview_type] ? &lib_hi[pview_type][pview_first + i] : &lib[pview_type][pview_first + i];
+        if (pview_hi && lib_hi_nv[pview_type] && getenv("GR_POSE")) { static Obj fo; fo.id = (uint32_t)i * 97u; fo.type = (uint8_t)pview_type; m = anim_pose(&fo, m, pview_type, pview_first + i); }   // test: posed as in the world
         float sc = 1.1f / fmaxf(0.3f, fmaxf(m->rad, m->hgt * 0.55f));
         v3 pos = vadd(cam_p, vadd(vmul(f, 14), vadd(vmul(r, ((i % 4) - 1.5f) * 3.6f), vmul(u, (1.5f - i / 4) * 2.6f + 0.2f - m->hgt * sc * 0.5f))));
         float W[9];
