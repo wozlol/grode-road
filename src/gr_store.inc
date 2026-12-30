@@ -910,6 +910,7 @@ static void row_item(int i, int x0, int x1, int y, bool on) {
     char b[24];
     if (it->rare) gold_frame(x0 - 3, y - 2, x1 + 3, y + 11);
     char nm[28]; snprintf(nm, sizeof nm, "%s", it->name);
+    if (st_sub >= 0) { const char *kn = kind_nm(it->type); size_t ln = strlen(nm), lk = strlen(kn); if (ln > lk + 1 && !strcmp(nm + ln - lk, kn) && nm[ln - lk - 1] == ' ') { nm[ln - lk - 1] = 0; ln = strlen(nm); if (ln > 4 && !strcmp(nm + ln - 4, " the")) nm[ln - 4] = 0; } }   // one kind showing: its name once in the heading
     int fit = (x1 - text_w(F0, "$00000") - 12 - text_w(F0, "+000%") - 10 - x0) / F0->w;   // a long name is cut short before the marks
     if (owned_count(it) || it->gone) fit = (x1 - text_w(F0, "You Have It") - 6 - x0) / F0->w;
     if (fit > 0 && fit < (int)sizeof nm && (int)strlen(nm) > fit) nm[fit] = 0;
@@ -1449,7 +1450,7 @@ static void draw_preview(void) {
     conf_draw3d();
     if (pview_first >= 0) { draw_pview(); return; }
     if (!prev_it || (state != ST_STORE && state != ST_COLL)) return;
-    const MPart *p; int n;
+    const MPart *p; int n; bool real = false;   // real: a free model, its size is in its corners
     if (prev_it->type >= IT_CAR) {   // with the paint and wheels its owner chose
         veh_force_on = true; veh_paint_force = prev_it->paint ? PAINT[(prev_it->paint - 1) % 24] : 0; veh_rim_force = prev_it->rim ? (prev_it->rim - 1) % 6 : -1;
         car_build(prev_it->type - IT_CAR, prev_it->var);
@@ -1458,7 +1459,8 @@ static void draw_preview(void) {
     }
     else {   // the free model above Detail Low, the same look as in the world
         int t = prev_it->type;
-        const Model *m = gx[GX_DETAIL] && lib_hi_nv[t] ? &lib_hi[t][prev_it->var % lib_hi_nv[t]] : &lib[t][prev_it->var % (lib_nv[t] ? lib_nv[t] : 1)];
+        real = gx[GX_DETAIL] && lib_hi_nv[t];
+        const Model *m = real ? &lib_hi[t][prev_it->var % lib_hi_nv[t]] : &lib[t][prev_it->var % (lib_nv[t] ? lib_nv[t] : 1)];
         p = m->p; n = m->n;
     }
     // its own clock: the game stands still in a store
@@ -1479,7 +1481,15 @@ static void draw_preview(void) {
     else { pv_idle += dtt; if (pv_idle > 2.5f) pv_ang += 0.45f * dtt * fminf(1, (pv_idle - 2.5f)); }   // eases back into the slow turn
     // its real size, from its parts, so it fills most of the screen whatever it is
     float ex = 0.3f, top = 0.3f;
-    for (int i = 0; i < n; i++) {
+    if (real) for (int i = 0; i < n; i++) {   // measured from every corner, so a big animal or tree fits the same as a small one
+        const Mesh *ms = p[i].m;
+        for (int k = 0; k < ms->nv; k++) {
+            float vx = ms->v[k * 3] * p[i].s[0], vy = ms->v[k * 3 + 1] * p[i].s[1], vz = ms->v[k * 3 + 2] * p[i].s[2];
+            float x = p[i].R[0] * vx + p[i].R[1] * vy + p[i].R[2] * vz + p[i].o[0], y = p[i].R[3] * vx + p[i].R[4] * vy + p[i].R[5] * vz + p[i].o[1], z = p[i].R[6] * vx + p[i].R[7] * vy + p[i].R[8] * vz + p[i].o[2];
+            ex = fmaxf(ex, sqrtf(x * x + z * z)); top = fmaxf(top, y);
+        }
+    }
+    else for (int i = 0; i < n; i++) {
         float hx = fmaxf(fabsf(p[i].s[0]), fabsf(p[i].s[2])) * 0.5f, hy = fabsf(p[i].s[1]) * 0.5f;
         float e = sqrtf(p[i].o[0] * p[i].o[0] + p[i].o[2] * p[i].o[2]) + fmaxf(hx * 1.42f, (p[i].R[1] != 0 || p[i].R[3] != 0) ? hy : 0);
         float t = p[i].o[1] + fmaxf(hy, hx);

@@ -212,6 +212,7 @@ static void build_hi(void) {
             float oL, oH, oW; rgb_t coat;
             hm_old_size(type, v, &oL, &oH, &oW, &coat);
             float sc = 0.5f * (oL + oH / (hH > 0.05f ? hH : 0.05f));   // as long and as tall as the built look, on average
+            { float rh = sc * hH / (oH > 0.01f ? oH : 0.01f); if (rh < 0.88f) sc *= 0.88f / rh; else if (rh > 1.12f) sc *= 1.12f / rh; }   // never more than 12% shorter or taller than the built look
             if (hm->obj == 2) {   // lying down: as long as the built look, a little longer or rounder, legs and head left as they are
                 sc = oL; mo.kl = mo.kn = mo.kh = 1; mo.graze = 0; mo.kg = 1 + r[2] * 0.08f; mo.kb = 1 + r[1] * 0.08f;
             }
@@ -310,7 +311,11 @@ static void build_hi(void) {
                 else if (patch && hp->nt * 8 > tot && (CR(c) + CG(c) + CB(c)) > 120) q->col = q->col2 = cmix(c, c2, 0.8f);   // a big part in the second color: patches, socks or a pale belly
                 else q->col = q->col2 = cscale(c, j);
             }
-            if (lib_hi_an[type] && hm->obj == 0) hi_anim_prep(&lib_hi_an[type][v], M);   // standing animals move up close, lying ones stay still
+            if (lib_hi_an[type] && hm->obj == 0) hi_anim_prep(&lib_hi_an[type][v], M);
+            if (getenv("GR_FITLOG") && v < 4) {   // test: the free model's size against the built look
+                float z0 = 1e9f, z1 = -1e9f, y1 = 0; for (int i = 0; i < M->n; i++) { const Mesh *m = M->p[i].m; for (int k = 0; k < m->nv; k++) { z0 = fminf(z0, m->v[k * 3 + 2]); z1 = fmaxf(z1, m->v[k * 3 + 2]); y1 = fmaxf(y1, m->v[k * 3 + 1]); } }
+                SDL_Log("fit %-22s %-9s built L %.2f H %.2f  free L %.2f H %.2f  ratio L %.2f H %.2f", hm->name, HKIND[ki].k, oL, oH, z1 - z0, y1, (z1 - z0) / oL, y1 / oH);
+            }   // standing animals move up close, lying ones stay still
         }
     }
 }
