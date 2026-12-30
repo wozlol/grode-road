@@ -128,6 +128,8 @@ New worlds start in a city. Start Area on the World page can make them start any
 - Every building, tree and plant is one of 32 shapes for its kind, then stretched and tinted on its own, so no two look quite alike.
 - Colors come from 28 hand picked color schemes, and a thing with two colors never gets the same one twice.
 - Each traffic light crossing runs its own 24 second cycle, 9 seconds green and 3 yellow each way, starting at its own time so the next crossing is never in step.
+- Lane lines stop at every crossing, so the middle of the crossing is clear. Traffic light crossings and city streets have crosswalks, and every light or stop sign has a stop line across the lanes coming in.
+- Two plain roads meeting in the country are a four way stop. A plain road meeting a highway stops for it. Traffic slows to a crawl at each stop sign.
 - Upscale and run-down parts of a city come from a slow pattern laid over the land, so a city shifts from one to the other over a few blocks.
 - The cars a store sells are the very cars seen driving near it. Buy one and it leaves the road.
 - Each animal look has its own old fashioned name, so the same cow is always Mabel.

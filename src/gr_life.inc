@@ -868,6 +868,14 @@ static void build_tlights(void) {
         }
         lib_end(P_TLIGHT);
     }
+    {   // var 2: a stop sign, a red octagon with a white rim on a post, facing the cars coming in
+        lib_begin();
+        P(M_CYL8, 0.08f, 2.5f, 0.08f, 0, 1.25f, 0.06f, C3(150, 154, 160));
+        PR(M_CYL8, 0.84f, 0.04f, 0.84f, 0, 2.45f, 0, PI_F / 8, PI_F / 2, 0, C3(245, 245, 240));
+        PR(M_CYL8, 0.74f, 0.05f, 0.74f, 0, 2.45f, -0.02f, PI_F / 8, PI_F / 2, 0, C3(200, 22, 28));
+        P(M_BOX, 0.46f, 0.11f, 0.02f, 0, 2.45f, -0.055f, C3(245, 245, 240));   // the word, as a white band
+        lib_end(P_TLIGHT);
+    }
 }
 static void build_stores(void) {
     for (int zn = 0; zn < ZN_N; zn++) for (int v = 0; v < 4; v++) {

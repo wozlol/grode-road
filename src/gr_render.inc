@@ -542,6 +542,24 @@ static void draw_ground(void) {
 
 // ---------- roads, as strips laid over the ground
 static float strip_lo = -1e9f, strip_hi = 1e9f;   // a city street is drawn only along its city
+// Road paint: a piece of one segment of road between a0 and a1 along it, from o0 to o1 across it.
+typedef struct { v3 pp, p; float ptx, ptz, tx, tz, ps, s; int key; } MarkSeg;
+static void mark_piece(const MarkSeg *m, float a0, float a1, float o0, float o1, uint16_t col) {
+    a0 = fmaxf(a0, m->ps); a1 = fminf(a1, m->s);
+    if (a1 <= a0) return;
+    float t0 = (a0 - m->ps) / (m->s - m->ps), t1 = (a1 - m->ps) / (m->s - m->ps);
+    v3 m0 = vadd(m->pp, vmul(vsub(m->p, m->pp), t0)), m1 = vadd(m->pp, vmul(vsub(m->p, m->pp), t1));
+    float nx = m->ptz + (m->tz - m->ptz) * (t0 + t1) * 0.5f, nz = m->ptx + (m->tx - m->ptx) * (t0 + t1) * 0.5f;
+    v3 q0 = to_cam(V3(m0.x + nx * o0, m0.y + 0.01f, m0.z - nz * o0)), q1 = to_cam(V3(m1.x + nx * o0, m1.y + 0.01f, m1.z - nz * o0));
+    v3 q2 = to_cam(V3(m1.x + nx * o1, m1.y + 0.01f, m1.z - nz * o1)), q3 = to_cam(V3(m0.x + nx * o1, m0.y + 0.01f, m0.z - nz * o1));
+    put_tri(q0, q1, q2, col, 0, 0, m->key);
+    put_tri(q0, q2, q3, col, 0, 0, m->key);
+}
+static void mark_gap(const MarkSeg *m, float a0, float a1, bool gap, float g0, float g1, float o0, float o1, uint16_t col) {   // a line that leaves out g0 to g1
+    if (!gap || a1 <= g0 || a0 >= g1) { mark_piece(m, a0, a1, o0, o1, col); return; }
+    mark_piece(m, a0, g0, o0, o1, col);
+    mark_piece(m, g1, a1, o0, o1, col);
+}
 static void road_strip(int axis, int idx) {
     const float hw = road_hw(axis, idx);
     const bool hwy = road_is_hwy(axis, idx);
@@ -604,32 +622,25 @@ static void road_strip(int axis, int idx) {
                     uint16_t yc = shade_col(C3(236, 200, 60), k, fg), wc = shade_col(C3(230, 230, 226), k, fg);
                     if (neon_f > 0.4f) { yc = shade_glow(cmix(C3(236, 200, 60), C3(255, 70, 200), neon_f), fg); wc = shade_glow(cmix(C3(230, 230, 226), C3(60, 230, 255), neon_f), fg); }
                     float lw = 0.13f;
-                    if (hwy) for (int sd = -1; sd <= 1; sd += 2) {   // a highway: a solid double yellow line in the middle
-                        float o0 = sd * 0.12f, o1 = sd * 0.3f;
-                        v3 q0 = to_cam(V3(pp.x + ptz * o0, pp.y + 0.01f, pp.z - ptx * o0)), q1 = to_cam(V3(p.x + tz * o0, p.y + 0.01f, p.z - tx * o0));
-                        v3 q2 = to_cam(V3(p.x + tz * o1, p.y + 0.01f, p.z - tx * o1)), q3 = to_cam(V3(pp.x + ptz * o1, pp.y + 0.01f, pp.z - ptx * o1));
-                        put_tri(q0, q1, q2, yc, 0, 0, key + 10);
-                        put_tri(q0, q2, q3, yc, 0, 0, key + 10);
-                    }
+                    MarkSeg ms = {pp, p, ptx, ptz, tx, tz, ps, s, key + 10};
+                    float xs = 0, xw = 0; int xh = 0;
+                    bool xg = xing_find(axis, idx, (ps + s) * 0.5f, &xs, &xw, &xh);
+                    float lg = xg ? xw + (xh ? 4.0f : 0.8f) : 0, eg = xg ? xw + 0.2f : 0;   // lane lines stop before the crosswalk and stop line, edge lines at the other road
+                    if (hwy) for (int sd = -1; sd <= 1; sd += 2) mark_gap(&ms, ps, s, xg, xs - lg, xs + lg, sd * 0.12f, sd * 0.3f, yc);   // a highway: a solid double yellow line in the middle
                     for (int ln = hwy ? -1 : 0; ln <= (hwy ? 1 : 0); ln += 2) for (int dk = (int)floorf(ps / 9); dk * 9.0f < s; dk++) {   // dashes 3 m long every 9 m, fixed along the road: yellow in the middle, white between a highway's lanes
                         float lo = ln * hw * 0.5f;
-                        uint16_t dc = hwy ? wc : yc;
-                        float a0 = fmaxf(ps, dk * 9.0f), a1 = fminf(s, dk * 9.0f + 3);
-                        if (a1 <= a0) continue;
-                        float t0 = (a0 - ps) / (s - ps), t1 = (a1 - ps) / (s - ps);
-                        v3 m0 = vadd(pp, vmul(vsub(p, pp), t0)), m1 = vadd(pp, vmul(vsub(p, pp), t1));
-                        float nx = ptz + (tz - ptz) * (t0 + t1) * 0.5f, nz = ptx + (tx - ptx) * (t0 + t1) * 0.5f;
-                        v3 q0 = to_cam(V3(m0.x + nx * (lo - lw), m0.y + 0.01f, m0.z - nz * (lo - lw))), q1 = to_cam(V3(m1.x + nx * (lo - lw), m1.y + 0.01f, m1.z - nz * (lo - lw)));
-                        v3 q2 = to_cam(V3(m1.x + nx * (lo + lw), m1.y + 0.01f, m1.z - nz * (lo + lw))), q3 = to_cam(V3(m0.x + nx * (lo + lw), m0.y + 0.01f, m0.z - nz * (lo + lw)));
-                        put_tri(q0, q1, q2, dc, 0, 0, key + 10);
-                        put_tri(q0, q2, q3, dc, 0, 0, key + 10);
+                        mark_gap(&ms, dk * 9.0f, dk * 9.0f + 3, xg, xs - lg, xs + lg, lo - lw, lo + lw, hwy ? wc : yc);
                     }
-                    for (int sd = -1; sd <= 1 && mc.z < (neon_f > 0.4f ? 130 : 90) * dm; sd += 2) {
-                        float o0 = hw - 0.35f, o1 = hw - 0.2f;
-                        v3 q0 = to_cam(V3(pp.x + sd * ptz * o0, pp.y + 0.01f, pp.z - sd * ptx * o0)), q1 = to_cam(V3(p.x + sd * tz * o0, p.y + 0.01f, p.z - sd * tx * o0));
-                        v3 q2 = to_cam(V3(p.x + sd * tz * o1, p.y + 0.01f, p.z - sd * tx * o1)), q3 = to_cam(V3(pp.x + sd * ptz * o1, pp.y + 0.01f, pp.z - sd * ptx * o1));
-                        put_tri(q0, q1, q2, wc, 0, 0, key + 10);
-                        put_tri(q0, q2, q3, wc, 0, 0, key + 10);
+                    if (mc.z < (neon_f > 0.4f ? 130 : 90) * dm) for (int sd = -1; sd <= 1; sd += 2) mark_gap(&ms, ps, s, xg, xs - eg, xs + eg, sd * (hw - 0.35f), sd * (hw - 0.2f), wc);
+                    if (xg) for (int sd = -1; sd <= 1; sd += 2) {   // each way in: a crosswalk of white bars, then the stop line across the lanes coming in
+                        if (xh & XG_WALK) {
+                            float a0 = xs + sd * (xw + 0.9f), a1 = xs + sd * (xw + 3.3f);
+                            for (float o = -hw + 0.5f; o + 0.55f < hw - 0.3f; o += 1.15f) mark_piece(&ms, fminf(a0, a1), fmaxf(a0, a1), o, o + 0.55f, wc);
+                        }
+                        if (xh & XG_STOP) {
+                            float a0 = xs + sd * (xw + 3.55f), a1 = xs + sd * (xw + 4.0f);
+                            mark_piece(&ms, fminf(a0, a1), fmaxf(a0, a1), sd < 0 ? 0.15f : -(hw - 0.3f), sd < 0 ? hw - 0.3f : -0.15f, wc);
+                        }
                     }
                 }
             }

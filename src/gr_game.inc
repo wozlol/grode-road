@@ -934,6 +934,18 @@ static void veh_update(float dt) {
                     if ((st == 2 || (st == 1 && line > v->cur * 0.9f)) && line > -1.5f) want = fminf(want, fmaxf(0, line * 0.55f));
                 }
             }
+            if (v->axis < 2 && !(v->axis == 0 && road_is_hwy(0, v->idx))) {   // a stop sign ahead: slow to a crawl at the line, look, go on
+                int c0 = (int)floorf(v->s / (v->axis == 0 ? EW_SP : NS_SP) + 0.5f);
+                for (int c = c0 - 1; c <= c0 + 1; c++) {
+                    int k = v->axis == 0 ? v->idx : c, j = v->axis == 0 ? c : v->idx;
+                    if (tl_at(k, j, NULL, NULL) || bridge_on(k, j)) continue;
+                    float xc, zc; xing_pos(k, j, &xc, &zc);
+                    float a = ((v->axis == 0 ? zc : xc) - v->s) * v->dir;
+                    if (a <= 0 || a > 70) continue;
+                    float line = a - (v->axis == 0 ? ROAD_HW : road_hw(0, k)) - 3.5f - v->d.hl;
+                    if (line > -1.5f) want = fminf(want, fmaxf(2.0f, line * 0.5f));
+                }
+            }
             // the player: slow behind them, dodge when they come at us in our lane
             if (!pc.dead && fw > 0 && fw < gap + 8 && fabsf(lt) < 2.4f) { float ps = vdot(pc.vel, f); want = fminf(want, fmaxf(0, ps + (fw - gap * 0.5f) * 0.6f)); }
             float close = vdot(vsub(pc.vel, v->vel), vmul(dp, -1.0f / (vlen(dp) + 0.1f)));   // how fast the player closes on us

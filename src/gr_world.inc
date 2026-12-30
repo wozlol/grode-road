@@ -123,7 +123,7 @@ static uint32_t tl_cache_key[64];
 static int8_t tl_cache_v[64];
 static float tl_cache_x[64], tl_cache_z[64];
 static bool tl_at(int k, int j, float *xc, float *zc) {
-    uint32_t key = hash3((uint32_t)k, (uint32_t)j, wseed * 7u + 3u) | 1u;
+    uint32_t key = hash3((uint32_t)k, (uint32_t)j, wseed * 7u + 3u + (uint32_t)(WOV(WO_CURVES) * 977)) | 1u;
     int ci = (int)(key & 63);
     if (tl_cache_key[ci] != key) {
         float z = ew_z(j, k * NS_SP), x = ns_x(k, z);
@@ -138,6 +138,57 @@ static bool tl_at(int k, int j, float *xc, float *zc) {
     return tl_cache_v[ci];
 }
 static float tl_clock;   // seconds of play, the traffic lights run on it
+// Where two main roads meet on the level, the crossing in the middle of each.
+static uint32_t xp_key[64];
+static float xp_x[64], xp_z[64];
+static void xing_pos(int k, int j, float *xc, float *zc) {   // kept for the 64 crossings looked at last, the lookup runs every frame
+    uint32_t key = hash3((uint32_t)k, (uint32_t)j, wseed * 5u + 11u + (uint32_t)(WOV(WO_CURVES) * 977)) | 1u;
+    int ci = (int)(key & 63);
+    if (xp_key[ci] != key) {
+        float z = ew_z(j, k * NS_SP), x = ns_x(k, z);
+        z = ew_z(j, x); x = ns_x(k, z);
+        xp_key[ci] = key; xp_x[ci] = x; xp_z[ci] = z;
+    }
+    *xc = xp_x[ci]; *zc = xp_z[ci];
+}
+// How a crossing is run, for the road coming in: XG_STOP it has a stop line (a light or a stop sign), XG_WALK crosswalks.
+// Two plain roads in the country are a four way stop. A plain road meeting a highway stops for it, the highway goes on.
+// City streets get crosswalks and no line.
+enum { XG_STOP = 1, XG_WALK = 2, XG_SIGN = 4 };
+// The crossing nearest s on a road, within 40 m: where it is along the road, how wide the other road is, and how it is run.
+static bool xing_find(int axis, int idx, float s, float *sc, float *ohw, int *how) {
+    float best = 40; bool got = false;
+#define XG_CAND(c, w, h) do { float d_ = fabsf((c) - s); if (d_ < best) { best = d_; *sc = (c); *ohw = (w); *how = (h); got = true; } } while (0)
+    if (axis == 0) {
+        int j = (int)floorf(s / EW_SP + 0.5f); float xc, zc;
+        if (fabsf(s - j * EW_SP) < 400 && !bridge_on(idx, j)) {
+            xing_pos(idx, j, &xc, &zc);
+            bool tl = tl_at(idx, j, NULL, NULL);
+            XG_CAND(zc, ROAD_HW, tl ? XG_STOP | XG_WALK : road_is_hwy(0, idx) ? 0 : XG_STOP | XG_SIGN);
+        }
+        float x = ns_x(idx, s); int n = (int)floorf(s / ST_EW + 0.5f);
+        if (street_num_ew(n) && street_on(x, n * ST_EW)) XG_CAND(n * ST_EW, STREET_HW, XG_WALK);
+    } else if (axis == 1) {
+        int k = (int)floorf(s / NS_SP + 0.5f); float xc, zc;
+        if (fabsf(s - k * NS_SP) < 500 && !bridge_on(k, idx)) {
+            xing_pos(k, idx, &xc, &zc);
+            bool tl = tl_at(k, idx, NULL, NULL);
+            XG_CAND(xc, road_hw(0, k), tl ? XG_STOP | XG_WALK : XG_STOP | XG_SIGN);
+        }
+        float z = ew_z(idx, s); int m = (int)floorf(s / ST_NS + 0.5f);
+        if (street_num_ns(m) && street_on(m * ST_NS, z)) XG_CAND(m * ST_NS, STREET_HW, XG_WALK);
+    } else if (axis == 2) {
+        float x = idx * ST_NS; int n = (int)floorf(s / ST_EW + 0.5f), j = (int)floorf(s / EW_SP + 0.5f);
+        if (street_num_ew(n) && street_on(x, n * ST_EW)) XG_CAND(n * ST_EW, STREET_HW, XG_WALK);
+        XG_CAND(ew_z(j, x), ROAD_HW, XG_WALK);
+    } else {
+        float z = idx * ST_EW; int m = (int)floorf(s / ST_NS + 0.5f), k = (int)floorf(s / NS_SP + 0.5f);
+        if (street_num_ns(m) && street_on(m * ST_NS, z)) XG_CAND(m * ST_NS, STREET_HW, XG_WALK);
+        XG_CAND(ns_x(k, z), road_hw(0, k), XG_WALK);
+    }
+#undef XG_CAND
+    return got;
+}
 static int tl_state(int k, int j, int axis) {   // 0 green, 1 yellow, 2 red, for traffic on that road
     float t = fmodf(tl_clock + (hash3((uint32_t)k, (uint32_t)j, 991u) % 2400) * 0.01f, 24.0f);
     if (axis == 1) t = fmodf(t + 12, 24.0f);
@@ -1176,6 +1227,27 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
                 Obj *o = chunk_add(c, P_TLIGHT, px, pz, YW[q], 1, 0);
                 add_free = false; force_var = -1;
                 if (o) o->y = ground_h(px, pz);
+            }
+        }
+    }
+    {   // stop signs at the country crossings: all four ways for two plain roads, only the plain road where it meets a highway
+        int k0 = (int)floorf(x0 / NS_SP + 0.5f) - 1, j0 = (int)floorf(z0 / EW_SP + 0.5f) - 1;
+        for (int k = k0; k <= k0 + 2; k++) for (int j = j0; j <= j0 + 2; j++) {
+            float xc, zc;
+            if (tl_at(k, j, NULL, NULL) || bridge_on(k, j)) continue;
+            xing_pos(k, j, &xc, &zc);
+            if (xc < x0 || xc >= x0 + CHUNK || zc < z0 || zc >= z0 + CHUNK) continue;
+            for (int q = 0; q < 4; q++) {
+                int axis = q >> 1, sd = q & 1 ? 1 : -1;
+                if (axis == 0 && road_is_hwy(0, k)) continue;
+                float hw = road_hw(axis, axis ? j : k), ow = axis ? road_hw(0, k) : ROAD_HW, s = (axis ? xc : zc) + sd * (ow + 3.8f), tx, tz;
+                v3 p;
+                road_point(axis, axis ? j : k, s, &p, &tx, &tz);
+                float o = -sd * (hw + 1.4f), px = p.x + tz * o, pz = p.z - tx * o;
+                add_free = true; force_var = 2;
+                Obj *ob = chunk_add(c, P_TLIGHT, px, pz, atan2f(tx, tz) + (sd > 0 ? PI_F : 0), 1, 0);
+                add_free = false; force_var = -1;
+                if (ob) ob->y = ground_h(px, pz);
             }
         }
     }

@@ -2199,6 +2199,11 @@ int main(int argc, char **argv) {
             float z = bz - atoi(getenv("GR_GANTRY"));
             place_on_road(ns_x(bk, z), z, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000);
         }
+        if (getenv("GR_XING")) {   // test: GR_XING meters before the nearest country crossing, on the east to west road, coming from the west
+            float bd = 1e18f, bx = 0, bz = 0; int bj = 0;
+            for (int k = -4; k <= 4; k++) for (int j = -6; j <= 6; j++) { float xc, zc; if (tl_at(k, j, NULL, NULL) || bridge_on(k, j)) continue; xing_pos(k, j, &xc, &zc); if (xc * xc + zc * zc < bd) { bd = xc * xc + zc * zc; bx = xc; bz = zc; bj = j; } }
+            float x = bx - (float)atof(getenv("GR_XING")); place_on_road(x, ew_z(bj, x), PI_F / 2); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000); SDL_Log("crossing at %.0f %.0f", bx, bz);
+        }
         if (getenv("GR_TL")) {   // test: 50 m before the nearest crossing with traffic lights, on the north to south road, with traffic
             float bd = 1e18f, bx = 0, bz = 0; int bk = 0;
             for (int k = -8; k <= 8; k++) for (int j = -12; j <= 12; j++) { float xc, zc; if (tl_at(k, j, &xc, &zc) && xc * xc + zc * zc < bd) { bd = xc * xc + zc * zc; bx = xc; bz = zc; bk = k; } }
