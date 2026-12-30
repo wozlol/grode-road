@@ -809,15 +809,18 @@ static void list_rows(int n, int sel, int x0, int x1, int y0, int vis, void (*ro
     if (top + vis < n) text_c(F0, "v", (x0 + x1) / 2, y0 + vis * 12, DIM);
 }
 static Item *rows_it[200];
-// Price Range on the kind rows: the cheapest and dearest thing of that kind here, and a tiny bar. The bar spans cheapest to dearest
-// against the dearest thing on the page: filled to the average, a thin white line under it from cheapest to dearest. Log scale.
+// Price Range on the kind rows: the cheapest and priciest thing of that kind here, and a tiny bar. The bar is this store's price
+// against the average everywhere: a mark in the middle is the average, filled left in green when cheaper here, right in red when pricier.
 static bool avg_own;   // the rows are your own things, priced at what the store pays, not the things for sale
+static double avg_ref;   // the same things at the average price everywhere, set by avg_price
 static int avg_price(int cat, int type, int *lo, int *hi) {
-    double sum = 0; int n = 0; *lo = 0; *hi = 0;
+    double sum = 0; int n = 0; *lo = 0; *hi = 0; avg_ref = 0;
     for (int j = 0; j < (avg_own ? ncoll : ncat); j++) {
         const Item *it = avg_own ? &coll[j] : &cat_it[j];
         if (it->cat != cat || (type >= 0 && it->type != type)) continue;
         int p = avg_own ? sell_at(it, &st_cur, t_day) : buy_at(it, &st_cur, t_day);
+        if (avg_own) { double r = 0; int k = 0; for (int z = 0; z < ZN_N; z++) if (tv_has[z]) { r += sell_price(it, &tv_site[z]); k++; } avg_ref += k ? r / k : item_value(it) * 0.6; }   // what the towns around pay, on average
+        else avg_ref += item_value(it);   // the asking price with no town's trend, sale or trade
         if (!n || p < *lo) *lo = p;
         if (p > *hi) *hi = p;
         sum += p; n++;
@@ -835,29 +838,28 @@ static void avg_head(int x1, int y) {
 }
 static void avg_bar(int cat, int type, int x1, int y) {
     int lo, hi, p = avg_price(cat, type, &lo, &hi), px = avg_px(x1), bx = avg_bx(x1);
+    int n = 0; for (int j = 0; j < (avg_own ? ncoll : ncat); j++) { const Item *it = avg_own ? &coll[j] : &cat_it[j]; n += it->cat == cat && (type < 0 || it->type == type); }
     fill_rect(bx, y + 2, bx + AVG_BW, y + 6, rgb565(90, 90, 105));
-    if (avg_top > 0) {
-        float L0 = logf(20), L1 = logf((float)avg_top) - L0;   // a log scale, so cheap kinds and dear kinds both show
-        #define AVG_X(v) (L1 > 0 ? (int)((logf(fmaxf(20.0f, (float)(v))) - L0) / L1 * AVG_BW) : AVG_BW)
-        int a = AVG_X(lo), z = AVG_X(hi), m = AVG_X(p);
-        if (m >= AVG_BW) m = AVG_BW - 1;
-        if (z <= a) z = a + 1;
-        if (m < 1) m = 1;
-        fill_rect(bx, y + 2, bx + m, y + 6, rgb565(236, 190, 60));   // filled up to the average price
-        fill_rect(bx + a, y + 8, bx + z, y + 9, WHITE);   // the thin line under it runs from cheapest to dearest
+    if (n && avg_ref > 0) {
+        float d = (float)(p * (double)n / avg_ref) - 1;   // above 0: this store's price is over the average everywhere
+        int c = bx + AVG_BW / 2, w = (int)(fminf(1, fabsf(d) / 0.3f) * (AVG_BW / 2 - 1) + 0.5f);   // 30% off or over fills one half
+        bool good = avg_own ? d > 0 : d < 0;   // cheap is good when buying, paying more is good when selling
+        uint16_t col = good ? rgb565(110, 210, 110) : rgb565(220, 90, 80);
+        if (w > 0) { if (d < 0) fill_rect(c - w, y + 2, c, y + 6, col); else fill_rect(c, y + 2, c + w, y + 6, col); }
+        fill_rect(c, y, c + 1, y + 8, WHITE);   // the average everywhere
     }
     char l[12], h[12], b[28];
     money_short(l, sizeof l, lo); money_short(h, sizeof h, hi);
     if (lo == hi) snprintf(b, sizeof b, "%s", l); else snprintf(b, sizeof b, "%s-%s", l, h);
     text(F0, b, px - text_w(F0, b), y, avg_own ? WHITE : coins >= lo ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
 }
-static void avg_key(int x0, int y) {   // a sample bar: Cheap, gold filled to the average, the white line from cheapest to most expensive, Expensive
-    int bx = x0 + text_w(F0, "Cheap") + 4;
-    text(F0, "Cheap", x0, y, DIM);
+static void avg_key(int x0, int y) {   // a sample bar: Cheaper, the average everywhere in the middle, Pricier
+    int bx = x0 + text_w(F0, "Cheaper") + 4, c = bx + AVG_BW / 2;
+    text(F0, "Cheaper", x0, y, DIM);
     fill_rect(bx, y + 2, bx + AVG_BW, y + 6, rgb565(90, 90, 105));
-    fill_rect(bx, y + 2, bx + AVG_BW * 45 / 100, y + 6, rgb565(236, 190, 60));
-    fill_rect(bx + AVG_BW * 20 / 100, y + 8, bx + AVG_BW * 75 / 100, y + 9, WHITE);
-    text(F0, "Expensive", bx + AVG_BW + 4, y, DIM);
+    fill_rect(c - AVG_BW / 4, y + 2, c, y + 6, avg_own ? rgb565(220, 90, 80) : rgb565(110, 210, 110));
+    fill_rect(c, y, c + 1, y + 8, WHITE);
+    text(F0, "Pricier Than Elsewhere", bx + AVG_BW + 4, y, DIM);
 }
 static void avg_tops(bool subs) {
     avg_top = 0;
@@ -1318,7 +1320,7 @@ static void draw_coll(void) {
         for (int k = 0; k < 3; k++) { if (k == cl_menu) gloss_rect(x0 - 3, yy + k * 12 - 1, x0 + 103, yy + k * 12 + 11, sel_bar()); text_c(F0, CM[k], x0 + 50, yy + k * 12, k == cl_menu ? GOLD : WHITE); }
     }
     bool car = cl_lv == 2 && cl_n && coll[cl_sel].type >= IT_CAR;
-    if (cl_lv < 2) { text(F0, KEY_HINTS ? "Enter Opens   Esc Back" : "A Opens   B Back", 10, RH - 12, DIM); avg_key(RW - 10 - text_w(F0, "Cheap") - AVG_BW - 8 - text_w(F0, "Expensive"), RH - 26); }
+    if (cl_lv < 2) { text(F0, KEY_HINTS ? "Enter Opens   Esc Back" : "A Opens   B Back", 10, RH - 12, DIM); avg_key(RW - 10 - text_w(F0, "Cheaper") - AVG_BW - 8 - text_w(F0, "Pricier Than Elsewhere"), RH - 26); }
     else if (KEY_HINTS) text(F0, cl_menu >= 0 ? "Enter Chooses   Esc Back" : car ? "Enter Worth, Drive or Change   Esc Back   O Sort" : "Enter Shows Its Worth   Esc Back   O Sort", 10, RH - 12, DIM);
     if (cl_lv == 2 && drive_it == cl_sel && car) text_c(F0, "Driving This One", pw + (RW - pw) / 2, RH - 24, rgb565(150, 230, 150));
 }
