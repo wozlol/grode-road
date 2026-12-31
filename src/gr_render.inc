@@ -873,8 +873,9 @@ static void draw_objects(void) {
                 if (prize_light() == 2) for (int k = 1; k <= 26; k++) {
                     v3 bc = to_cam(vadd(pp, V3(0, 1.2f + k * 2.2f, 0)));
                     if (bc.z < NEAR_Z + 0.5f || bc.z > 1600) continue;
-                    float iz = 1 / bc.z, pf = f * (0.7f + 0.3f * lamp_f) * (1 - k * 0.03f);
-                    gl_glow(midx + bc.x * iz * foc, midy - bc.y * iz * foc, fminf(18, fmaxf(2.5f, 0.8f * iz * foc)), iz, (int)(170 * pf), (int)(225 * pf), (int)(255 * pf), 0.3f);
+                    float iz = 1 / bc.z, br = fminf(18, fmaxf(0.9f, 0.8f * iz * foc));
+                    float pf = f * (0.7f + 0.3f * lamp_f) * (1 - k * 0.03f) * fminf(1, 1.6f * iz * foc / br);   // far off the lights crowd together, so each is dimmer and the beam stays a thin line
+                    gl_glow(midx + bc.x * iz * foc, midy - bc.y * iz * foc, br, iz, (int)(170 * pf), (int)(225 * pf), (int)(255 * pf), 0.3f);
                 }
             }
 #endif
