@@ -349,6 +349,7 @@ typedef struct {
     uint8_t var;    // its look: the same kind and var build the same vehicle in a store
     uint8_t look;   // 0 the built look, k free model look k-1
     uint8_t who, act, brk, sig_i, sig, siren;   // siren: an emergency vehicle on a call, its lights flashing   // sig_i: the first of its four amber corner lamps, sig: which are lit, 1 left, 2 right, 3 both   // who drives: DR_ below. act: what it is doing now. brk: brake lights on
+    float hit_t;   // when the player's car last hurt it, so a long scrape counts as one knock
     float act_t, cur, vy, still_t, lat_want;   // time in this act, speed now, up and down speed when knocked loose, time sitting still, where in the lane it steers to
 } Veh;
 enum { DR_CALM, DR_HURRY, DR_TIMID, DR_DREAMY, DR_SHOW, DR_TRUCK };   // who drives: calm, in a hurry, timid, distracted, a show off, a trucker
@@ -1072,7 +1073,7 @@ static void veh_update(float dt) {
             veh_signal(v, v->hp > 30 ? 2 : 0, i);   // hazard lights after a crash
             if (v->burn != 0 && v->hp > 0) {
                 if (frand() < dt * 12) prt_add(PK_SMOKE, vadd(v->p, V3(frange(-1, 1), v->d.hh, frange(-1, 1))), V3(frange(-0.5f, 0.5f), frange(2, 4), frange(-0.5f, 0.5f)), frange(1, 2), frange(1.5f, 2.5f));
-                if (v->hp < 60) {
+                if (v->hp < 35) {   // badly hurt: it catches fire and burns down. Lightly hurt: it only smokes
                     if (frand() < dt * 8) prt_add(PK_FIRE, vadd(v->p, V3(frange(-1, 1), v->d.hh * 0.8f, frange(-1, 1))), V3(0, frange(1, 3), 0), frange(0.8f, 1.4f), 0.5f);
                     v->hp -= 9 * dt;
                     if (v->hp <= 0) veh_explode(v, vsub(v->p, V3(0, 1, 0)));
@@ -1275,11 +1276,11 @@ static void collide_vehicles(void) {
             pc.vel = vsub(pc.vel, vmul(n, vn * (1 + heavy) * 0.9f));
             if (v->state == 0) veh_loose(v, vmul(n, vn * (1 - heavy) * 1.1f));
             else v->vel = vadd(v->vel, vmul(n, vn * (1 - heavy) * 1.1f));
-            float hit = -vn;
-            v->hp -= hit * 5;
+            float hit = -vn;   // closing speed in meters a second: a bump under 7 mph does nothing, damage grows faster than the speed, over 54 mph it blows up at once
+            if (hit > 3 && game_t - v->hit_t > 0.5f) { v->hit_t = game_t; v->hp -= powf(hit - 3, 1.5f) * 1.2f; }
             if (hit > 4) { hurt((hit - 4) * 1.1f); for (int k = 0; k < 8; k++) prt_add(PK_SPARK, q, vadd(vmul(rnd_dir(), 7), V3(0, 3, 0)), 0.2f, 0.7f); }
             if (hit > 24 || v->hp <= 0) veh_explode(v, pc.p);
-            else if (v->hp < 70) v->burn = 1;
+            else if (v->hp < 50) v->burn = 1;
             break;
         }
     }
