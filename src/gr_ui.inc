@@ -294,7 +294,7 @@ static void draw_menu(void) {
 // The one menu, on the start screen and when paused: the same rows, names and short lists in both
 static void menu_rows(int y0) {
     static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Inventory", "Car", "Saved Games and World", "Settings", "Help and Tips", "Exit",
-                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Back"};
+                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Prize Glow", "Back"};
     static const char *const SUBN[4] = {"", "Inventory", "Car", "Settings"};
     if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
@@ -302,7 +302,7 @@ static void menu_rows(int y0) {
         int i = mi[r];
         char b[40];
         if (i == MI_COSTS) snprintf(b, sizeof b, costs_on() ? "Costs On" : "Costs Off");
-        if (i == MI_PRIZE) { static const char *const PN[3] = {"Prize Glow Off", "Prize Glow On", "Prize Glow and Beam"}; snprintf(b, sizeof b, "%s", PN[prize_light()]); }
+        else if (i == MI_PRIZE) { static const char *const PN[3] = {"Prize Glow Off", "Prize Glow On", "Prize Glow and Beam"}; snprintf(b, sizeof b, "%s", PN[prize_light()]); }
         else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
         else if (i == MI_RESUME && state == ST_TITLE) snprintf(b, sizeof b, "%s", driving || have_spot ? "Back to Driving" : "Drive");
