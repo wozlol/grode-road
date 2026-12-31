@@ -1927,7 +1927,7 @@ static void draw_touch_page(void) {
         char b[48];
         int y = 26 + r * 14;
         uint16_t col = r == tp_row ? GOLD : WHITE;
-        if (r == tp_row) gloss_rect(6, y - 2, RW - 6, y + 11, sel_bar());
+        if (r == tp_row) gloss_rect(6, y - 1, RW - 6, y + 12, sel_bar());
         text(F0, TS_NAME[r], 10, y, col);
         if (r < 6) { snprintf(b, sizeof b, r == tp_row ? "< %s >" : "  %s", TS_VAL[r][tc_set[r]]); text(F0, b, 130, y, col); }
         else if (r == TS_FULL && !web_fs_ok()) text(F0, "  Not in This Browser", 130, y, DIM);
@@ -2037,7 +2037,7 @@ static void main_step(void) {
         else if (gx[GX_METER] == 2) snprintf(s, sizeof s, "%.1f ms", meter_ms);
         else snprintf(s, sizeof s, "%.0f fps %.1f ms", meter_fps, meter_ms);
         if (gx[GX_GLASS]) gl_glass(1, RH - 25, 6 + text_w(F0, s), RH - 12, 0);
-        text(F0, s, 4, RH - 22, rgb565(200, 230, 200));   // just above the health bar
+        text(F0, s, 4, RH - 24, rgb565(200, 230, 200));   // just above the health bar
     }
     work_ms += (double)(SDL_GetPerformanceCounter() - now) * 1000.0 / fq;
     Uint64 tp = SDL_GetPerformanceCounter();

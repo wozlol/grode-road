@@ -48,7 +48,25 @@ static void text(const a11_font_t *f, const char *s, int x, int y, uint16_t col)
 // The bar behind the chosen row: deep violet with Neon Text so the gold row stands out, dark gold without.
 static uint16_t sel_bar(void) { return neon_text() ? rgb565(54, 16, 70) : rgb565(70, 60, 20); }
 // A glossy bar: a bright line on top, light upper half, the color below.
+// The chosen row: a glass bar in sky blue, a light rim with soft corners, a white shine on the upper part, deeper blue below,
+// and with Neon Text a pink line along its foot.
+static void aero_bar(int x0, int y0, int x1, int y1) {
+    int h = y1 - y0;
+    if (h < 3 || x1 - x0 < 4) { fill_rect(x0, y0, x1, y1, rgb565(40, 100, 180)); return; }
+    for (int y = y0; y < y1; y++) {
+        float k = (float)(y - y0) / (h - 1);
+        int r = (int)(78 - 58 * k), g = (int)(146 - 80 * k), b = (int)(222 - 80 * k);
+        if (k < 0.48f) { float w = 0.42f * (1 - k / 0.48f); r += (int)((255 - r) * w); g += (int)((255 - g) * w); b += (int)((255 - b) * w); }
+        uint16_t c = rgb565(r, g, b);
+        int in = (y == y0 || y == y1 - 1) ? 1 : 0;   // soft corners
+        if (y == y0) c = rgb565(214, 240, 255);
+        else if (y == y1 - 1) c = neon_text() ? rgb565(255, 90, 205) : rgb565(110, 190, 250);
+        fill_rect(x0 + in, y, x1 - in, y + 1, c);
+        if (y != y0 && y != y1 - 1) { fill_rect(x0, y, x0 + 1, y + 1, rgb565(150, 205, 250)); fill_rect(x1 - 1, y, x1, y + 1, rgb565(90, 160, 230)); }
+    }
+}
 static void gloss_rect(int x0, int y0, int x1, int y1, uint16_t col) {
+    if (col == sel_bar()) { aero_bar(x0, y0, x1, y1); return; }
     if (!neon_text()) { fill_rect(x0, y0, x1, y1, col); return; }
     int h = y1 - y0;
     for (int y = y0; y < y1; y++) {
@@ -127,7 +145,7 @@ static void draw_hud(void) {
         for (int k = 0; k < nl; k++) {
             int w = text_w(F0, lab[k]);
             if (!line2 && hx + w > gl) { line2 = true; hx = 5; }
-            lx[k] = hx; ly[k] = line2 ? 22 : 6;
+            lx[k] = hx; ly[k] = line2 ? 21 : 5;
             hx += w + 6;
             if (line2) w2 = hx - 3; else w1 = hx - 3;
         }
@@ -141,16 +159,16 @@ static void draw_hud(void) {
         if (w2) gl_glass(1, 20, w2, 33, 0);
         int rw = text_w(F0, cash_s(coins)) + 8;
         gl_glass(RW - rw - 1, 1, RW - 1, 14, 0);
-        if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y() - 1, RW - 1, msg2_y() + 10, 0);
-        if (msg2_t > 0 && msg3[0]) gl_glass(RW - text_w(F0, msg3) - 7, msg2_y() + 10, RW - 1, msg2_y() + 21, 0);
+        if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y(), RW - 1, msg2_y() + 11, 0);
+        if (msg2_t > 0 && msg3[0]) gl_glass(RW - text_w(F0, msg3) - 7, msg2_y() + 11, RW - 1, msg2_y() + 22, 0);
         if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
         if (navg) gl_glass(RW / 2 - nav_hw, 1, RW / 2 + nav_hw, 31, 1);
     }
     text(F1, b, 4, 3, WHITE);
-    text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
+    text(F0, "MPH", 6 + text_w(F1, b), 5, DIM);
     for (int k = 0; k < nl; k++) text(F0, lab[k], lx[k], ly[k], lc[k]);
     snprintf(b, sizeof b, "%s", cash_s(coins));
-    text(F0, b, RW - 4 - text_w(F0, b), 3, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
+    text(F0, b, RW - 4 - text_w(F0, b), 2, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
     if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // short messages, under the money
     if (msg2_t > 0 && msg3[0]) text(F0, msg3, RW - 4 - text_w(F0, msg3), msg2_y() + 11, msg3_col);
     // the guide to the four nearest stores: an arrow and the distance for each, in its zone's color, nearest first
@@ -162,9 +180,9 @@ static void draw_hud(void) {
         snprintf(b, sizeof b, "%d.%d", dist / 1000, dist % 1000 / 100);   // km, said once on the Navigator page
         rgb_t zc = ZONE_COL[st->zone];
         uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
-        int cx = RW / 2 - GUIDE_HW + 3 + (k & 1) * GUIDE_HW, cy = 2 + (k >> 1) * 14;
+        int cx = RW / 2 - GUIDE_HW + 3 + (k & 1) * GUIDE_HW, cy = 1 + (k >> 1) * 14;
         draw_arrow(cx + 6, cy + 7, ang, 5, col);
-        text(F0, b, cx + 14, cy + 3, col);
+        text(F0, b, cx + 14, cy + 2, col);
     }
     if (navg) {   // the Navigator: one arrow to the chosen store, its distance, and its name in its town's color
         float dx = nav_st.x - pc.p.x, dz = nav_st.z - pc.p.z;
@@ -174,10 +192,10 @@ static void draw_hud(void) {
         rgb_t zc = ZONE_COL[nav_st.zone];
         uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
         int tw = 14 + text_w(F0, b), cx = RW / 2 - tw / 2;
-        draw_arrow(cx + 6, 9, ang, 5, col);
-        text(F0, b, cx + 14, 5, WHITE);
+        draw_arrow(cx + 6, 8, ang, 5, col);
+        text(F0, b, cx + 14, 4, WHITE);
         if (text_w(F0, nav_nm) > nav_hw * 2 - 6) nav_nm[(nav_hw * 2 - 6) / F0->w] = 0;
-        text_c(F0, nav_nm, RW / 2, 18, col);
+        text_c(F0, nav_nm, RW / 2, 17, col);
     }
     // a hit: the screen's edges flash red for a moment, stronger the more damage the car has
     if (pc.hurt_t < 0.35f && !pc.dead && pc.hp < 100) {
@@ -309,7 +327,7 @@ static void menu_rows(int y0) {
         else snprintf(b, sizeof b, "%s", MN[i]);
         int step = (RH - 4 - y0) / mn; if (step > 12) step = 12;
         int y = y0 + r * step;
-        if (r == m_sel) { gloss_rect(56, y - 1, RW - 56, y + 11, sel_bar()); }
+        if (r == m_sel) { gloss_rect(56, y, RW - 56, y + 12, sel_bar()); }
         text_c(F0, b, RW / 2, y, r == m_sel ? GOLD : WHITE);
     }
 }
@@ -358,7 +376,7 @@ static void go_pick_key(uint16_t c) {   // returns to driving after either choic
     if (c == K_UP || c == K_DOWN || c == K_W || c == K_S) gp_row ^= 1;
     else if (c == K_ESC || c == K_M || c == K_LEFT) gp_on = false;
     else if (c == K_ENTER || c == K_SPACE) {
-        if (gp_row == 1 && coins < gp_tax) { char b[48]; snprintf(b, sizeof b, "Tax Needs $%d More", gp_tax - coins); pop(b); return; }   // stays open, Drive There still works
+        if (gp_row == 1 && coins < gp_tax) { char b[48]; snprintf(b, sizeof b, "Teleport Tax Needs $%d More", gp_tax - coins); pop(b); return; }   // stays open, Drive There still works
         if (gp_row == 1 && gp_tax > 0) { coins -= gp_tax; settings_set("gr_coins", coins); }
         gp_on = false;
         if (state == ST_STORE || page_back == ST_STORE) store_close();
@@ -369,16 +387,17 @@ static void go_pick_key(uint16_t c) {   // returns to driving after either choic
 }
 static void go_pick_draw(void) {
     if (!gp_on) return;
-    char b[48];
-    if (gp_tax > 0) snprintf(b, sizeof b, "Tax $%d, %d%% of your things", gp_tax, gp_pct); else snprintf(b, sizeof b, "No tax, nothing to carry.");
-    int w = text_w(F0, b) + 12; if (w < 150) w = 150;
+    char g1[48], b[48];   // the tax is on the Teleport row only. Driving there is free
+    if (gp_tax > 0) snprintf(g1, sizeof g1, "Teleport There, $%d Tax", gp_tax); else snprintf(g1, sizeof g1, "Teleport There, No Tax");
+    if (gp_tax > 0) snprintf(b, sizeof b, "Teleport tax is %d%% of your things.", gp_pct); else snprintf(b, sizeof b, "No teleport tax, nothing to carry.");
+    const char *G[2] = {"Drive There, Free", g1};
+    int w = text_w(F0, b); if (text_w(F0, g1) > w) w = text_w(F0, g1); w += 12; if (w < 150) w = 150;
     int x0 = RW / 2 - w / 2, y0 = RH / 2 - 30;
-    fill_rect(x0 - 8, y0 - 20, x0 + w + 8, y0 + 42, rgb565(12, 12, 18));   // a solid box, so the list behind never shows through
-    for (int k = 0; k < 2; k++) { draw_line(x0 - 8 + k, y0 - 20 + k, x0 + w + 8 - k, y0 - 20 + k, GOLD); draw_line(x0 - 8 + k, y0 + 42 - k, x0 + w + 8 - k, y0 + 42 - k, GOLD); draw_line(x0 - 8 + k, y0 - 20 + k, x0 - 8 + k, y0 + 42 - k, GOLD); draw_line(x0 + w + 8 - k, y0 - 20 + k, x0 + w + 8 - k, y0 + 42 - k, GOLD); }
+    fill_rect(x0 - 8, y0 - 20, x0 + w + 8, y0 + 46, rgb565(12, 12, 18));   // a solid box, so the list behind never shows through
+    for (int k = 0; k < 2; k++) { draw_line(x0 - 8 + k, y0 - 20 + k, x0 + w + 8 - k, y0 - 20 + k, GOLD); draw_line(x0 - 8 + k, y0 + 46 - k, x0 + w + 8 - k, y0 + 46 - k, GOLD); draw_line(x0 - 8 + k, y0 - 20 + k, x0 - 8 + k, y0 + 46 - k, GOLD); draw_line(x0 + w + 8 - k, y0 - 20 + k, x0 + w + 8 - k, y0 + 46 - k, GOLD); }
     text_c(F0, town_name(gp_site.x, gp_site.z), RW / 2, y0 - 14, GOLD);
-    static const char *const G[2] = {"Drive There", "Teleport There"};
-    for (int k = 0; k < 2; k++) { int y = y0 + k * 14; if (k == gp_row) gloss_rect(x0, y - 2, x0 + w, y + 11, sel_bar()); text_c(F0, G[k], RW / 2, y, k == gp_row ? GOLD : WHITE); }
-    text_c(F0, b, RW / 2, y0 + 30, gp_tax > coins ? rgb565(230, 120, 110) : DIM);
+    for (int k = 0; k < 2; k++) { int y = y0 + k * 14; if (k == gp_row) gloss_rect(x0, y - 1, x0 + w, y + 12, sel_bar()); text_c(F0, G[k], RW / 2, y, k == 1 && gp_tax > coins ? rgb565(230, 120, 110) : k == gp_row ? GOLD : WHITE); }
+    text_c(F0, b, RW / 2, y0 + 30, DIM);
 }
 static void nav_key(uint16_t c) {
     if (gp_on) { go_pick_key(c); return; }
@@ -404,7 +423,13 @@ static void draw_nav(void) {
     for (int r = first; r < n && r < first + vis; r++) {
         int y = y0 + (r - first) * rh;
         bool on = r == nv_sel;
-        if (on) gloss_rect(6, y - 2, RW - 6, y + rh - 4, sel_bar());
+        if (on) {   // the chosen row: the bar, a gold edge all round and a gold stripe at its left, so it stands out from the colored town names
+            int y1 = y + rh - 2;
+            gloss_rect(6, y - 2, RW - 6, y1, sel_bar());
+            fill_rect(6, y - 3, RW - 6, y - 2, GOLD); fill_rect(6, y1, RW - 6, y1 + 1, GOLD);
+            fill_rect(5, y - 3, 6, y1 + 1, GOLD); fill_rect(RW - 6, y - 3, RW - 5, y1 + 1, GOLD);
+            fill_rect(6, y - 2, 9, y1, GOLD);
+        }
         if (nav_on && r == 0) { text(F0, "Stop Navigating", 12, y + 5, on ? GOLD : WHITE); continue; }
         const Site *st = &nv_st[r - (nav_on ? 1 : 0)];
         char b[64];

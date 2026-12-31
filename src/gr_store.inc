@@ -1025,7 +1025,7 @@ static void list_rows(int n, int sel, int x0, int x1, int y0, int vis, void (*ro
     if (top < 0) top = 0;
     for (int r = 0; r < vis && top + r < n; r++) {
         int i = top + r, y = y0 + r * 12;
-        if (i == sel) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar());
+        if (i == sel) gloss_rect(x0 - 3, y, x1 + 3, y + 12, sel_bar());
         row(i, x0, x1, y, i == sel);
     }
     if (top > 0) text_c(F0, "^", (x0 + x1) / 2, y0 - 10, DIM);
@@ -1220,7 +1220,7 @@ static void draw_look(void) {
         static const char *const CH[2][2] = {{"Keep It", "Undo Buy"}, {"Done", "Undo Sale"}};
         for (int r = 0; r < 2; r++) {
             int ry = RH - 58 + r * 16, w = RW * 22 / 100;
-            if (r == st_card_sel) gloss_rect(cx - w, ry - 2, cx + w, ry + 11, sel_bar());
+            if (r == st_card_sel) gloss_rect(cx - w, ry - 1, cx + w, ry + 12, sel_bar());
             text_c(F0, CH[st_card - 1][r], cx, ry, r == st_card_sel ? GOLD : WHITE);
         }
     } else if (buying) {
@@ -1343,7 +1343,7 @@ static void draw_store(void) {
         static const char *const H[FR_LEAVE + 1] = {"Buy", "Sell", "Inventory", "Sets and Ledger", "Rumors Heard", "Give", "Fill Up Gas", "Fix the Car", "Leave"};
         int fr[FR_LEAVE + 1], fn = front_rows(fr);
         for (int r = 0; r < fn; r++) {
-            int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y - 1, x1 + 3, y + 11, sel_bar());
+            int y = y0 + r * 14; if (r == st_sel[0]) gloss_rect(x0 - 3, y, x1 + 3, y + 12, sel_bar());
             const char *h = H[fr[r]];
             if (fr[r] == FR_GAS) { if (fuel_lvl() >= 0.995f) snprintf(b, sizeof b, "Gas Tank Full"); else snprintf(b, sizeof b, "Fill Up Gas, $%d", gas_cost(&st_cur)); h = b; }
             if (fr[r] == FR_FIX) { int fc = fix_cost(&st_cur); if (fc <= 0) snprintf(b, sizeof b, "Car in Good Shape"); else snprintf(b, sizeof b, "Fix the Car, $%d", fc); h = b; }
@@ -1580,7 +1580,7 @@ static void draw_coll(void) {
         static const char *const CM[3] = {"See Worth", "Drive", "Change Look"};
         int x0 = pw / 2 - 50, yy = RH / 2 - 22;
         fill_rect(x0 - 6, yy - 6, x0 + 106, yy + 40, rgb565(12, 12, 18));
-        for (int k = 0; k < 3; k++) { if (k == cl_menu) gloss_rect(x0 - 3, yy + k * 12 - 1, x0 + 103, yy + k * 12 + 11, sel_bar()); text_c(F0, CM[k], x0 + 50, yy + k * 12, k == cl_menu ? GOLD : WHITE); }
+        for (int k = 0; k < 3; k++) { if (k == cl_menu) gloss_rect(x0 - 3, yy + k * 12, x0 + 103, yy + k * 12 + 12, sel_bar()); text_c(F0, CM[k], x0 + 50, yy + k * 12, k == cl_menu ? GOLD : WHITE); }
     }
     bool car = cl_lv == 2 && cl_n && coll[cl_sel].type >= IT_CAR;
     if (cl_lv < 2) { text(F0, KEY_HINTS ? "Enter Opens   Esc Back" : "A Opens   B Back", 10, RH - 12, DIM); avg_key(RW - 10 - text_w(F0, "Cheaper") - AVG_BW - 8 - text_w(F0, "Pricier Than Elsewhere"), RH - 26); }
@@ -1629,7 +1629,7 @@ static void draw_rename(void) {
     darken(0, 0, RW, RH);
     text_c(F1, rn_for == 1 ? "Name This World" : "Rename", RW / 2, 4, GOLD);
     int w = text_w(F0, rn_buf), x = RW / 2 - w / 2, y = RH / 2 - 10;
-    gloss_rect(x - 8, y - 4, x + w + 12, y + 13, sel_bar());
+    gloss_rect(x - 8, y - 3, x + w + 12, y + 14, sel_bar());
     text(F0, rn_buf, x, y, WHITE);
     char pre[28];
     snprintf(pre, sizeof pre, "%.*s", rn_cur, rn_buf);
