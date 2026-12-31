@@ -2055,7 +2055,7 @@ static void main_step(void) {
         // Auto Quality: frames late, the view comes in a step. Plenty of time left, it goes back out toward the setting.
         float busy = meter_ms + (float)(present_ms / meter_frames);
         if (gx[GX_AUTO] && state == ST_PLAY) {
-            if (meter_fps < 55 && auto_k > 0.45f) auto_k *= 0.88f;
+            if (meter_fps < 55 && auto_k * DIST_M[gx[GX_DIST]] > 1.0f) auto_k *= 0.88f;   // never nearer than Medium
             else if (meter_fps >= 58 && busy < 10 && auto_k < 1) auto_k = fminf(1, auto_k * 1.06f);
         }
         meter_frames = 0; work_ms = 0; present_ms = 0; swap_ms = 0; t_meter = now;

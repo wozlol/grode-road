@@ -254,7 +254,7 @@ static int view_idx(void);
 // Navigator, the treasure and getting unstuck), then your things, your car, saved games and the world, settings, help, exit.
 // My Stuff, Car and Settings each open their own short list with Back at the end.
 enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_STUFF, MI_CARS, MI_WORLD, MI_SETTINGS, MI_HELP, MI_EXIT,
-       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_BACK, MI_N };
+       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_PRIZE, MI_BACK, MI_N };
 static int m_sel;
 static int m_sub;   // 0 the main rows, or the short list showing in their place: 1 My Stuff, 2 Car, 3 Settings
 static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SHOP ? 2 : 3; }
@@ -302,6 +302,7 @@ static void menu_rows(int y0) {
         int i = mi[r];
         char b[40];
         if (i == MI_COSTS) snprintf(b, sizeof b, costs_on() ? "Costs On" : "Costs Off");
+        if (i == MI_PRIZE) { static const char *const PN[3] = {"Prize Glow Off", "Prize Glow On", "Prize Glow and Beam"}; snprintf(b, sizeof b, "%s", PN[prize_light()]); }
         else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
         else if (i == MI_RESUME && state == ST_TITLE) snprintf(b, sizeof b, "%s", driving || have_spot ? "Back to Driving" : "Drive");

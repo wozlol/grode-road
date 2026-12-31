@@ -218,6 +218,10 @@ static void cover(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t 
 static int costs_v = -1;
 static bool costs_on(void) { if (costs_v < 0) costs_v = settings_get("gr_costs", 1) ? 1 : 0; return costs_v; }
 static void costs_set(bool on) { costs_v = on; settings_set("gr_costs", on); }
+// Prize Glow in Settings: 0 off, 1 a glow around each prize, 2 the glow and a beam of light above it, seen from far off.
+static int prize_lv = -1;
+static int prize_light(void) { if (prize_lv < 0) { prize_lv = settings_get("gr_pglow", 1); if (prize_lv < 0 || prize_lv > 2) prize_lv = 1; } return prize_lv; }
+static void prize_light_set(int v) { prize_lv = v; settings_set("gr_pglow", v); }
 // Gas: a full tank goes 30 km. Stores sell a fill-up. An empty tank stops the car, and roadside gas costs double.
 #define TANK_M 30000.0f
 static float fuel = -1, fuel_saved;
@@ -516,7 +520,9 @@ static void found_save(void) { settings_set("gr_found", (int32_t)found_mask[0]);
 static void prize_take(Obj *o) {
     o->alive = 0;
     mark_dead(o->id);
-    coins += 500;
+    int np = settings_get("gr_przn", 0), pay = 500 + 250 * (np < 100000 ? np : 100000);   // each prize pays $250 more than the one before
+    settings_set("gr_przn", np + 1);
+    coins += pay;
     settings_set("gr_coins", coins);
     int k = o->var % NPRIZE;
     bool first = !found_has(k);
@@ -524,7 +530,7 @@ static void prize_take(Obj *o) {
     found_save();
     for (int i = 0; i < 30; i++) prt_add(PK_GLINT, V3(o->x, o->y + 1, o->z), vadd(vmul(rnd_dir(), frange(2, 7)), V3(0, 6, 0)), 0.3f, frange(0.6f, 1.6f));
     char b[64];
-    snprintf(b, sizeof b, first ? "Found %s, New on the List" : "Found %s, Coins +500", prize_name(k));
+    snprintf(b, sizeof b, first ? "Found %s, New, $%d" : "Found %s, $%d", prize_name(k), pay);
     if (first && found_count() == NPRIZE) snprintf(b, sizeof b, "All %d Prizes Found", NPRIZE);
     say(b);
 }

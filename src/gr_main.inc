@@ -147,6 +147,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_DOWN) m_sel = (m_sel + 1) % mn;
         else if ((c == K_ESC || c == K_M) && m_sub) { int was = m_sub == 1 ? MI_STUFF : m_sub == 2 ? MI_CARS : MI_SETTINGS; m_sub = 0; m_sel = 0; int mm[MI_N], k = menu_items(mm); for (int r = 0; r < k; r++) if (mm[r] == was) m_sel = r; }   // out of a short list, back on its row
         else if (c == K_ESC || c == K_M) { if (!title) state = ST_PLAY; else if (driving) state = ST_PLAY; else platform_exit(); }
+        else if (it == MI_PRIZE && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) prize_light_set((prize_light() + (c == K_LEFT ? 2 : 1)) % 3);
         else if (it == MI_COSTS && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { costs_set(!costs_on()); if (!costs_on()) fuel_put(1); }
         else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
         else if (c == K_ENTER || (title && c == K_SPACE)) {

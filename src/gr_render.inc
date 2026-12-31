@@ -8,11 +8,12 @@ static float fog0 = 140, fog1 = 470;   // the haze starts and is complete, neare
 // ---------- the Graphics page: how far and how detailed the view is
 enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_REAL, GX_SHAKE, GX_N };
 static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture", "Realism", "Screen Shake"};
-static const char *const GX_VAL[GX_N][4] = {{"Near", "Medium", "Far", "Max"}, {"Low", "Medium", "High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off 0/3", "Soft 1/3", "Rich 2/3", "Max 3/3"}, {"Off", "Low", "Medium", "Max"}};
-static const int GX_COUNT[GX_N] = {4, 4, 2, 2, 2, 4, 2, 2, 3, 4, 4};
+static const char *const GX_VAL[GX_N][6] = {{"Near", "Medium", "Far", "Very Far", "Ultra", "Max"}, {"Low", "Medium", "High", "Very High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off 0/3", "Soft 1/3", "Rich 2/3", "Max 3/3"}, {"Off", "Low", "Medium", "Max"}};
+static const int GX_COUNT[GX_N] = {6, 5, 2, 2, 2, 4, 2, 2, 3, 4, 4};
 #ifdef SDLGL
 #if defined(__EMSCRIPTEN__) || defined(__APPLE__)
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 1, 1, 0, 3, 1};   // a browser or a Mac: Realism Max
+static int gx[GX_N] = {5, 4, 1, 1, 1, 3, 1, 1, 0, 3, 1};   // a browser or a Mac: Draw Distance, Detail and Realism Max, Auto Quality pulls back when frames run late
+#define GX_HIGH 1
 #else
 static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 0, 1, 0, 1, 1};   // a handheld: Realism Soft, Neon Text off for speed
 #endif
@@ -22,13 +23,20 @@ static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0, 1};   // the cyberdeck: Med
 static int detail_level(void) { return gx[GX_DETAIL]; }
 static bool neon_text(void) { return gx[GX_NEON] != 0; }
 static int gx_smooth_start;   // Smooth Edges as it was at start, it changes on the next start
-static float auto_k = 1;      // Auto Quality pulls the distance in below 1 when frames run late
-static const float DIST_M[4] = {0.7f, 1.0f, 1.6f, 2.4f}, DET_M[4] = {0.7f, 1.0f, 1.5f, 2.2f};
+static float auto_k = 1;      // Auto Quality pulls the distance and detail in below 1 when frames run late
+static const float DIST_M[6] = {0.7f, 1.0f, 1.6f, 2.4f, 3.4f, 4.4f}, DET_M[5] = {0.7f, 1.0f, 1.5f, 2.2f, 3.0f};
 static inline float dist_mul(void) { return DIST_M[gx[GX_DIST]] * (gx[GX_AUTO] ? auto_k : 1); }
-static inline float det_mul(void) { return DET_M[gx[GX_DETAIL]]; }
+static inline float det_mul(void) { return DET_M[gx[GX_DETAIL]] * (gx[GX_AUTO] ? fmaxf(0.6f, auto_k) : 1); }
 static void gx_save(void) { for (int i = 0; i < GX_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_g%d", i); settings_set(k, gx[i]); } }
 static void gx_load(void) {
     for (int i = 0; i < GX_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_g%d", i); int v = settings_get(k, gx[i]); if (v >= 0 && v < GX_COUNT[i]) gx[i] = v; }
+#ifdef GX_HIGH
+    if (settings_get("gr_gxv", 0) < 1) {   // once: a browser or Mac still on the old defaults moves up to the new top settings
+        if (gx[GX_DIST] == 2) gx[GX_DIST] = 5;
+        if (gx[GX_DETAIL] == 2) gx[GX_DETAIL] = 4;
+        settings_set("gr_gxv", 1); gx_save();
+    }
+#endif
     gx_smooth_start = gx[GX_SMOOTH];
 }
 static uint16_t *fb;   // the frame being drawn, 240 by 160
@@ -858,7 +866,7 @@ static const Model *anim_pose(const Obj *o, const Model *dm, int type, int v) {
     }
     return &am;
 }
-static const float HI_DIST[4] = {0, 90, 200, 400};   // the free models up to this far, by Detail
+static const float HI_DIST[5] = {0, 90, 200, 400, 700};   // the free models up to this far, by Detail
 static inline const Model *model_near(const Obj *o, float dist) {
     static float hd = -1; if (hd < 0) hd = getenv("GR_HIDIST") ? (float)atof(getenv("GR_HIDIST")) : 0;   // test: a set distance
     float lim = hd > 0 ? hd : HI_DIST[gx[GX_DETAIL]];
@@ -876,6 +884,20 @@ static void draw_objects(void) {
         for (int i = 0; i < c->n; i++) {
             Obj *o = &c->o[i];
             if (!o->alive) continue;
+#ifdef SDLGL
+            if (o->type == P_PRIZE && prize_light()) {   // Prize Glow: a pale glow around it, and with the beam a column of light above it seen from far off
+                v3 pp = V3(o->x, o->y, o->z);
+                float f = 0.75f + 0.25f * sinf(game_t * 2.7f + (o->id & 15));
+                v3 gc = to_cam(vadd(pp, V3(0, 0.9f, 0)));
+                if (gc.z > NEAR_Z + 0.5f && gc.z < 600) { float iz = 1 / gc.z; gl_glow(midx + gc.x * iz * foc, midy - gc.y * iz * foc, fminf(60, fmaxf(7, 3.2f * iz * foc)), iz, (int)(255 * f), (int)(236 * f), (int)(150 * f), 0.35f); }
+                if (prize_light() == 2) for (int k = 1; k <= 26; k++) {
+                    v3 bc = to_cam(vadd(pp, V3(0, 1.2f + k * 2.2f, 0)));
+                    if (bc.z < NEAR_Z + 0.5f || bc.z > 1600) continue;
+                    float iz = 1 / bc.z, pf = f * (0.7f + 0.3f * lamp_f) * (1 - k * 0.03f);
+                    gl_glow(midx + bc.x * iz * foc, midy - bc.y * iz * foc, fminf(18, fmaxf(2.5f, 0.8f * iz * foc)), iz, (int)(170 * pf), (int)(225 * pf), (int)(255 * pf), 0.3f);
+                }
+            }
+#endif
             const Model *md = &lib[o->type][o->var];
             float W[9];
             v3 p;
