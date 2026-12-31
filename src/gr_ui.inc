@@ -77,7 +77,8 @@ static void gloss_rect(int x0, int y0, int x1, int y1, uint16_t col) {
 }
 static void text_c(const a11_font_t *f, const char *s, int cx, int y, uint16_t col) { text(f, s, cx - text_w(f, s) / 2, y, col); }
 #define GUIDE_HW 52   // half the width of the store guide at the top
-static int msg2_y(void) { return RW - 7 - text_w(F0, msg2) < RW / 2 + GUIDE_HW + 2 ? 35 : 16; }   // under the money, or lower when a long message would run under the guide arrow box
+static int top_hw = GUIDE_HW, top_h = 31;   // the panel at the top this frame: half its width, and its height
+static int msg2_y(void) { return RW - 7 - text_w(F0, msg2) < RW / 2 + top_hw + 2 ? top_h + 4 : 16; }   // under the money, or lower when a long message would run under the guide arrow box
 static bool dark_top;   // a page darkened the top of the view this frame, so the sharp guide arrow dims with it
 static void darken(int x0, int y0, int x1, int y1) {
     if (y0 <= 20 && x0 <= RW / 2 && x1 >= RW / 2) dark_top = true;
@@ -124,8 +125,10 @@ static void draw_arrow(int cx, int cy, float ang, float len, uint16_t col) {
     fill_tri_flat(tipx, tipy, lx, ly, rx, ry, col);
 #endif
 }
+#include "gr_dash.inc"
 static void draw_hud(void) {
     char b[48];
+    const bool dash = dash_on();   // the dash shows the speed, gas, health and directions, so the top of the view stays clear
     snprintf(b, sizeof b, "%d", (int)(fabsf(pc.spd) * 2.237f + 0.5f));
 #ifdef SDLGL
     bool glass = gx[GX_GLASS] != 0;
@@ -138,9 +141,28 @@ static void draw_hud(void) {
     if (pc.cruise) { snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); lab[nl] = cb; lc[nl++] = GOLD; }
     if (hand_on) { lab[nl] = "Handbrake"; lc[nl++] = rgb565(255, 86, 70); }
     if (ufo_holds()) { lab[nl] = "Saucer Has You"; lc[nl++] = rgb565(120, 255, 140); }
-    int lx[3], ly[3], w1 = 8 + text_w(F1, b) + text_w(F0, "MPH"), w2 = 0;
+    bool guide = !pc.dead && near_n > 0 && !nav_on && (!dash || dash_touch()), navg = !pc.dead && nav_on && (!dash || dash_touch());
+    int nav_rows_n = !navg ? 0 : !nn.ok ? 2 : state == ST_MENU ? 2 : 3;   // paused, the trip line gives way to the menu's name
+    char nav_l2[48] = "", nav_l3[48] = "", nav_d1[16] = "", nav_d2[16] = "";
+    int nav_hw = GUIDE_HW;
+    if (navg) {   // the arrow straight there, the next turn beside it, the road to turn onto, then the trip
+        float dx = nav_st.x - pc.p.x, dz = nav_st.z - pc.p.z;
+        snprintf(nav_d1, sizeof nav_d1, "%.1f km", sqrtf(dx * dx + dz * dz) / 1000);
+        if (nn.ok) nav_next(nav_d2, sizeof nav_d2);
+        snprintf(nav_l2, sizeof nav_l2, "%s", nn.ok ? nn.road : store_name(nav_st.x, nav_st.z));
+        road_fit(nav_l2, (RW - 146) / F0->w);
+        if (nn.ok) { char t[16]; nav_dist(t, sizeof t, nn.trip); snprintf(nav_l3, sizeof nav_l3, "Trip %s, %d min", t, nn.mins); }
+        int w = text_w(F0, nav_l2) / 2 + 6, w3 = text_w(F0, nav_l3) / 2 + 6, wa = (text_w(F0, nav_d1) + text_w(F0, nav_d2) + 46) / 2 + 4;
+        if (w3 > w) w = w3;
+        if (wa > w) w = wa;
+        if (w > nav_hw) nav_hw = w;
+        if (nav_hw > RW / 2 - 58) nav_hw = RW / 2 - 58;
+        if (w3 > nav_hw) memmove(nav_l3, nav_l3 + 5, strlen(nav_l3 + 5) + 1);   // no room for the word Trip
+    }
+    top_hw = guide ? GUIDE_HW : navg ? nav_hw : -RW; top_h = navg ? 8 + nav_rows_n * 12 : 31;
+    int lx[3], ly[3], w1 = dash ? 2 : 8 + text_w(F1, b) + text_w(F0, "MPH"), w2 = 0;
     {
-        int hx = w1 + 4, gl = RW / 2 - GUIDE_HW - 4;
+        int hx = w1 + 4, gl = dash && !dash_touch() ? RW : RW / 2 - (navg ? nav_hw : GUIDE_HW) - 4;
         bool line2 = false;
         for (int k = 0; k < nl; k++) {
             int w = text_w(F0, lab[k]);
@@ -150,22 +172,17 @@ static void draw_hud(void) {
             if (line2) w2 = hx - 3; else w1 = hx - 3;
         }
     }
-    bool guide = !pc.dead && near_n > 0 && !nav_on, navg = !pc.dead && nav_on;
-    char nav_nm[40] = "";
-    int nav_hw = GUIDE_HW;
-    if (navg) { snprintf(nav_nm, sizeof nav_nm, "%s", store_name(nav_st.x, nav_st.z)); int w = text_w(F0, nav_nm) / 2 + 6; if (w > nav_hw) nav_hw = w; if (nav_hw > RW / 2 - 70) nav_hw = RW / 2 - 70; }
     if (glass) {   // glass panels behind each part: black for the numbers, gray for the guide, beige for the health bar
-        gl_glass(1, 1, w1, 19, 0);
+        if (w1 > 2) gl_glass(1, 1, w1, 19, 0);
         if (w2) gl_glass(1, 20, w2, 33, 0);
         int rw = text_w(F0, cash_s(coins)) + 8;
         gl_glass(RW - rw - 1, 1, RW - 1, 14, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y(), RW - 1, msg2_y() + 11, 0);
         if (msg2_t > 0 && msg3[0]) gl_glass(RW - text_w(F0, msg3) - 7, msg2_y() + 11, RW - 1, msg2_y() + 22, 0);
         if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
-        if (navg) gl_glass(RW / 2 - nav_hw, 1, RW / 2 + nav_hw, 31, 1);
+        if (navg) gl_glass(RW / 2 - nav_hw, 1, RW / 2 + nav_hw, top_h, 1);
     }
-    text(F1, b, 4, 3, WHITE);
-    text(F0, "MPH", 6 + text_w(F1, b), 5, DIM);
+    if (!dash) { text(F1, b, 4, 3, WHITE); text(F0, "MPH", 6 + text_w(F1, b), 5, DIM); }
     for (int k = 0; k < nl; k++) text(F0, lab[k], lx[k], ly[k], lc[k]);
     snprintf(b, sizeof b, "%s", cash_s(coins));
     text(F0, b, RW - 4 - text_w(F0, b), 2, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
@@ -184,18 +201,15 @@ static void draw_hud(void) {
         draw_arrow(cx + 6, cy + 7, ang, 5, col);
         text(F0, b, cx + 14, cy + 2, col);
     }
-    if (navg) {   // the Navigator: one arrow to the chosen store, its distance, and its name in its town's color
+    if (navg) {
         float dx = nav_st.x - pc.p.x, dz = nav_st.z - pc.p.z;
-        float ang = wrap_pi(atan2f(dx, dz) - pc.yaw);
-        int dist = (int)sqrtf(dx * dx + dz * dz);
-        snprintf(b, sizeof b, "%d.%d km", dist / 1000, dist % 1000 / 100);
-        rgb_t zc = ZONE_COL[nav_st.zone];
-        uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
-        int tw = 14 + text_w(F0, b), cx = RW / 2 - tw / 2;
-        draw_arrow(cx + 6, 8, ang, 5, col);
-        text(F0, b, cx + 14, 4, WHITE);
-        if (text_w(F0, nav_nm) > nav_hw * 2 - 6) nav_nm[(nav_hw * 2 - 6) / F0->w] = 0;
-        text_c(F0, nav_nm, RW / 2, 17, col);
+        uint16_t col = d565(ZONE_COL[nav_st.zone]);
+        int w = 14 + text_w(F0, nav_d1) + (nn.ok ? 32 + text_w(F0, nav_d2) : 0), x = RW / 2 - w / 2;
+        draw_arrow(x + 6, 9, wrap_pi(atan2f(dx, dz) - pc.yaw), 5, col);
+        text(F0, nav_d1, x + 14, 4, col);
+        if (nn.ok) { int x2 = x + 14 + text_w(F0, nav_d1) + 14; turn_icon(x2, 3, 13, WHITE); text(F0, nav_d2, x2 + 18, 4, WHITE); }
+        text_c(F0, nav_l2, RW / 2, 17, nn.ok && nn.kind != NK_ARRIVE ? WHITE : col);
+        if (nav_rows_n > 2) text_c(F0, nav_l3, RW / 2, 29, DIM);
     }
     // a hit: the screen's edges flash red for a moment, stronger the more damage the car has
     if (pc.hurt_t < 0.35f && !pc.dead && pc.hp < 100) {
@@ -203,7 +217,7 @@ static void draw_hud(void) {
         int t = 2 + (int)((100 - pc.hp) / 25);
         fill_rect(0, 0, RW, t, rc); fill_rect(0, RH - t, RW, RH, rc); fill_rect(0, 0, t, RH, rc); fill_rect(RW - t, 0, RW, RH, rc);
     }
-    // the car's health
+    if (!dash) {   // the car's health
     int w = 56, fill = (int)(pc.hp / 100 * w + 0.5f);
     uint16_t hc = pc.hp > 55 ? rgb565(90, 220, 90) : pc.hp > 25 ? rgb565(240, 200, 50) : rgb565(240, 60, 50);
     if (glass) gl_glass(1, RH - 11, 4 + w + 5, RH - 1, 2);   // beige glass around it shows how long the bar is when full
@@ -219,6 +233,7 @@ static void draw_hud(void) {
         int bx = gx0 + tw + 3;
         fill_rect(bx, RH - 8, bx + gw + 2, RH - 3, rgb565(34, 34, 42));
         if (gf > 0) gloss_rect(bx + 1, RH - 7, bx + 1 + gf, RH - 4, gc);
+    }
     }
     if (msg_t > 0) text_c(F1, msg, RW / 2, 40, msg_t > 0.3f || ((int)(msg_t * 20) & 1) ? WHITE : DIM);
     if (pc.dead) { snprintf(b, sizeof b, "Replacement Car Arriving in %d", (int)(4.99f - pc.dead_t)); text(F0, b, RW - 4 - text_w(F0, b), msg2_y() + 11, WHITE); }   // under the claim line, top right
@@ -322,7 +337,7 @@ static void menu_rows(int y0) {
         if (i == MI_COSTS) snprintf(b, sizeof b, costs_on() ? "Costs On" : "Costs Off");
         else if (i == MI_ECO) snprintf(b, sizeof b, "Economy %s", eco()->name);
         else if (i == MI_PRIZE) { static const char *const PN[3] = {"Prize Glow Off", "Prize Glow On", "Prize Glow and Beam"}; snprintf(b, sizeof b, "%s", PN[prize_light()]); }
-        else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
+        else if (i == MI_VIEW) { static const char *const VN[8] = {"Bumper", "Hood", "Dash", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
         else if (i == MI_RESUME && state == ST_TITLE) snprintf(b, sizeof b, "%s", driving || have_spot ? "Back to Driving" : "Drive");
         else snprintf(b, sizeof b, "%s", MN[i]);
@@ -507,7 +522,7 @@ static void draw_help(void) {
             "Far stores pay more. Other kinds of town too.",
             "Rumors tell of sales and shows that pay more.",
             "Inventory keeps every rumor you heard.",
-            "The Navigator finds stores near and far.",
+            "The Navigator gives turn by turn directions.",
             "Teleport There skips the drive.",
             "One car, animal, building and thing from",
             "one kind of town make a set. It pays once.",
@@ -741,6 +756,7 @@ static void map_work(int rows) {
 }
 static inline void map_xy(float wx, float wz, float *sx, float *sy) { *sx = RW / 2 + (wx - map_cx) / map_mpp; *sy = RH / 2 - (wz - map_cz) / map_mpp; }
 static void draw_map(void) {
+    if (nav_on && !nn.ok) nav_update(0);
     memcpy(fb, map_img, (size_t)RW * map_row * 2);
     if (map_row < RH) fill_rect(0, map_row, RW, RH, rgb565(20, 24, 30));
     // roads
@@ -766,6 +782,20 @@ static void draw_map(void) {
             px = sx; py = sy;
         }
     }
+    if (nav_on && nn.ok) {   // the way to go, a bright line with a dark edge over the roads
+        for (int pass = 0; pass < 2; pass++) {
+            float px, py; map_xy(pc.p.x, pc.p.z, &px, &py);
+            for (int i = rt_at + 1; i < rtn; i++) {
+                float sx, sy; map_xy(rt[i].x, rt[i].z, &sx, &sy);
+                if (i < rtn - 1 && fabsf(sx - px) + fabsf(sy - py) < 3) continue;
+                if ((sx > -20 || px > -20) && (sx < RW + 20 || px < RW + 20) && (sy > -20 || py > -20) && (sy < RH + 20 || py < RH + 20)) {
+                    if (!pass) for (int k = -1; k <= 2; k++) { draw_line(px + k, py - 1, sx + k, sy - 1, rgb565(20, 40, 60)); draw_line(px + k, py + 2, sx + k, sy + 2, rgb565(20, 40, 60)); }
+                    else { uint16_t c = rgb565(90, 215, 255); draw_line(px, py, sx, sy, c); draw_line(px + 1, py, sx + 1, sy, c); draw_line(px, py + 1, sx, sy + 1, c); }
+                }
+                px = sx; py = sy;
+            }
+        }
+    }
     uint16_t lc = rgb565(235, 235, 225);
     if (NS_SP / map_mpp > 110) for (int k = k0; k <= k1; k++) {   // road names, when zoomed in far enough that they have room
         float y = RH * (0.22f + 0.5f * (float)(((k % 3) + 3) % 3) / 3), z = map_cz - (y - RH / 2) * map_mpp, sx, sy;
@@ -779,7 +809,7 @@ static void draw_map(void) {
         const char *nm = road_name(1, j);
         if (sy > 14 && sy < RH - 20) text(F0, nm, (int)sx, (int)sy - 14, lc);
     }
-    char b[40];
+    char b[56];
     for (int i = 0; i < map_ns; i++) {   // stores, a small house in their zone's color
         float sx, sy;
         map_xy(map_st[i].x, map_st[i].z, &sx, &sy);
@@ -818,6 +848,15 @@ static void draw_map(void) {
         draw_arrow((int)(RW / 2 + ax * k), (int)(RH / 2 + ay * k), atan2f(ax, -ay), 5, WHITE);
     }
     fill_rect(RW / 2 - 3, RH / 2, RW / 2 + 4, RH / 2 + 1, rgb565(235, 235, 225)); fill_rect(RW / 2, RH / 2 - 3, RW / 2 + 1, RH / 2 + 4, rgb565(235, 235, 225));   // a small cross in the middle
+    if (nav_on && nn.ok) {   // the next step and the trip, in the corner
+        char l1[72], l2[72], d[16], t[16];
+        nav_dist(d, sizeof d, nn.dist); nav_dist(t, sizeof t, nn.trip);
+        if (nn.kind == NK_BACK) snprintf(l1, sizeof l1, "%s %s", nav_verb(), nn.road); else snprintf(l1, sizeof l1, "%s, %s %s", d, nav_verb(), nn.road); snprintf(l2, sizeof l2, "Trip %s, %d min", t, nn.mins);
+        road_fit(l1, (RW - 12) / F0->w);
+        int w = text_w(F0, l1) > text_w(F0, l2) ? text_w(F0, l1) : text_w(F0, l2);
+        darken(0, 15, w + 9, 41); darken(0, 15, w + 9, 41);
+        text(F0, l1, 4, 16, WHITE); text(F0, l2, 4, 28, rgb565(90, 215, 255));
+    }
     text(F0, "Map", 4, 3, WHITE);
     snprintf(b, sizeof b, KEY_HINTS ? "Arrows Move  + - Zoom  Enter Car  Esc Back" : tc_on ? "D-pad Move   + - Zoom   A Car   B Back" : "D-pad Move   L R Zoom   A Car");
     text(F0, b, 4, RH - 14, WHITE);

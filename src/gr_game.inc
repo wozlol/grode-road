@@ -209,7 +209,7 @@ static int cur_biome = -1, biome_wait;
 static bool outlines = true;
 static bool hand_on;   // the handbrake is held, for the HUD
 static int view, zoom = 1;   // view 0 first person, 1 third person. zoom is how far back the third person camera sits
-static bool hood = true;      // first person: the hood and dashboard are seen. Without them every indicator is off too
+static int hood = 1;      // first person: 0 the bumper, 1 the hood, 2 the driver's seat with the dash
 
 static void say(const char *s) { snprintf(msg, sizeof msg, "%s", s); msg_t = 2.4f; }
 // Coverage: the world looks after you, like good insurance. A small gold line at the top right with the other short messages, never mid screen

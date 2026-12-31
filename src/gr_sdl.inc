@@ -2113,8 +2113,9 @@ static void main_step(void) {
         if (gx[GX_METER] == 1) snprintf(s, sizeof s, "%.0f fps", meter_fps);
         else if (gx[GX_METER] == 2) snprintf(s, sizeof s, "%.1f ms", meter_ms);
         else snprintf(s, sizeof s, "%.0f fps %.1f ms", meter_fps, meter_ms);
-        if (gx[GX_GLASS]) gl_glass(1, RH - 25, 6 + text_w(F0, s), RH - 12, 0);
-        text(F0, s, 4, RH - 24, rgb565(200, 230, 200));   // just above the health bar
+        int my = !dash_on() ? RH - 24 : pc.cruise || hand_on || ufo_holds() ? 19 : 3;   // just above the health bar, or up under the labels when the dash is there
+        if (gx[GX_GLASS]) gl_glass(1, my - 1, 6 + text_w(F0, s), my + 12, 0);
+        text(F0, s, 4, my, rgb565(200, 230, 200));
     }
     work_ms += (double)(SDL_GetPerformanceCounter() - now) * 1000.0 / fq;
     Uint64 tp = SDL_GetPerformanceCounter();
@@ -2425,6 +2426,40 @@ int main(int argc, char **argv) {
         if (getenv("GR_BIRDS")) for (int k = 0; k < 3; k++) birds_flock(pc.p.x + sinf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6), pc.p.z + cosf(pc.yaw + k * 0.4f - 0.4f) * (14 + k * 6));   // test: flocks just ahead
         if (getenv("GR_FLY") && !fly.on) fly_toggle();
         if (getenv("GR_NAV")) { chunks_update(pc.p.x, pc.p.z, 1000); nav_open(); int r = atoi(getenv("GR_NAV")); if (r > 0) { nv_sel = r - 1; nav_key(K_ENTER); } }   // test: the Navigator page, or go to row n
+        if (getenv("GR_GOTO")) {   // test: the Navigator going to this store in the list, 0 nearest
+            nav_open(); state = ST_PLAY; int r = atoi(getenv("GR_GOTO")); if (r < nv_n) { nav_st = nv_st[r]; nav_on = true; }
+        }
+        if (getenv("GR_ROUTETEST")) {   // test: many trips. Every point must be on a road, every turn at a real crossing, and driving the way must count down to the store
+            int trips = 0, bad = 0, none = 0, turns = 0, wrong = 0, slow = 0; double ms = 0, worst = 0; float ratio = 0; v3 p0 = pc.p; float y0 = pc.yaw;
+            for (int t = 0; t < 60; t++) {
+                float tx, tz; v3 p; int ax = t & 1; road_point(ax, (t * 7) % 23 - 11, (t * 977) % 16000 - 8000.0f, &p, &tx, &tz);
+                pc.p = p; pc.yaw = atan2f(tx, tz) + (t % 3 == 0 ? PI_F : 0); nav_open(); state = ST_PLAY;
+                for (int k = 0; k < nv_n; k += 6) {
+                    nav_st = nv_st[k]; nav_on = true; pc.p = p; trips++;
+                    Uint64 a = SDL_GetPerformanceCounter(); bool ok = route_make(); double m = (double)(SDL_GetPerformanceCounter() - a) * 1000 / SDL_GetPerformanceFrequency();
+                    ms += m; if (m > worst) worst = m;
+                    if (!ok) { none++; continue; }
+                    turns += rstn - 1;
+                    float dx = nav_st.x - p.x, dz = nav_st.z - p.z; ratio += rt[rtn - 1].d / fmaxf(1, sqrtf(dx * dx + dz * dz));
+                    for (int i = 0; i < rtn; i++) if (road_dist(rt[i].x, rt[i].z, NULL) > 6) { bad++; break; }
+                    if (sqrtf((rt[rtn - 1].x - nav_st.x) * (rt[rtn - 1].x - nav_st.x) + (rt[rtn - 1].z - nav_st.z) * (rt[rtn - 1].z - nav_st.z)) > 40) wrong++;
+                    float last = 1e9f; int seen = 0, lk = -1; char lr[40] = "";
+                    for (int i = 0; i + 1 < rtn; i++) {   // drive it
+                        pc.p = V3(rt[i].x, 0, rt[i].z); pc.yaw = atan2f(rt[i + 1].x - rt[i].x, rt[i + 1].z - rt[i].z); pc.spd = 20;
+                        float rx = rt[i].x; nav_update(0.01f); if (rt[i].x != rx) { slow++; break; }   // it must not look for a new way
+                        if (nn.trip > last + 25) slow++;
+                        last = nn.trip;
+                        if (nn.kind != lk || strcmp(nn.road, lr)) { seen++; lk = nn.kind; snprintf(lr, sizeof lr, "%s", nn.road); }
+                    }
+                    if (seen < rstn - 1) slow++;
+                    if (t == 5 && k == 12) for (int i = 0; i < rstn; i++) SDL_Log("step %d: at %.0f m %s %s", i, rst[i].d, rst[i].kind == NK_LEFT ? "left" : rst[i].kind == NK_RIGHT ? "right" : "arrive", rst[i].kind == NK_ARRIVE ? store_name(nav_st.x, nav_st.z) : road_name(rst[i].axis, rst[i].idx));
+                }
+            }
+            SDL_Log("routes: %d trips, %d no way, %d off a road, %d ending away from the store, %d counting wrong, %.1f turns, %.2f times straight, %.2f ms each, worst %.1f", trips, none, bad, wrong, slow, turns / (float)trips, ratio / trips, ms / trips, worst);
+            pc.p = p0; pc.yaw = y0; nav_on = false;
+        }
+        if (getenv("GR_DRIVEKIND")) { memset(&coll[0], 0, sizeof coll[0]); coll[0].type = (uint8_t)(IT_CAR + atoi(getenv("GR_DRIVEKIND"))); if (ncoll < 1) ncoll = 1; drive_it = 0; build_player(); }   // test: drive this kind of vehicle
+        if (getenv("GR_VIEW")) view_set(atoi(getenv("GR_VIEW")));   // test: 0 bumper, 1 hood, 2 dash, 3 to 7 chase
         if (getenv("GR_DAY")) t_day = atoi(getenv("GR_DAY"));   // test: this day, for town events and rare finds
         if (getenv("GR_MAP")) { map_mpp = (float)atof(getenv("GR_MAP")); map_open(); state = ST_MAP; }   // test: the map at this many meters a dot
         if (getenv("GR_WCHECK")) {   // test: flush wheels moved on every car kind and look, then a second check that finds none left

@@ -88,9 +88,9 @@ static void world_rebuild(void) {
     cur_biome = -1;
     world_dirty = world_remake = false;
 }
-// Every view in one line, nearest first: the bumper with no car showing, the driver seat with the hood, then five chase distances.
-static int view_idx(void) { return view ? 2 + zoom : hood ? 1 : 0; }
-static void view_set(int i) { i = (i % 7 + 7) % 7; view = i >= 2; hood = i == 1; if (view) zoom = i - 2; }
+// Every view in one line, nearest first: the bumper with no car showing, the hood, the dash, then five chase distances.
+static int view_idx(void) { return view ? 3 + zoom : hood; }
+static void view_set(int i) { i = (i % 8 + 8) % 8; view = i >= 3; if (view) zoom = i - 3; else hood = i; }
 static void view_save(void) { settings_set("gr_view", view); settings_set("gr_hood", hood); settings_set("gr_zoom", zoom); }
 static void start_drive(void) {
     build_player();
@@ -135,8 +135,8 @@ static void handle_key(uint16_t c) {
         else if (c == K_DOWN || (c == K_S && !fly.on)) pc.cruise = false;   // a tap on the brake ends cruise, like a real car. Flying, Brake sinks and Down tips back, so only Down ends it
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
         else if ((c == K_F || c == K_Y || c == K_ENTER) && !fly.on) fly_toggle();   // Fly takes off, then climbs while held. Going all the way down lands
-        else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = true; } } else hood = false; view_save(); }   // nearer, all the way into the car
-        else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else if (!hood) hood = true; else { view = 1; zoom = 0; } view_save(); }   // farther, out of the car to behind it
+        else if (c == K_MINUS) { if (view) { if (zoom > 0) zoom--; else { view = 0; hood = 2; } } else if (hood > 0) hood--; view_save(); }   // nearer, all the way into the car
+        else if (c == K_EQUAL) { if (view) { if (zoom < 4) zoom++; } else if (hood < 2) hood++; else { view = 1; zoom = 0; } view_save(); }   // farther, out of the car to behind it
         break;
     case ST_TITLE:
     case ST_MENU: {
@@ -254,6 +254,8 @@ static void game_frame(float dt) {
         float gas = kdown(K_UP) || kdown(K_W) || test_gas > 0 ? 1.0f : 0, brake = kdown(K_DOWN) || kdown(K_S) ? 1.0f : 0;
         float st = (kdown(K_RIGHT) || kdown(K_D) ? 1.0f : 0) - (kdown(K_LEFT) || kdown(K_A) ? 1.0f : 0);
         if (touch_steer != 0) st = touch_steer;   // the touch stick steers by how far it is pushed
+        dash_turn += (st - dash_turn) * (1 - expf(-9 * dt));
+        nav_update(dt);
         // Flying has a usual height, the one it pops up to, 3 m over what is below. Tapping Fly takes off and rises to it. Holding Fly again climbs above it.
         // Going down stops at it, like a notch, and pressing down again there lands.
         static bool low_was = true, low_hold, rising, up_armed, was_fly;   // a button held from before never lands or climbs, it must be pressed again
@@ -309,7 +311,7 @@ static void game_frame(float dt) {
     // Screen Shake: Max is the full shake. Low and Medium keep small knocks nearly still and save the big shake for the worst hits
     float shk = gx[GX_SHAKE] == 0 ? 0 : gx[GX_SHAKE] == 1 ? fminf(shake, shake * shake * shake * 0.5f) : gx[GX_SHAKE] == 2 ? fminf(shake, shake * shake * 0.75f) : shake;
     float sx = shk > 0 ? frange(-1, 1) * shk * 0.12f : 0, sy = shk > 0 ? frange(-1, 1) * shk * 0.08f : 0;
-    int own = 0;
+    int own = 0; bool seat = false;   // seat: in the driver's seat, with the dash
     if (garage) {
         float a = game_t * 0.25f + 2.2f;
         v3 tgt = vadd(pc.p, V3(0, 0.7f, 0));
@@ -362,7 +364,10 @@ static void game_frame(float dt) {
             cam_set(eye, yaw + sx, pit + sy, froll * (1 - k));
             own = k > 0.45f ? 2 : hood ? 1 : 0;
         }
+        seat = vz < -0.9f && hood == 2;
     }
+    dash_in = clampf(dash_in + (seat ? dt : -dt) * 5, 0, 1);
+    if (garage || pc.dead) dash_in = 0;
     render_world(own);
     draw_precip(dt);
     if (flash > 0) {   // a blast lights the whole view for a moment
@@ -394,7 +399,7 @@ static void game_frame(float dt) {
     else if (state == ST_WLIST) draw_wlist();
     else if (state == ST_HELP) draw_help();   // full pages, no driving gauges under them
     else if (state == ST_FOUND) draw_found();
-    else if (!bare) draw_hud();
+    else { dash_draw(); if (!bare) draw_hud(); }
     if (state == ST_MENU) draw_menu();
     conf_draw(dt);   // over every page, so it keeps falling as the page changes
     touch_draw();
@@ -406,7 +411,7 @@ static void progress_load(void) {   // everything saved: the World page, tuning,
     tune_load();
     sky_load();
     gx_load();
-    view = settings_get("gr_view", 0) != 0; hood = settings_get("gr_hood", 1) != 0; zoom = settings_get("gr_zoom", 1);
+    view = settings_get("gr_view", 0) != 0; hood = settings_get("gr_hood", 1); if (hood < 0 || hood > 2) hood = 1; zoom = settings_get("gr_zoom", 1);
     if (zoom < 0 || zoom > 4) zoom = 1;
     int ws = settings_get("gr_seed", 0);
     if (ws == 0) new_seed();   // the same world every start, until Make a New World
