@@ -159,13 +159,30 @@ static float anim_stride(int type, int var) {   // meters for each full stride a
     const HAnim *A = &lib_hi_an[type][var % lib_hi_nv[type]];
     return A->w ? A->stride : 0;
 }
+// A slow walk for any animal: one foot after another, most of them on the ground.
+static struct { float look, alert, tilt, dip, kid; bool walk; } an_x;   // set before rig_pose: the head turned this far to the right, up from the grass, tipped to one side, down, a little one with a bigger head, and legs at a walk
+static float walk_reach(const HAnim *A) { return (A->gait == GT_TWO ? 0.8f : 0.62f) * A->leg[0].p.y; }
+#define WALK_DUTY 0.64f
+static float walk_stride(int type, int var) {
+    float s = anim_stride(type, var);
+    if (s <= 0) return 0;
+    const HAnim *A = &lib_hi_an[type][var % lib_hi_nv[type]];
+    return !A->ok || A->gait == GT_CRAWL ? s : walk_reach(A) / WALK_DUTY;
+}
 // An animal posed for this moment. run: it is running and phase is how far through its stride it is. Otherwise it stands, dips its head now and then
 // and swishes its tail. Drawn from a scratch copy, the model itself never changes.
 static const Model *rig_pose(const Model *dm, const HAnim *A, float run, float phase, float ph, float t) {   // run: 0 standing to 1 at a full run
     static Model am; static MPart ap[AN_P]; static Mesh ams[AN_P]; static float av[AN_V * 3];
     if (dm->n > AN_P || !A->w) return dm;
-    float dip = run > 0 || A->lift > 0.3f ? 0 : 0.45f * fmaxf(0, sinf(t * 0.31f + ph)) * fmaxf(0, sinf(t * 0.13f + ph * 1.7f) + 0.3f);   // head down now and then
-    float tail = sinf(t * (run ? 6.0f : 2.4f) + ph) * (run ? 0.22f : 0.35f), pitch = 0, bob = 0, flex = 0, tp = 2 * PI_F * phase, sway = 0;
+    const bool walk = an_x.walk && run > 0 && A->ok && A->gait != GT_CRAWL;
+    if (walk) {
+        static HAnim wa; static const float WP[4] = {0, 0.5f, 0.25f, 0.75f};
+        wa = *A; wa.duty = WALK_DUTY; wa.reach = walk_reach(A);
+        if (A->gait != GT_TWO) { wa.gait = GT_WALK; for (int g = 0; g < 4; g++) wa.leg[g].ph = WP[g]; }
+        A = &wa;
+    }
+    float dip = run > 0 || an_x.alert > 0 || A->lift > 0.3f ? 0 : 0.45f * fmaxf(0, sinf(t * 0.31f + ph)) * fmaxf(0, sinf(t * 0.13f + ph * 1.7f) + 0.3f);   // head down now and then
+    float tail = sinf(t * (run && !walk ? 6.0f : 2.4f) + ph) * (run && !walk ? 0.22f : 0.35f), pitch = 0, bob = 0, flex = 0, tp = 2 * PI_F * phase, sway = 0;
     LPose lp[4];
     bool legs = run > 0 && A->ok;
     if (legs) {
@@ -182,7 +199,9 @@ static const Model *rig_pose(const Model *dm, const HAnim *A, float run, float p
         dip = A->gait == GT_TWO || A->gait == GT_CRAWL ? 0 : 0.07f - pitch * 0.9f;   // the head stays steadier than the body
     }
     else if (run > 0) { float hp = fmaxf(0, sinf(tp)); pitch = 0.2f * cosf(tp) * run; bob = 0.3f * A->H * hp * run; }
-    float lft = A->lift * run, lcs = cosf(lft), lsn = sinf(lft), cs = cosf(dip), sn = sinf(dip), pcs = cosf(pitch), psn = sinf(pitch), hl = 0.5f * A->L;
+    dip += an_x.dip;
+    const float tls = sinf(an_x.tilt), tlc = 1 - cosf(an_x.tilt);
+    float lft = A->lift * fmaxf(walk ? run * 0.7f : run, an_x.alert), lks = sinf(an_x.look), lkc = 1 - cosf(an_x.look), lcs = cosf(lft), lsn = sinf(lft), cs = cosf(dip), sn = sinf(dip), pcs = cosf(pitch), psn = sinf(pitch), hl = 0.5f * A->L;
     int off = 0;
     am = *dm; am.p = ap; am.fp = NULL;
     for (int i = 0; i < dm->n; i++) {
@@ -198,7 +217,10 @@ static const Model *rig_pose(const Model *dm, const HAnim *A, float run, float p
                 float lw = hsmooth(0, 0.14f * A->L, z - A->liftZ) * (1 - w[0] / 255.0f), dy = y - A->liftY, dz = z - A->liftZ;
                 by += (A->liftY + dy * lcs + dz * lsn - y) * lw; bz += (A->liftZ - dy * lsn + dz * lcs - z) * lw;
             } else if (w[3] && dip != 0) { float hw = w[3] / 255.0f, dy = y - A->neckY, dz = z - A->neckZ; by += (A->neckY + dy * cs - dz * sn - y) * hw; bz += (A->neckZ + dy * sn + dz * cs - z) * hw; }
-            if (w[4]) { float r = (A->tailZ - z) * (w[4] / 255.0f); bx += tail * r; if (run && A->gait != GT_CRAWL) by += 0.35f * r; }   // only the tail itself swishes, and streams out behind on the run
+            if (w[3] && an_x.kid) { float hw = 0.26f * w[3] / 255.0f; bx += x * hw; by += (y - A->neckY) * hw * 0.8f; bz += (z - A->neckZ) * hw * 0.6f; }
+            if (w[3] && an_x.tilt != 0) { float hw = w[3] / 255.0f, dy = y - A->neckY; bx += (dy * tls - x * tlc) * hw; by -= (x * tls + dy * tlc) * hw; }
+            if (w[3] && an_x.look != 0) { float hw = w[3] / 255.0f, dz = z - A->neckZ; bx += dz * lks * hw - x * lkc * hw; bz -= (dz * lkc + x * lks) * hw; }   // the head and neck turn
+            if (w[4]) { float r = (A->tailZ - z) * (w[4] / 255.0f); bx += tail * r; if (run && !walk && A->gait != GT_CRAWL) by += 0.35f * r; }   // only the tail itself swishes, and streams out behind on the run
             if (legs) {
                 if (A->gait == GT_CRAWL) {   // legs out to the sides: each foot goes forward and back, and the body snakes
                     float wv = 0.05f * A->L * sinf(tp + (z - A->midz) / A->L * 5.5f), lw = w[0] / 255.0f;
@@ -220,7 +242,7 @@ static const Model *rig_pose(const Model *dm, const HAnim *A, float run, float p
                 }
             }
             else if (run > 0) { float dy = by, dz = bz - A->midz; by = dy * pcs + dz * psn + bob; bz = A->midz - dy * psn + dz * pcs; if (by < 0) by = 0; }
-            if (legs && run < 1) { bx = x + (bx - x) * run; by = y + (by - y) * run; bz = z + (bz - z) * run; }   // easing from standing to running
+            if (legs && run < 1 && !w[3]) { bx = x + (bx - x) * run; by = y + (by - y) * run; bz = z + (bz - z) * run; }   // easing from standing to running
             o[0] = bx; o[1] = by; o[2] = bz;
         }
         for (int k = nv0; k < ms->nv; k++, o += 3) {   // halfway corners stay on the line between their two, so a pattern never opens a crack

@@ -6,20 +6,21 @@
 #define NEAR_Z 0.12f
 static float fog0 = 140, fog1 = 470;   // the haze starts and is complete, nearer in rain and fog
 // ---------- the Graphics page: how far and how detailed the view is
-enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_REAL, GX_SHAKE, GX_N };
-static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture", "Realism", "Screen Shake"};
-static const char *const GX_VAL[GX_N][6] = {{"Near", "Medium", "Far", "Very Far", "Ultra", "Max"}, {"Low", "Medium", "High", "Very High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off 0/3", "Soft 1/3", "Rich 2/3", "Max 3/3"}, {"Off", "Low", "Medium", "Max"}};
-static const int GX_COUNT[GX_N] = {6, 5, 2, 2, 2, 4, 2, 2, 3, 4, 4};
+enum { GX_DIST, GX_DETAIL, GX_AUTO, GX_SMOOTH, GX_HUD, GX_METER, GX_NEON, GX_GLASS, GX_ART, GX_REAL, GX_SHAKE, GX_BLOOM, GX_N };
+static const char *const GX_NAME[GX_N] = {"Draw Distance", "Detail", "Auto Quality", "Smooth Edges", "HUD", "Frame Meter", "Neon Text", "Glass HUD", "Art Texture", "Realism", "Screen Shake", "Light Bloom"};
+static const char *const GX_VAL[GX_N][6] = {{"Near", "Medium", "Far", "Very Far", "Ultra", "Max"}, {"Low", "Medium", "High", "Very High", "Max"}, {"Off", "On"}, {"Off", "On"}, {"Off", "On"}, {"Off", "FPS", "MS", "FPS and MS"}, {"Off", "On"}, {"Off", "On"}, {"Fabric", "Realistic", "None"}, {"Off 0/3", "Soft 1/3", "Rich 2/3", "Max 3/3"}, {"Off", "Low", "Medium", "Max"}, {"Off", "Soft", "Normal", "Strong"}};
+static const int GX_COUNT[GX_N] = {6, 5, 2, 2, 2, 4, 2, 2, 3, 4, 4, 4};
 #ifdef SDLGL
 #if defined(__EMSCRIPTEN__) || defined(__APPLE__)
-static int gx[GX_N] = {5, 4, 1, 1, 1, 3, 1, 1, 0, 3, 1};   // a browser or a Mac: Draw Distance, Detail and Realism Max, Auto Quality pulls back when frames run late
+static int gx[GX_N] = {5, 4, 1, 1, 1, 3, 1, 1, 0, 3, 1, 2};   // a browser or a Mac: Draw Distance, Detail and Realism Max, Auto Quality pulls back when frames run late
 #define GX_HIGH 1
 #else
-static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 0, 1, 0, 1, 1};   // a handheld: Realism Soft, Neon Text off for speed
+static int gx[GX_N] = {2, 2, 1, 1, 1, 3, 0, 1, 0, 1, 1, 2};   // a handheld: Realism Soft, Neon Text off for speed
 #endif
 #else
-static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0, 1};   // the cyberdeck: Medium, as it always was
+static int gx[GX_N] = {1, 1, 0, 0, 1, 0, 0, 0, 2, 0, 1, 0};   // the cyberdeck: Medium, as it always was
 #endif
+static inline float bloom_k(void) { static const float K[4] = {0, 0.33f, 0.67f, 1}; return K[gx[GX_BLOOM]]; }   // Light Bloom: Off, Soft, Normal, Strong
 static int detail_level(void) { return gx[GX_DETAIL]; }
 static bool neon_text(void) { return gx[GX_NEON] != 0; }
 static int gx_smooth_start;   // Smooth Edges as it was at start, it changes on the next start
@@ -839,9 +840,10 @@ static const Model *anim_pose(const Obj *o, const Model *dm, int type, int v, fl
     static int t_run = -1; static float t_ph = -1;
     if (t_run < 0) { t_run = getenv("GR_RUN") != NULL; if (getenv("GR_PHASE")) t_ph = (float)atof(getenv("GR_PHASE")); }   // test: every animal runs, or is held at this point of its stride
     float ph = (float)(o->id & 1023) * 0.37f, phase = 0;
+    an_x.look = an_x.alert = an_x.tilt = an_x.dip = 0; an_x.walk = false; an_x.kid = o->sc < (type == P_CAT ? 1.0f : 0.72f) ? 1 : 0;
     float run = gait_of(o, &phase);
-    if (t_run) { run = 1; phase = t_ph >= 0 ? t_ph + (o->id % 97) / 16.0f : game_t * 2 + ph; }
-    if (z > (run > 0 ? 150 : 45) * fmaxf(1, o->sc * 0.6f)) return dm;
+    if (t_run) { run = 1; phase = t_ph >= 0 ? t_ph + (o->id % 97) / 16.0f : game_t * 2 + ph; an_x.walk = getenv("GR_WALK") != NULL; }
+    if (z > (run > 0 ? an_x.walk ? 70 : 150 : 45) * fmaxf(1, o->sc * 0.6f)) return dm;
     return rig_pose(dm, &lib_hi_an[type][v], run, phase, ph, game_t);
 }
 static const float HI_DIST[5] = {0, 90, 200, 400, 700};   // the free models up to this far, by Detail

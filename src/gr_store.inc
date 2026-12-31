@@ -75,10 +75,11 @@ static int item_value(const Item *it) {   // its price in a store of its own zon
     int r = v < 100 ? 5 : v < 1000 ? 10 : 50;
     return ((int)v + r - 1) / r * r;
 }
+static const char *animal_name(const Item *it) { return ANAME[hash3(it->type * 256u + it->var, (uint32_t)(int32_t)rintf(it->ox), (uint32_t)(int32_t)rintf(it->oz)) % NANAME]; }   // each store has its own animals, so the same look has another name elsewhere
 static void item_name(Item *it) {
     const char *sz = size_word(item_sizef(it));
     if (it->type >= IT_CAR) { car_build(it->type - IT_CAR, it->var, it->look); rgb_t bc = car_parts[0].col; int bn = -1; for (int i = 0; i < car_n; i++) { if (car_parts[i].role == 1) { bc = car_parts[i].col; bn = 1 << 30; break; } } if (it->look && bn < (1 << 30)) { int k = (it->type - IT_CAR) % V_KINDS; if (car_free_n[k]) { const CarFree *cf = &car_free[k][(it->look - 1) % car_free_n[k]]; for (int j = 0; j < cf->n; j++) if (cf->p[j].role == 1) for (int i = 0; i < car_n; i++) if (car_parts[i].m == cf->p[j].m) bc = car_parts[i].col; } } /* a free look in its own colors is named by its biggest part */ snprintf(it->name, sizeof it->name, "%s %s", color_word(bc), VK_NAME[(it->type - IT_CAR) % V_KINDS]); }
-    else if (is_animal(it->type)) snprintf(it->name, sizeof it->name, "%s the %s%s%s", OLD_NAME[(it->var * 7 + it->type * 3) % 48], sz, sz[0] ? " " : "", TY_NAME[it->type]);
+    else if (is_animal(it->type)) snprintf(it->name, sizeof it->name, "%s the %s%s%s", animal_name(it), sz, sz[0] ? " " : "", TY_NAME[it->type]);
     else {
         const Model *m = &lib[it->type][it->var % (lib_nv[it->type] ? lib_nv[it->type] : 1)];
         rgb_t c = m->n ? m->p[0].col : 0;
@@ -256,7 +257,10 @@ static size_t item_line(char *b, size_t cap, const Item *it) {   // one line of 
     if (it->type >= IT_CAR) return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s ~%d,%d,%d,%d,%d,%u~ %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->paint, it->rim, it->pat, it->patc, it->lights, (unsigned)it->tex, it->name);
     return (size_t)snprintf(b, cap, "%d %d %d %d %.0f %.0f%s %s\n", it->cat, it->type, it->var, it->zone, it->ox, it->oz, pd, it->name);
 }
-static int drive_it = -1;   // the My Collection car being driven, -1 for the garage car
+static int drive_it = -1;   // the My Collection car being driven, -1 for the garage car, -2 for a store car from Saved Cars
+static Item design_it;      // that store car. It is never in the collection, so it is never sold
+static bool design_load(void);
+static void design_save(void);
 static void coll_save(void) {
     static char buf[NCOLL * 64];
     size_t o = 0;
@@ -281,11 +285,17 @@ static void coll_load(void) {
         it.cat = (uint8_t)item_cat(it.type);   // the kind always follows the thing, never the file
         if (it.type < IT_CAR && !lib_nv[it.type]) continue;
         item_name(&it);   // the name always comes from the thing itself, never from the file, so no typed name ever shows
+        if (is_animal(it.type)) {   // one bought before there were more names keeps the name it had
+            const char *was = OLD_NAME[(it.var * 7 + it.type * 3) % 48], *f = line + n;
+            if (!strncmp(f, "Rare ", 5)) f += 5;
+            if (!strncmp(f, was, strlen(was)) && f[strlen(was)] == ' ') { const char *sz = size_word(item_sizef(&it)); snprintf(it.name, sizeof it.name, "%s the %s%s%s", was, sz, sz[0] ? " " : "", TY_NAME[it.type]); }
+        }
         if (it.rare) { char nm[28]; snprintf(nm, sizeof nm, "Rare %s", it.name); snprintf(it.name, sizeof it.name, "%s", nm); }
         coll[ncoll++] = it;
     }
     free(s);
-    drive_it = settings_get("gr_drive", 0) - 1;
+    { int d = settings_get("gr_drive", 0); drive_it = d < -1 || d > NCOLL ? -1 : d - 1; }
+    if (drive_it < -1) drive_it = drive_it == -2 && design_load() ? -2 : -1;
     if (drive_it >= ncoll || (drive_it >= 0 && coll[drive_it].type < IT_CAR)) drive_it = -1;
 }
 
@@ -614,6 +624,7 @@ static void store_open(const Site *st) {
     tv_find(st->x, st->z);
     rumor_note(st);
     pc.spd = 0; pc.vel = V3(0, 0, 0); pc.cruise = false;
+    cl_far = false;   // everything looked at in here is priced here
     state = ST_STORE;
     spot_save();   // the last store is always a safe place to come back to
 }
@@ -881,7 +892,7 @@ static void bundle_sell(void) {   // every one of the group you have. Things bou
     }
     if (!n) { pop("Nothing to Sell"); return; }
     for (int i = 0; i < n; i++) mk_add(&st_cur, mt[i], mr[i] ? 0 : 1, mr[i] ? -1 : 0);
-    ncoll = w; drive_it = drove ? -1 : nd;
+    ncoll = w; drive_it = drove ? -1 : drive_it == -2 ? -2 : nd;
     coll_save(); settings_set("gr_drive", drive_it + 1); settings_set("gr_coins", coins);
     if (drove) build_player();
     st_just = -1; st_bundle = 0;
@@ -1013,7 +1024,7 @@ static void store_key(uint16_t c) {
             int fr[FR_LEAVE + 1], fn = front_rows(fr), r = *s < fn ? fr[*s] : FR_LEAVE;
             if (r == FR_BUY) { st_lv = 1; st_sel[1] = 1; }
             else if (r == FR_SELL) { st_lv = 6; st_sel[6] = 1; }
-            else if (r == FR_INV) { page_back = ST_STORE; cl_sel = 0; cl_lv = 0; cl_look = false; state = ST_COLL; }
+            else if (r == FR_INV) { page_back = ST_STORE; cl_far = false; cl_sel = 0; cl_lv = 0; cl_look = false; state = ST_COLL; }
             else if (r == FR_SETS) st_lv = 5;
             else if (r == FR_RUMOR) { page_back = ST_STORE; rm_sel = 0; state = ST_RUMOR; }
             else if (r == FR_GAS) gas_fill();
@@ -1511,6 +1522,7 @@ static void coll_ref(void) {
     if (!tv_find(pc.p.x, pc.p.z)) return;
     int b = -1; for (int z = 0; z < ZN_N; z++) if (tv_has[z] && (b < 0 || tv_km[z] < tv_km[b])) b = z;
     st_cur = tv_site[b];
+    if (tv_km[b] < 0.05f) cl_far = false;   // parked right at it: that is here
     tv_km[b] = 0;   // the nearest store stands for here
 }
 static void cl_build(void) {   // the smaller kinds of the chosen kind, and the things of the chosen smaller kind, best first
@@ -1664,6 +1676,7 @@ static void coll_look_open(void) {   // in a store it is priced there, elsewhere
         if (!tv_find(pc.p.x, pc.p.z)) { pop("No Stores Nearby"); return; }
         int b = -1; for (int z = 0; z < ZN_N; z++) if (tv_has[z] && (b < 0 || tv_km[z] < tv_km[b])) b = z;
         st_cur = tv_site[b];
+        if (tv_km[b] < 0.05f) cl_far = false;
         tv_km[b] = 0;   // the nearest store stands for here
     }
     cl_look = true; st_view = 1;
@@ -1834,7 +1847,7 @@ static void draw_preview(void) {
 // ---------- driving a car from My Collection
 static const uint8_t PAT_KIND[19] = {0, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 57};
 static const char *const PAT_NAME[19] = {"None", "Herringbone", "Honeycomb", "Scales", "Tartan", "Harlequin", "Waves", "Spots", "Rings", "Waffle", "Stars", "Hearts", "Rainbow", "Tie-Dye", "Leopard", "Giraffe", "Cow Spots", "Tiger Stripes", "Feathers"};
-static Item *drive_item(void) { return drive_it >= 0 && drive_it < ncoll && coll[drive_it].type >= IT_CAR ? &coll[drive_it] : NULL; }
+static Item *drive_item(void) { return drive_it == -2 ? &design_it : drive_it >= 0 && drive_it < ncoll && coll[drive_it].type >= IT_CAR ? &coll[drive_it] : NULL; }
 static bool owned_car_build(void) {
     Item *it = drive_item();
     if (!it) return false;
@@ -1872,6 +1885,7 @@ static void drive_set(int i) {   // i: a My Collection row, or -1 for the garage
 // ---------- the Car page: the garage car, or a car from My Collection, and how it looks
 static int car_list(int *out) {   // the four garage cars, then each car in My Collection
     int n = 0;
+    if (drive_it == -2) out[n++] = -100;   // the one from Saved Cars being driven
     for (int i = 0; i < 4; i++) out[n++] = -1 - i;
     for (int i = 0; i < ncoll && n < 64; i++) if (coll[i].type >= IT_CAR) out[n++] = i;
     return n;
@@ -1889,12 +1903,18 @@ static void car_row_text(int r, char *b, size_t n) {
     default: snprintf(b, n, "%s", !pl_emerg ? "Emergency Cars Only" : it->lights ? "On" : "Off"); break;
     }
 }
+static rgb_t car_row_color(int r, bool *has) {
+    const Item *it = drive_item();
+    *has = r == 1 ? !it || it->paint : r == 6 && (it ? it->pat : spec_pat);
+    return PAINT[(r == 1 ? (it ? it->paint + 23 : spec.paint) : (it ? it->patc : spec_patc)) % 24];
+}
 static void garage_step(int dir) {
     Item *it = drive_item();
     if (c_row == 0) {   // the next car, garage cars first, then My Collection
         int L[64], n = car_list(L), cur = 0;
-        for (int k = 0; k < n; k++) if ((it && L[k] == drive_it) || (!it && L[k] == -1 - spec.model % 4)) cur = k;
+        for (int k = 0; k < n; k++) if ((it && drive_it >= 0 && L[k] == drive_it) || (drive_it == -2 && L[k] == -100) || (!it && L[k] == -1 - spec.model % 4)) cur = k;
         int nx = L[(cur + dir + n) % n];
+        if (nx == -100) return;
         if (nx < 0) { spec.model = -1 - nx; spec_save(); drive_set(-1); } else drive_set(nx);
         return;
     }
@@ -1905,7 +1925,7 @@ static void garage_step(int dir) {
         else if (c_row == 6) it->patc = (uint8_t)((it->patc + dir + 24) % 24);
         else if (c_row == 7 && pl_emerg) it->lights = !it->lights;
         else return;
-        coll_save();
+        if (drive_it == -2) { item_name(it); design_save(); } else coll_save();
         build_player();
         return;
     }
@@ -1932,7 +1952,7 @@ static void draw_car_page(void) {
         text(F0, b, 108, y, col);
     }
     Item *it = drive_item();
-    if (it) { snprintf(b, sizeof b, "A %s from My Collection", VK_NAME[(it->type - IT_CAR) % V_KINDS]); text_c(F0, b, RW / 2, RH - 22, DIM); }
+    if (it) { snprintf(b, sizeof b, drive_it == -2 ? "A %s from Saved Cars" : "A %s from My Collection", VK_NAME[(it->type - IT_CAR) % V_KINDS]); text_c(F0, b, RW / 2, RH - 22, DIM); }
     if ((it ? it->pat : spec_pat) && !tx_live()) text_c(F0, "Patterns show when Art Texture is on.", RW / 2, RH - 10, DIM);
     else {
         int lk = locked_count();

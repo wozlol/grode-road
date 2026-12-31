@@ -126,7 +126,7 @@ static float floor_at(float x, float z, float yref) {
 }
 
 // ---------- game state
-typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL, ST_RENAME, ST_WLIST, ST_NAV, ST_TOUCH, ST_RUMOR } state_t;
+typedef enum { ST_TITLE, ST_PLAY, ST_MENU, ST_MAP, ST_HELP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_STORE, ST_COLL, ST_RENAME, ST_WLIST, ST_NAV, ST_TOUCH, ST_RUMOR, ST_CARS } state_t;
 static state_t state = ST_TITLE;
 static bool driving;   // a drive has started since the program came up
 static CarSpec spec = {0, 2, 0, 0, 0};
@@ -371,7 +371,7 @@ typedef struct {
     uint8_t look;   // 0 the built look, k free model look k-1
     uint8_t who, act, brk, sig_i, sig, siren;   // siren: an emergency vehicle on a call, its lights flashing   // sig_i: the first of its four amber corner lamps, sig: which are lit, 1 left, 2 right, 3 both   // who drives: DR_ below. act: what it is doing now. brk: brake lights on
     float hit_t;   // when the player's car last hurt it, so a long scrape counts as one knock
-    float act_t, cur, vy, still_t, lat_want;   // time in this act, speed now, up and down speed when knocked loose, time sitting still, where in the lane it steers to
+    float act_t, cur, vy, still_t, lat_want, wait;   // time in this act, speed now, up and down speed when knocked loose, time sitting still, where in the lane it steers to
 } Veh;
 enum { DR_CALM, DR_HURRY, DR_TIMID, DR_DREAMY, DR_SHOW, DR_TRUCK };   // who drives: calm, in a hurry, timid, distracted, a show off, a trucker
 enum { AC_CRUISE, AC_PASS, AC_PULL, AC_DODGE, AC_STARTLE, AC_BACK };  // cruising, passing a slow one, pulled over, dodging you, startled, getting back on the road
@@ -523,7 +523,7 @@ static void hurt(float d) {
 
 // ---------- things in chunks
 static void obj_world(const Obj *o, float *W, v3 *p) {
-    float spin = o->type == P_SAUCER ? game_t * 0.7f : o->type == P_PRIZE ? game_t * 0.9f : is_animal(o->type) ? 0.35f * sinf(game_t * 0.13f + (o->id & 63)) : 0;   // prizes turn, animals slowly look around
+    float spin = o->type == P_SAUCER ? game_t * 0.7f : o->type == P_PRIZE ? game_t * 0.9f : 0;   // prizes turn
     rot_ypr(o->yaw + spin, 0, 0, W);
     *p = V3(o->x, o->y + (o->type == P_SAUCER ? sinf(game_t * 1.3f + (o->id & 15)) * 0.6f : o->type == P_PRIZE ? 0.3f + 0.25f * sinf(game_t * 2.5f + (o->id & 15)) : 0), o->z);
 }
@@ -563,6 +563,7 @@ static void prize_take(Obj *o) {
 static struct { Obj *o; uint32_t id; float t, dx, dz, top, gait, t0; } flee[NFLEE];   // gait: strides run so far, it moves the legs
 static int flee_find(const Obj *o) { for (int g = 0; g < NFLEE; g++) if (flee[g].o == o && flee[g].id == o->id) return g; return -1; }
 static void flee_drop(int g) { if (flee[g].o) mark_dead_why(flee[g].id, 1); flee[g].o = NULL; }   // out of sight: not back in its old spot later
+static void family_flee(const Obj *o, v3 from);
 static void animal_flee(Obj *o, v3 from) {
     int g = flee_find(o);
     if (g < 0) {
@@ -577,7 +578,10 @@ static void animal_flee(Obj *o, v3 from) {
     if (d < 0.01f) { ex = sinf(pc.yaw); ez = cosf(pc.yaw); d = 1; }
     float a = atan2f(ex / d, ez / d) + frange(-0.5f, 0.5f);   // away, a little to one side
     flee[g].dx = sinf(a); flee[g].dz = cosf(a);
+    family_flee(o, from);
 }
+static bool in_path(const Obj *o, float *side, float *need, float *tt);
+#define flee_path in_path
 static void flee_update(float dt) {
     for (int g = 0; g < NFLEE; g++) {
         Obj *o = flee[g].o;
@@ -586,6 +590,7 @@ static void flee_update(float dt) {
         flee[g].t += dt;
         float sp = fminf(flee[g].top, 3 + flee[g].t * 14);
         o->yaw += wrap_pi(atan2f(flee[g].dx, flee[g].dz) - o->yaw) * fminf(1, dt * 6);   // turns away, then runs
+        { float side, need, tt; if (flee_path(o, &side, &need, &tt) && tt < 1.2f) { float cs = hypotf(pc.vel.x, pc.vel.z), px = pc.vel.z / cs * side, pz = -pc.vel.x / cs * side, js = clampf(need / fmaxf(tt * 0.6f, 0.05f), 2, 24) * dt; o->x += px * js; o->z += pz * js; float l = hypotf(flee[g].dx + px * dt * 6, flee[g].dz + pz * dt * 6) + 1e-4f; flee[g].dx = (flee[g].dx + px * dt * 6) / l; flee[g].dz = (flee[g].dz + pz * dt * 6) / l; } }   // never under the wheels
         o->x += flee[g].dx * sp * dt; o->z += flee[g].dz * sp * dt;
         float sl = anim_stride(o->type, o->var);
         if (sl > 0) flee[g].gait += fminf(sp / (sl * o->sc), 5.5f) * dt;   // the legs go exactly as fast as the ground passes, tiny ones only as fast as the eye can follow
@@ -755,7 +760,8 @@ static void rockets_update(float dt) {
 
 // ---------- treasure maps
 static struct { v3 p; bool on, ok; int moves; } chest;   // ok: checked clear of buildings once the land there is made
-static bool soft_land;   // the next landing does no harm: after a saucer lets go or flying ends
+static bool soft_land;   // the next landing does no harm: after a saucer lets go, or when the gas runs out in the air
+static bool fly_fall;    // flying was switched off: it drops, bounces, and is hurt by how hard it lands
 static struct { bool on; float vf, vs, vy; } fly;   // flying: forward, sideways and up speeds
 static void new_map(void) {
     for (int tries = 0; tries < 40; tries++) {
@@ -967,7 +973,11 @@ static void veh_update(float dt) {
                 if (k == i || !o->on) continue;
                 v3 d = vsub(o->p, v->p);
                 float ofw = vdot(d, f), olt = vdot(d, r);
-                if (ofw > 0 && ofw < gap + 10 + o->d.hl + v->cur * 0.8f && fabsf(olt) < 2.4f && ofw < ad) { ad = ofw; ahead = o; }
+                if (ofw > 0 && ofw < gap + 10 + o->d.hl + v->cur * 1.7f && fabsf(olt) < 2.4f && ofw < ad) { ad = ofw; ahead = o; }
+            }
+            if (ahead) {   // brakes in time for a stopped line or a wreck too
+                float room = fmaxf(0, ad - ahead->d.hl - v->d.hl - 3), go = ahead->state ? 0 : ahead->cur, need = (v->cur * v->cur - go * go) / (2 * fmaxf(room, 0.3f));
+                if (need > 3) v->cur = fmaxf(go, v->cur - fminf(veh_heavy(v) ? 5.5f : 8.5f, need) * dt);
             }
             if (ahead) want = fminf(want, ahead->state ? 0 : fmaxf(0, ahead->cur - 1 + (ad - gap - ahead->d.hl - v->d.hl) * 0.5f));
             {   // a traffic light ahead: stop at the line for red, and for yellow when there is room to stop
@@ -992,9 +1002,46 @@ static void veh_update(float dt) {
                     if (line > -1.5f) want = fminf(want, fmaxf(2.0f, line * 0.5f));
                 }
             }
-            // the player: slow behind them, dodge when they come at us in our lane
+            // the player in the way: found along the road, so bends and side-on cars count too. Most see you from far off and stop in time.
+            // A few wild ones look up late. One that waits long enough goes round when the other lane is clear.
+            bool wild = v->pers > 0.94f && (v->who == DR_HURRY || v->who == DR_SHOW || v->who == DR_DREAMY), block = false;
+            float pd = 1e9f, ps = 0, round = -3.6f;   // round: how far over it has to go to clear them. pd: meters from its front to the player, and how fast the player goes its way
+            if (!pc.dead && !fly.on) {
+                v3 rp; float px2, pz2; float s2 = v->axis == 0 ? pc.p.z : pc.p.x;
+                if (fabsf(s2 - v->s) < 140) {
+                    road_point(v->axis, v->idx, s2, &rp, &px2, &pz2);
+                    float al = v->axis == 0 ? pz2 : px2, off = ((pc.p.x - rp.x) * pz2 - (pc.p.z - rp.z) * px2) * v->dir - (road_is_hwy(v->axis, v->idx) ? 5.8f : 1.8f) - v->lat;
+                    float dy = pc.yaw - atan2f(px2, pz2), hw = 0.95f * fabsf(cosf(dy)) + 2.2f * fabsf(sinf(dy)), hl = 2.2f * fabsf(cosf(dy)) + 0.95f * fabsf(sinf(dy));
+                    pd = (s2 - v->s) * v->dir / fmaxf(0.3f, fabsf(al)) - v->d.hl - hl;
+                    ps = (pc.vel.x * px2 + pc.vel.z * pz2) * v->dir;
+                    float side = (pc.vel.x * pz2 - pc.vel.z * px2) * v->dir * clampf(pd / fmaxf(6, v->cur), 0, 1.2f);   // where it will be by then: a car crossing its path counts too
+                    float w = v->d.hw + hw + 0.35f;
+                    round = clampf(off + v->lat - w - 0.6f, -5.5f, -3.6f);
+                    block = pd > -1 && fabsf(pc.p.y - rp.y) < 4 && (fabsf(off) < w || (off * (off + side) < 0) || fabsf(off + side) < w);
+                }
+            }
+            { static int nb = -1; if (nb < 0) nb = getenv("GR_NOBRAKE") != NULL; if (nb) { block = false; pd = 1e9f; } }   // test: as if nobody saw the player
+            v->wait = block && v->cur < 0.6f && fabsf(ps) < 1 ? v->wait + dt : v->act == AC_PASS ? v->wait : 0;
+            if (block && v->act != AC_PASS && pd < (wild ? 14 : 130)) {
+                float room = fmaxf(0, pd - 3), go = fmaxf(0, ps), most = veh_heavy(v) ? 5.5f : 8.5f;
+                want = fminf(want, sqrtf(go * go + 2 * (wild ? 6 : veh_heavy(v) ? 2.6f : 3.4f) * room));   // the speed it can still stop from
+                float need = (v->cur * v->cur - go * go) / (2 * fmaxf(room, 0.3f));
+                if (v->cur > want && need > 2) v->cur = fmaxf(want, v->cur - fminf(most, need * 1.1f) * dt);   // on the brakes, hard if it has to
+                if (need > most && pd < 25 && v->act != AC_DODGE) { v->act = AC_DODGE; v->act_t = 0; }   // cannot stop in time: it steers for the shoulder too
+                if (v->wait > 4 + v->pers * 4 && !veh_heavy(v)) {   // it has waited: round you, slowly, once nothing comes the other way
+                    bool clear = true;
+                    for (int k = 0; k < MAXVEH && clear; k++) { Veh *o = &veh[k]; if (k == i || !o->on) continue; v3 d = vsub(o->p, v->p); float ofw = vdot(d, f), olt = vdot(d, r); if (ofw > -10 && ofw < 90 && olt < -1 && olt > -7) clear = false; }
+                    if (clear) { v->act = AC_PASS; v->act_t = 0; }
+                }
+            }
+            if (v->act == AC_PASS && pd > -8 && pd < 90 && fabsf(ps) < v->speed) {   // passing a line of cars with the player at the front of it: slow, and wide enough
+                float go = fmaxf(5, ps + 4), room = fmaxf(0, pd - 6), need = (v->cur * v->cur - go * go) / (2 * fmaxf(room, 0.3f));
+                if (v->cur > go && need > 2) v->cur = fmaxf(go, v->cur - fminf(8.5f, need * 1.1f) * dt);
+                if (fabsf(pd) < 5 && block) v->cur = fmaxf(0, v->cur - 9 * dt);   // not clear yet: it waits rather than touch
+            }
+            // slow behind them, dodge when they come at us in our lane
             if (!pc.dead && fw > 0 && fw < gap + 8 && fabsf(lt) < 2.4f) { float ps = vdot(pc.vel, f); want = fminf(want, fmaxf(0, ps + (fw - gap * 0.5f) * 0.6f)); }
-            float close = vdot(vsub(pc.vel, v->vel), vmul(dp, -1.0f / (vlen(dp) + 0.1f)));   // how fast the player closes on us
+            float close = ps < -4 ? vdot(vsub(pc.vel, v->vel), vmul(dp, -1.0f / (vlen(dp) + 0.1f))) : 0;   // how fast the player comes at us head on
             if (!pc.dead && !fly.on && fw > 4 && fw < 45 && fabsf(lt) < 3.2f && close > 8 && v->act != AC_DODGE) { v->act = AC_DODGE; v->act_t = 0; }
             switch (v->act) {
             case AC_CRUISE:
@@ -1013,10 +1060,11 @@ static void veh_update(float dt) {
                 }
                 break;
             case AC_PASS: {
-                v->lat_want = -3.6f; want = v->speed + 6;
+                v->lat_want = pd > -8 && pd < 90 ? round : -3.6f; want = v->wait > 0 || (pd > -8 && pd < 40) ? 5 : v->speed + 6;
                 bool done = true;
                 for (int k = 0; k < MAXVEH; k++) { Veh *o = &veh[k]; if (k == i || !o->on) continue; v3 d = vsub(o->p, v->p); float ofw = vdot(d, f), olt = vdot(d, r); if (ofw > -14 && ofw < 6 && olt > 1.5f && olt < 6) done = false; if (ofw > 0 && ofw < 40 && olt > -6 && olt < -1 && v->act_t > 0.5f) { v->act = AC_CRUISE; v->act_t = 0; } }
-                if ((done && v->act_t > 2) || v->act_t > 12) { v->act = AC_CRUISE; v->act_t = 0; }
+                if (pd > -2 * v->d.hl - 7 && pd < 70 && fabsf(ps) < 3) done = false;   // still beside the player
+                if ((done && v->act_t > 2) || v->act_t > 12) { v->wait = 0; v->act = AC_CRUISE; v->act_t = 0; }
                 if (ahead && ad < 8) want = fminf(want, ahead->cur);
                 break;
             }
@@ -1300,7 +1348,7 @@ static void collide_vehicles(void) {
             pc.vel = vsub(pc.vel, vmul(n, vn * (1 + heavy) * 0.9f));
             if (v->state == 0) veh_loose(v, vmul(n, vn * (1 - heavy) * 1.1f));
             else v->vel = vadd(v->vel, vmul(n, vn * (1 - heavy) * 1.1f));
-            float hit = -vn;   // closing speed in meters a second: a bump under 7 mph does nothing, damage grows faster than the speed, over 54 mph it blows up at once
+            float hit = -vn; if (hit > 3 && getenv("GR_HITLOG")) SDL_Log("HIT %.1f m/s, its speed %.1f, state %d, who %d, pers %.2f, kind %d", hit, vlen(v->vel), v->state, v->who, v->pers, v->kind);   // closing speed in meters a second: a bump under 7 mph does nothing, damage grows faster than the speed, over 54 mph it blows up at once
             if (hit > 3 && game_t - v->hit_t > 0.5f) { v->hit_t = game_t; v->hp -= powf(hit - 3, 1.5f) * 1.2f; }
             if (hit > 4) { hurt((hit - 4) * 1.1f); for (int k = 0; k < 8; k++) prt_add(PK_SPARK, q, vadd(vmul(rnd_dir(), 7), V3(0, 3, 0)), 0.2f, 0.7f); }
             if (hit > 24 || v->hp <= 0) veh_explode(v, pc.p);
@@ -1437,6 +1485,15 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
             pc.p.y = g; pc.air = false; pc.vy = 0;
             if (soft_land) { soft_land = false; imp = fminf(imp, 13); }
             if (imp > 13) { hurt((imp - 13) * 1.6f); shake = fminf(1.2f, shake + imp * 0.03f); dust(pc.p, 6, 1.5f); }
+            if (fly_fall && !pc.dead) {   // up again off its springs, less each time, rocking a little
+                if (getenv("GR_FLYLOG")) SDL_Log("landed at %.1f m/s, health %.0f", imp, pc.hp);
+                if (imp > 3) {
+                    pc.air = true; pc.vy = fminf(imp * 0.34f, 7); pc.p.y = g + 0.02f;
+                    pc.pitch += frange(-0.05f, 0.05f) * fminf(imp / 6, 2); pc.roll += frange(-0.06f, 0.06f) * fminf(imp / 6, 2);
+                    shake = fminf(1.2f, shake + imp * 0.015f);
+                    for (int k = 0; k < 6; k++) prt_add(PK_DUST, vadd(pc.p, V3(frange(-1.2f, 1.2f), 0.1f, frange(-2, 2))), V3(frange(-2, 2), frange(0.5f, 1.5f), frange(-2, 2)), 0.6f, 0.8f);
+                } else fly_fall = false;
+            }
         }
     } else {
         // the upward speed is the slope just driven over, so a sudden step is a bump, not a launch
@@ -1633,12 +1690,13 @@ static void fly_toggle(void) {
     if (ufo_holds() || ufo.st == UF_BEAM) { ufo.st = UF_LEAVE; ufo.t = 0; fly.on = false; }   // Fly breaks free of a saucer and flies off
     fly.on = !fly.on;
     if (fly.on) {
+        fly_fall = false;
         v3 f = V3(sinf(pc.yaw), 0, cosf(pc.yaw));
         fly.vf = vdot(pc.vel, f) * 0.6f; fly.vs = 0; fly.vy = 4;
         pc.air = true; pc.vy = 0;   // cruise stays on and holds the same speed in the air
         snprintf(msg2, sizeof msg2, "Flying, Hold Fly to Climb"); msg2_t = 2.5f;
     } else {
-        pc.air = true; pc.vy = fly.vy * 0.3f; soft_land = true;
+        pc.air = true; pc.vy = fly.vy * 0.3f; fly_fall = true; soft_land = false;
     }
 }
 // Fly Speed on the Car Tuning page: top speeds in the air, named for famous American jets of about that speed. Kept apart from the presets
@@ -1652,7 +1710,7 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
         float was = fuel_lvl(), m = fmaxf(8, sqrtf(fly.vf * fly.vf + fly.vs * fly.vs)) * FLY_BURN[fly_sp] * dt;
         fuel_put(was - m / (TANK_M * TANK_X[tank_ix()]));
         if (was >= 0.15f && fuel < 0.15f) cover("Gas Low, Fill Up at a Store");
-        if (fuel <= 0) { cover("Out of Gas, Setting Down"); fly_toggle(); return; }
+        if (fuel <= 0) { cover("Out of Gas, Setting Down"); fly_toggle(); fly_fall = false; soft_land = true; return; }
     }
     float fs = FLY_MPH[fly_sp] / 70.0f;   // 70 mph is the first, the others are this many times faster
     float k = fminf(1, dt * 3);
@@ -1698,6 +1756,7 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
     player_W(pc.W);
     if (frand() < dt * 30) prt_add(PK_MIST, vadd(pc.p, mat_v(pc.W, V3(frange(-0.8f, 0.8f), 0, frange(-1.6f, 1.6f)))), V3(frange(-0.6f, 0.6f), frange(-2.2f, -1.0f), frange(-0.6f, 0.6f)), frange(0.8f, 1.3f), frange(1.6f, 2.6f));   // a glowing mist that falls away under the car
 }
+#include "gr_minds.inc"
 // Giants: a really big animal out in the fields. When the car comes near it turns and runs off, then is gone in a cloud of dust.
 #define NGIANT 4
 static struct { Obj *o; uint32_t id; float t, dx, dz, gait; } giant[NGIANT];
@@ -1705,7 +1764,10 @@ static float gait_of(const Obj *o, float *phase) {   // how much this animal is 
     int g = flee_find(o);
     if (g >= 0) { *phase = flee[g].gait; return fminf(1, flee[g].t0 + flee[g].t * 3 + 0.02f); }
     if (o->sc >= 3) for (g = 0; g < NGIANT; g++) if (giant[g].o == o && giant[g].id == o->id) { *phase = giant[g].gait; return fminf(1, giant[g].t * 2 + 0.02f); }
-    return false;
+    const Mind *m = mind_find(o);
+    if (m) { an_x.look = m->look + (m->ge == GE_SHAKE ? 0.35f * sinf(m->gt * 22) : 0); an_x.alert = m->up; an_x.tilt = m->tilt; an_x.dip = m->dip; an_x.walk = !(m->runs & 2); *phase = m->gait; return m->amt; }
+    an_x.look = 0.5f * sinf(game_t * 0.23f + (o->id & 63)) * sinf(game_t * 0.09f + (o->id & 31));
+    return 0;
 }
 static void giant_update(float dt) {
     int ccx = (int)floorf(pc.p.x / CHUNK), ccz = (int)floorf(pc.p.z / CHUNK);
@@ -1750,6 +1812,7 @@ static void world_update(float dt) {
     }
     veh_update(dt);
     giant_update(dt);
+    minds_update(dt);
     flee_update(dt);
     rockets_update(dt);
     debris_update(dt);

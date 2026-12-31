@@ -162,6 +162,7 @@ static void gvc(GV *v, float x, float y, int r, int g, int b, int a);
 // A soft disc of light: full color in the middle fading to nothing at the rim. sq is how far out the middle stays full, 0 to 1.
 static void gl_glow(float sx, float sy, float r, float w, int cr, int cg, int cb, float sq) {
     if (r < 0.5f || sx + r < 0 || sx - r > RW || sy + r < 0 || sy - r > RH) return;
+    { float k = fmaxf(0.2f, bloom_k()); cr = (int)(cr * k); cg = (int)(cg * k); cb = (int)(cb * k); }   // with bloom off a faint light is left, so lamps still show
     cr = cr > 255 ? 255 : cr; cg = cg > 255 ? 255 : cg; cb = cb > 255 ? 255 : cb;
     const int N = 12;
     GV *v = bat_room(&bat[BT_GLOW], N * 9);
@@ -177,7 +178,8 @@ static void gl_glow(float sx, float sy, float r, float w, int cr, int cg, int cb
 }
 // A flare: a thin streak of light across a bright point, brightest in the middle, gone at the ends.
 static void gl_flare(float sx, float sy, float len, float th, float w, int cr, int cg, int cb) {
-    if (sy + th < 0 || sy - th > RH) return;
+    if (sy + th < 0 || sy - th > RH || gx[GX_BLOOM] == 0) return;
+    { float k = bloom_k(); cr = (int)(cr * k); cg = (int)(cg * k); cb = (int)(cb * k); }
     GV *v = bat_room(&bat[BT_GLOW], 12);
     float z = zdepth(w, 8);
     for (int s = -1; s <= 1; s += 2) {
@@ -490,11 +492,11 @@ static const char *FS_P =
     "void main() { vec2 px = u_p.xy; float lv = u_q.x, wet = u_q.y;\n"
     "  vec3 c = tp(vec2(0.0));\n"
     "  vec3 b = texture2D(u_glow, vec2(v_t.x, 1.0 - v_t.y) * u_p.zw).rgb;\n"
-    "  c += b * (0.5 + 0.3 * lv);\n"
+    "  c += b * (0.5 + 0.3 * lv) * u_q.z;\n"
     "  if (wet > 0.01) { vec3 g = vec3(0.0); vec3 s = vec3(0.0); float r1 = 5.0;\n"
     "    for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854 + 0.39; vec3 t = tp(vec2(cos(a), sin(a)) * px * r1); g += br(t); s += t; }\n"
     "    for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; g += br(tp(vec2(cos(a), sin(a)) * px * r1 * 3.0)) * 0.6; }\n"
-    "    c = mix(c, max(c, s * 0.125), 0.25 * wet); c += g * 0.1 * wet; }\n"
+    "    c = mix(c, max(c, s * 0.125), 0.25 * wet); c += g * 0.1 * wet * u_q.z; }\n"
     "  vec3 x = c * 1.2; vec3 f = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);\n"
     "  c = mix(c, f, 0.3 + 0.12 * lv);\n"
     "  float g2 = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(g2), c, 1.06 + 0.03 * lv);\n"
@@ -906,7 +908,7 @@ static void gl_present(void) {
         float wet = rainy * clampf((gust - 0.35f) / 0.4f, 0, 1);   // waves of heavy rain wet the lens, then it clears
         glUniform1i(u_tex_p, 0); glUniform1i(u_glow_p, 1);
         glUniform4f(u_p_p, 1.0f / scr_w * scr_h / 480.0f, 1.0f / scr_h * scr_h / 480.0f, fx, fy);
-        glUniform4f(u_q_p, (float)gx[GX_REAL], wet, 0, 0);
+        glUniform4f(u_q_p, (float)gx[GX_REAL], wet, bloom_k(), 0);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glEnable(GL_BLEND);
     }
@@ -960,7 +962,7 @@ static void gl_begin_frame(void) {
 static void emit_rect(int x, int y, int w, int h, uint16_t *buf) { (void)x; (void)y; (void)w; (void)h; (void)buf; }
 
 // ---------- saved settings: one line each, key=value, in groderoad.cfg (the browser keeps it in its own storage)
-#define NSET 160
+#define NSET 224
 static char set_k[NSET][16];
 static int32_t set_v[NSET];
 static int set_n;
@@ -1031,6 +1033,7 @@ EM_JS(void, web_download, (const char *name, const char *txt), {   // the browse
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
 });
+EM_JS(void, web_ready, (void), { if (window.grReady) window.grReady(); });   // the first picture is up: the page takes its Loading away
 EM_JS(void, web_pick_file, (void), {   // the browser asks for a file, its text waits for the game to take it
     var i = document.createElement("input");
     i.type = "file"; i.accept = ".txt,text/plain";
@@ -1371,16 +1374,70 @@ static void world_backup_upload(void) {
     snprintf(wf_msg, sizeof wf_msg, "Pick a Saved Game File");
 #endif
 }
+// Car files: one small text file for each car, down through the browser or into the cars folder beside the settings.
+static void cf_write(int n, const char *txt) {
+#ifdef __EMSCRIPTEN__
+    char fn[40]; snprintf(fn, sizeof fn, "Grode Road Car %d.txt", n);
+    web_download(fn, txt);
+    snprintf(sc_msg, sizeof sc_msg, "Look in Downloads for %s", fn);
+#else
+    char d[1024], p[1100]; const char *home = getenv("GR_HOME");
+    (void)n;
+    if (home && home[0]) snprintf(d, sizeof d, "%s/cars", home); else snprintf(d, sizeof d, "cars");
+    mkdir(d, 0755);
+    for (int k = 1; k < 1000; k++) {   // never over a file that is there
+        snprintf(p, sizeof p, "%s/Car %d.txt", d, k);
+        FILE *f = fopen(p, "rb");
+        if (f) { fclose(f); continue; }
+        f = fopen(p, "wb");
+        bool ok = f && fputs(txt, f) >= 0;
+        if (f) ok &= fclose(f) == 0;
+        if (ok) snprintf(sc_msg, sizeof sc_msg, "Saved as Car %d.txt", k); else snprintf(sc_msg, sizeof sc_msg, "Could Not Save the File");
+        return;
+    }
+#endif
+}
+static void cf_read(void) {
+#ifdef __EMSCRIPTEN__
+    web_pick_file();
+    snprintf(sc_msg, sizeof sc_msg, "Pick a Car File");
+#else
+    char d[1024], p[1400]; const char *home = getenv("GR_HOME"); int add = 0, bad = 0;
+    if (home && home[0]) snprintf(d, sizeof d, "%s/cars", home); else snprintf(d, sizeof d, "cars");
+    DIR *dir = opendir(d);
+    if (dir) {
+        struct dirent *e;
+        for (int k = 0; k < 500 && (e = readdir(dir)); k++) {
+            size_t l = strlen(e->d_name);
+            if (e->d_name[0] == '.' || l < 5 || strcasecmp(e->d_name + l - 4, ".txt")) continue;
+            snprintf(p, sizeof p, "%s/%s", d, e->d_name);
+            FILE *f = fopen(p, "rb");
+            if (!f) continue;
+            char t[1026]; size_t n = fread(t, 1, sizeof t - 1, f); t[n] = 0; fclose(f);
+            SCar c;
+            if (strlen(t) != n || !sc_file(t, &c)) { bad++; continue; }
+            bool have = false;
+            for (int i = 0; i < sc_n; i++) have |= !memcmp(&sc_car[i], &c, sizeof c);
+            if (!have) { if (!sc_add(&c)) break; add++; }
+        }
+        closedir(dir);
+    }
+    if (add) snprintf(sc_msg, sizeof sc_msg, add == 1 ? "Added 1 Car" : "Added %d Cars", add);
+    else snprintf(sc_msg, sizeof sc_msg, bad ? "No Car Files Could Be Read" : "No New Car Files");
+#endif
+}
 static void world_file_poll(void) {   // a file picked in the browser arrives a moment later
 #ifdef __EMSCRIPTEN__
     char *t = web_take_file();
     if (!t) return;
-    if (t[0] == 1) { snprintf(wf_msg, sizeof wf_msg, t[1] == 'B' ? "That File Is Too Big to Be a Save" : "Could Not Read That File"); free(t); return; }
+    if (t[0] == 1) { snprintf(wf_msg, sizeof wf_msg, t[1] == 'B' ? "That File Is Too Big to Be a Save" : "Could Not Read That File"); snprintf(sc_msg, sizeof sc_msg, "That File Is Not a Car"); free(t); return; }
     char nm[28], kept[28];
     char *nl = strchr(t, '\n');   // the first line is the file's own name, put there by the page
     if (!nl) { free(t); return; }
     *nl = 0;
     char *body = nl + 1;
+    if (state == ST_CARS) { sc_take(body); free(t); return; }   // picked on the Saved Cars page: only a car file will do
+    if (state != ST_WORLD) { free(t); return; }   // the page it was picked for is gone
     if (!wf_clean(body) || strncmp(body, WF_HEAD, strlen(WF_HEAD)) != 0) { snprintf(wf_msg, sizeof wf_msg, "That File Is Not a Saved Game"); free(t); return; }
     if (!wf_keep_current(kept, sizeof kept)) { snprintf(wf_msg, sizeof wf_msg, "Could Not Keep This Game, Nothing Loaded"); free(t); return; }
     char *copy = strdup(body);
@@ -2108,12 +2165,12 @@ static void main_step(void) {
     if (dt > 0.06f) dt = 0.06f;
     gl_begin_frame();
     game_frame(dt);
-    if (gx[GX_METER] && state == ST_PLAY) {   // the frame meter, while driving only so it never covers a page. Frames a second, and the main chip time a frame.
+    if (gx[GX_METER] && state == ST_PLAY && !dash_on()) {   // the frame meter, while driving only so it never covers a page. Frames a second, and the main chip time a frame.
         char s[32];
         if (gx[GX_METER] == 1) snprintf(s, sizeof s, "%.0f fps", meter_fps);
         else if (gx[GX_METER] == 2) snprintf(s, sizeof s, "%.1f ms", meter_ms);
         else snprintf(s, sizeof s, "%.0f fps %.1f ms", meter_fps, meter_ms);
-        int my = !dash_on() ? RH - 24 : pc.cruise || hand_on || ufo_holds() ? 19 : 3;   // just above the health bar, or up under the labels when the dash is there
+        int my = RH - 24;   // just above the health bar
         if (gx[GX_GLASS]) gl_glass(1, my - 1, 6 + text_w(F0, s), my + 12, 0);
         text(F0, s, 4, my, rgb565(200, 230, 200));
     }
@@ -2123,7 +2180,7 @@ static void main_step(void) {
     Uint64 ts = SDL_GetPerformanceCounter();
     SDL_GL_SwapWindow(win);
 #ifdef __EMSCRIPTEN__
-    static bool told; if (!told) { told = true; emscripten_run_script("grReady()"); }   // the first picture is up: the page takes its Loading away
+    static bool told; if (!told) { told = true; web_ready(); }   // the first picture is up: the page takes its Loading away
 #endif
     present_ms += (double)(ts - tp) * 1000.0 / fq;
     swap_ms += (double)(SDL_GetPerformanceCounter() - ts) * 1000.0 / fq;
@@ -2428,6 +2485,72 @@ int main(int argc, char **argv) {
         if (getenv("GR_NAV")) { chunks_update(pc.p.x, pc.p.z, 1000); nav_open(); int r = atoi(getenv("GR_NAV")); if (r > 0) { nv_sel = r - 1; nav_key(K_ENTER); } }   // test: the Navigator page, or go to row n
         if (getenv("GR_GOTO")) {   // test: the Navigator going to this store in the list, 0 nearest
             nav_open(); state = ST_PLAY; int r = atoi(getenv("GR_GOTO")); if (r < nv_n) { nav_st = nv_st[r]; nav_on = true; }
+        }
+        if (getenv("GR_FUZZ")) {   // test: thousands of broken, cut and hostile car and world files. Run it with the memory checker on
+            int took = 0, off = 0, wt = 0, wo2 = 0; uint32_t z = 12345; char b[1100];
+            #define ZR() (z ^= z << 13, z ^= z >> 17, z ^= z << 5, z)
+            SCar me = sc_now();
+            for (int t = 0; t < 200000; t++) {
+                int o = snprintf(b, sizeof b, "%s\n", CF_HEAD); o += sc_line(&me, b + o, 300);
+                int n = 1 + ZR() % 4; for (int k = 0; k < n; k++) { int at = strlen(CF_HEAD) + ZR() % (uint32_t)(o - (int)strlen(CF_HEAD)); b[at] = (char)(ZR() % 3 ? '0' + ZR() % 10 : ZR() & 255); }
+                if (ZR() % 5 == 0) b[ZR() % (uint32_t)o] = 0;
+                SCar c; if (sc_file(b, &c)) { took++; if (t % 400 < 2) { sc_drive(&c); for (int k = 0; k < 14; k++) { char q[48]; if (k < 8) car_row_text(k, q, sizeof q); } } } else off++;
+            }
+            char *base = world_file_text(); size_t L = strlen(base); int runs = atoi(getenv("GR_FUZZ"));
+            for (int t = 0; t < runs; t++) {
+                char *w = malloc(L + 4096); memcpy(w, base, L + 1); size_t l = L;
+                char *it = strstr(w, "[items]"); int keep = (int)strlen(WF_HEAD) + 1; (void)it;
+                static const char *const EV[] = {"-1", "2147483647", "-2147483648", "99999999999999999999", "255", "256", "-999999", "%n%s%s", "nan", "1e30", "/../../x", "<script>"};
+                for (int k = 0, n = 1 + ZR() % 60; k < n; k++) {   // a value swapped for a nasty one
+                    char *eq = w + keep + ZR() % (uint32_t)(l - (size_t)keep); eq = strchr(eq, ZR() % 4 ? '=' : ' '); if (!eq) continue;
+                    char *end = eq + 1; while (*end && *end != '\n' && *end != ' ') end++;
+                    const char *v = EV[ZR() % 12]; size_t vl = strlen(v), el = (size_t)(end - eq - 1);
+                    if (l + vl > L + 4000) break;
+                    memmove(eq + 1 + vl, end, l - (size_t)(end - w) + 1); memcpy(eq + 1, v, vl); l = l + vl - el;
+                }
+                if (ZR() % 4 == 0) { size_t cut = ZR() % l; w[cut] = 0; }
+                if (ZR() % 4 == 0) for (int k = 0; k < 20 && strlen(w) > 40; k++) { size_t at = ZR() % strlen(w); w[at] = (char)(1 + ZR() % 255); }
+                if (world_file_apply(w)) wt++; else wo2++;
+                state = ST_MENU;
+                static const int PG[] = {ST_MAP, ST_SHOP, ST_WORLD, ST_SKY, ST_CAR, ST_GFX, ST_CTRL, ST_FOUND, ST_COLL, ST_RUMOR, ST_NAV, ST_CARS, ST_MENU, ST_PLAY};
+                for (int k = 0; k < 14; k++) { state = PG[k]; page_back = ST_MENU; if (state == ST_MAP) map_open(); if (state == ST_NAV) nav_open(); gl_begin_frame(); game_frame(1 / 60.0f); handle_key(K_DOWN); handle_key(K_RIGHT); if (state != ST_CARS && state != ST_WORLD) handle_key(K_ENTER); gl_begin_frame(); game_frame(1 / 60.0f); }
+                free(w);
+            }
+            free(base);
+            SDL_Log("fuzz: car files taken %d, turned away %d. World files taken %d, turned away %d", took, off, wt, wo2);
+        }
+        if (getenv("GR_HERDTEST")) {   // test: drive straight at every animal around, at five speeds, and count the ones the car touches
+            static const float SP[5] = {8, 15, 25, 40, 58};
+            for (int s = 0; s < 5; s++) {
+                int runs = 0, hit = 0, near = 0; float far = 0;
+                for (int c = 0; c < CHN * CHN; c++) if (chunks[c].ok) for (int i = 0; i < chunks[c].n; i++) {
+                    Obj *o = &chunks[c].o[i];
+                    if (!o->alive || !is_animal(o->type) || o->sc >= 3 || runs >= 150) continue;
+                    memset(mind, 0, sizeof mind); memset(flee, 0, sizeof flee);
+                    float a = frange(0, 6.28f), v = SP[s], back = 25 + v * 1.6f; Obj keep = *o;
+                    pc.p = V3(o->x - sinf(a) * back, o->y, o->z - cosf(a) * back); pc.yaw = a; pc.vel = V3(sinf(a) * v, 0, cosf(a) * v); pc.dead = false;
+                    bool h = false; mind_scan = 0; runs++;
+                    for (int f = 0; f < (int)((back + 12) / v * 60); f++) {
+                        minds_update(1 / 60.0f); flee_update(1 / 60.0f); game_t += 1 / 60.0f; pc.p.x += pc.vel.x / 60; pc.p.z += pc.vel.z / 60; pc.p.y = o->y;
+                        if (hypotf(o->x - pc.p.x, o->z - pc.p.z) < PT[o->type].crad * o->sc + 1.2f) h = true;
+                    }
+                    hit += h; float mv = hypotf(o->x - keep.x, o->z - keep.z); if (mv > far) far = mv; near += mv > 0.5f;
+                    if (o->alive) *o = keep;
+                }
+                SDL_Log("herd: %.0f mph, %d drives, touched %d, moved %d", SP[s] * 2.237f, runs, hit, near);
+            }
+        }
+        if (getenv("GR_BLOCKTEST")) {   // test: stand still in a lane in many places for a minute each, and count who hits the car
+            for (int t = 0; t < 40; t++) {
+                float tx, tz; v3 p; int ax = t & 1, ix = (t * 7) % 9 - 4; road_point(ax, ix, (t * 977) % 6000 - 3000.0f, &p, &tx, &tz);
+                float lane = road_is_hwy(ax, ix) ? 5.8f : 1.8f; int far = 0;
+                pc.yaw = atan2f(tx, tz) + (t % 3 == 0 ? 1.2f : 0); pc.p = V3(p.x + tz * lane, p.y + 0.3f, p.z - tx * lane); v3 at = pc.p;
+                for (int k = 0; k < MAXVEH; k++) veh[k].on = 0;
+                pc.dead = false; state = ST_PLAY; chunks_update(pc.p.x, pc.p.z, 1000);
+                for (int f = 0; f < 5400; f++) { pc.hp = 100; pc.p = at; pc.vel = V3(0, 0, 0); pc.spd = 0; veh_update(1 / 60.0f); game_t += 1 / 60.0f; collide_vehicles(); if (vlen(vsub(pc.p, at)) > 0.05f) far++; }
+                int w = 0; for (int k = 0; k < MAXVEH; k++) w += veh[k].on && vlen(vsub(veh[k].p, at)) < 30;
+                SDL_Log("block %d axis %d: touched %d frames, %d vehicles within 30 m at the end", t, ax, far, w);
+            }
         }
         if (getenv("GR_ROUTETEST")) {   // test: many trips. Every point must be on a road, every turn at a real crossing, and driving the way must count down to the store
             int trips = 0, bad = 0, none = 0, turns = 0, wrong = 0, slow = 0; double ms = 0, worst = 0; float ratio = 0; v3 p0 = pc.p; float y0 = pc.yaw;

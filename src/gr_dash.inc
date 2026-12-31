@@ -74,6 +74,8 @@ static void gauges_digital(const DashStyle *D, DBox b) {   // lit numbers under 
     int nd = mph > 999 ? 4 : 3, x = cx - (nd * 14 - 3 + 20) / 2, v = mph > 9999 ? 9999 : mph, y = b.y + 15;
     for (int k = nd - 1, p = v; k >= 0; k--, p /= 10) seg_digit(x + k * 14, y, p || k == nd - 1 ? p % 10 : -1, d565(D->ink), d565(D->ghost));
     text(F0, "MPH", x + nd * 14, y + 8, rgb565(170, 178, 186));
+    const char *lamp = ufo_holds() ? "Saucer" : hand_on ? "Brake" : pc.cruise ? "Cruise" : NULL;   // one lamp over the numbers
+    if (lamp) text(F0, lamp, cx - text_w(F0, lamp) / 2, y - 12, d565(hand_on && !ufo_holds() ? D->warn : D->ink2));
     if (costs_on()) { dash_bar(D, cx - 54, b.y + b.h - 19, fuel_lvl(), "Gas", D->ink2); dash_bar(D, cx + 5, b.y + b.h - 19, pc.hp / 100, "Car", D->ink); }
     else dash_bar(D, cx - 25, b.y + b.h - 19, pc.hp / 100, "Car", D->ink);
 }

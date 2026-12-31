@@ -26,7 +26,7 @@ static const char *const PRIZE_NAME2[224] = {
     // kitchen
     "Kettle", "Mug", "Toaster", "Frying Pan", "Rolling Pin", "Whisk", "Blender", "Cookie Jar", "Salt Shaker", "Pepper Mill", "Soup Pot", "Egg Cup", "Cheese Wedge", "Bread Loaf", "Milk Carton", "Pickle Jar",
     // sports
-    "Soccer Ball", "Basketball", "Baseball Bat", "Bowling Pin", "Tennis Racket", "Golf Flag", "Skateboard", "Surfboard", "Hockey Stick", "Gold Medal", "Football", "Flying Disc", "Roller Skate", "Dumbbell", "Ping Pong Paddle", "Shuttlecock",
+    "Soccer Ball", "Basketball", "Baseball Bat", "Bowling Pin", "Tennis Racket", "Golf Flag", "Skateboard", "Surfboard", "Hockey Stick", "Gold Medal", "Football", "Flying Disc", "Roller Skate", "Dumbbell", "Ping Pong Paddle", "Badminton Birdie",
     // tools
     "Hammer", "Wrench", "Saw", "Screwdriver", "Paint Brush", "Paint Can", "Ladder", "Toolbox", "Flashlight", "Lantern", "Magnet", "Gear", "Padlock", "Old Key", "Hourglass", "Pocket Watch",
     // gadgets

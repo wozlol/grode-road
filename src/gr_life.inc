@@ -613,6 +613,34 @@ static void life_spawn(Chunk *c, int dom, float x0, float z0, bool woods, float 
         }
     }
 }
+// Little families: here and there a grown animal has young ones by it, one or a whole litter depending on the kind, and sometimes the other parent.
+// Made after everything else in the piece of land, from its own numbers, so nothing else moves.
+static void family_spawn(Chunk *c) {
+    static const uint8_t ODDS[P_ELEPHANT - P_COW + 1] = {16, 22, 16, 24, 42, 34, 34, 20, 26, 0, 34, 20, 20, 48, 18, 34, 42};   // in 100, for each grown one
+    static const uint8_t MOST[P_ELEPHANT - P_COW + 1] = {2, 3, 1, 3, 7, 2, 5, 5, 5, 0, 7, 1, 1, 3, 1, 2, 2};
+    int n = c->n;
+    for (int i = 0; i < n; i++) {
+        Obj o = c->o[i];
+        if (!is_animal(o.type) || o.sc >= 3 || o.sc < (o.type == P_CAT ? 1.4f : 0.8f)) continue;
+        uint32_t h = hash3(o.id, 40961u, wseed + 7);
+        int k = o.type - P_COW;
+        if ((int)(h % 100) >= ODDS[k]) continue;
+        int most = MOST[k], kids = 1 + (most > 1 ? (int)((h >> 7) % 100 * (h >> 14 & 127) * most / 12700) : 0);   // small families more often
+        bool both = !(h >> 21 & 3) && (o.type == P_BEAR || o.type == P_DEER || o.type == P_CAT || o.type == P_DOG || o.type == P_OSTRICH);   // herds have other grown ones already
+        uint32_t keep = grng;
+        for (int j = 0; j < kids + both; j++) {
+            uint32_t q = hash3(h, (uint32_t)j, 77u);
+            bool big = j == kids;
+            float a = o.yaw + 1.2f + (q & 1023) / 1023.0f * 3.9f, r = (PT[o.type].crad * 1.5f + 0.5f) * o.sc + (big ? 1.2f : 0.3f) + (q >> 10 & 255) / 255.0f * 1.6f;
+            float x = o.x + sinf(a) * r, z = o.z + cosf(a) * r, sc = big ? o.sc * (0.92f + (q >> 18 & 31) / 31.0f * 0.2f) : o.sc * (0.36f + (h >> 24 & 31) / 31.0f * 0.14f + (q >> 18 & 31) / 31.0f * 0.06f);
+            if (road_dist(x, z, NULL) < 9) continue;
+            add_free = true;
+            life_add(c, o.type, x, z, o.yaw + ((q >> 23 & 255) / 255.0f - 0.5f) * 1.4f, sc, q % 4 ? o.var : -1);
+            add_free = false;
+        }
+        grng = keep;
+    }
+}
 // Prizes on some garage top decks and now and then on a flat roof, after the rest of the piece is made.
 static void prize_spawn(Chunk *c) {
     int n = c->n;

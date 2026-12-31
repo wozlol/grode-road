@@ -88,6 +88,7 @@ static void world_rebuild(void) {
     cur_biome = -1;
     world_dirty = world_remake = false;
 }
+#include "gr_cars.inc"
 // Every view in one line, nearest first: the bumper with no car showing, the hood, the dash, then five chase distances.
 static int view_idx(void) { return view ? 3 + zoom : hood; }
 static void view_set(int i) { i = (i % 8 + 8) % 8; view = i >= 3; if (view) zoom = i - 3; else hood = i; }
@@ -164,6 +165,7 @@ static void handle_key(uint16_t c) {
             case MI_NAV: nav_open(); break;
             case MI_GARAGE: c_row = 0; state = ST_CAR; break;
             case MI_SHOP: s_row = 0; state = ST_SHOP; break;
+            case MI_SAVEDCARS: sc_open(); break;
             case MI_WORLD: w_row = 0; state = ST_WORLD; break;
             case MI_SKY: k_row = 0; state = ST_SKY; break;
             case MI_GFX: x_row = 0; state = ST_GFX; break;
@@ -222,6 +224,7 @@ static void handle_key(uint16_t c) {
     case ST_COLL: coll_key(c); break;
     case ST_RENAME: rename_key(c); break;
     case ST_WLIST: wlist_key(c); break;
+    case ST_CARS: cars_key(c); break;
     case ST_NAV: nav_key(c); break;
     case ST_TOUCH: touch_page_key(c); break;
     case ST_RUMOR: rumors_key(c); break;
@@ -267,7 +270,8 @@ static void game_frame(float dt) {
             if (test_fwd < 0) test_fwd = getenv("GR_FLYFWD") != NULL;   // test: fly forward
             float pin = (kdown(K_UP) || kdown(K_W) || test_fwd ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0);   // Gas stays the throttle: it flies forward
             static int test_up = -1; if (test_up < 0) test_up = getenv("GR_FLYUP") ? atoi(getenv("GR_FLYUP")) : 0;   // test: climb for this many frames
-            static int up_f; bool up_k = kdown(K_ENTER) || kdown(K_F) || kdown(K_Y) || (test_up && up_f++ < test_up);   // only Fly climbs. Enter and Backslash too, for one hand on the right of the keyboard
+            static int up_f; bool up_k = kdown(K_ENTER) || kdown(K_F) || kdown(K_Y) || (test_up && up_f++ < test_up && up_f > 5);   // only Fly climbs. Enter and Backslash too, for one hand on the right of the keyboard
+            if (test_up && up_f == test_up && getenv("GR_FLYDROP")) { up_f++; fly_toggle(); return; }   // test: then switch flying off
             if (!up_k) up_armed = true;
             bool up = up_k && up_armed;
             bool low = kdown(K_S) || kdown(K_BSLASH) || kdown(K_DOWN) || kdown(K_LSHIFT);   // Handbrake (either Shift, its button, its touch button) brings it down too
@@ -397,6 +401,7 @@ static void game_frame(float dt) {
     else if (state == ST_COLL) draw_coll();
     else if (state == ST_RENAME) draw_rename();
     else if (state == ST_WLIST) draw_wlist();
+    else if (state == ST_CARS) draw_cars();
     else if (state == ST_HELP) draw_help();   // full pages, no driving gauges under them
     else if (state == ST_FOUND) draw_found();
     else { dash_draw(); if (!bare) draw_hud(); }

@@ -1390,6 +1390,7 @@ no_obst:;
         chunk_add(c, s->type, x, z, yaw, sc, 0);
     }
     prize_spawn(c);
+    family_spawn(c);
     if (dom != B_CITY && gf() < WOV(WO_SAUCERS)) {   // a saucer, hovering
         float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK;
         chunk_add(c, P_SAUCER, x, z, 0, 1, 14 + gf() * 22);

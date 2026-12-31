@@ -138,10 +138,12 @@ static void draw_hud(void) {
     // the labels after MPH: cruise, handbrake, saucer. When they would run under the store guide they go on a second line
     const char *lab[3]; uint16_t lc[3]; int nl = 0;
     char cb[24];
-    if (pc.cruise) { snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); lab[nl] = cb; lc[nl++] = GOLD; }
-    if (hand_on) { lab[nl] = "Handbrake"; lc[nl++] = rgb565(255, 86, 70); }
-    if (ufo_holds()) { lab[nl] = "Saucer Has You"; lc[nl++] = rgb565(120, 255, 140); }
-    bool guide = !pc.dead && near_n > 0 && !nav_on && (!dash || dash_touch()), navg = !pc.dead && nav_on && (!dash || dash_touch());
+    const bool bare = dash && state != ST_MENU;   // the Dash view hides the HUD. Only short messages show, and with touch buttons the directions
+    if (bare) {}
+    else if (pc.cruise) { snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); lab[nl] = cb; lc[nl++] = GOLD; }
+    if (hand_on && !bare) { lab[nl] = "Handbrake"; lc[nl++] = rgb565(255, 86, 70); }
+    if (ufo_holds() && !bare) { lab[nl] = "Saucer Has You"; lc[nl++] = rgb565(120, 255, 140); }
+    bool guide = !pc.dead && near_n > 0 && !nav_on && !dash, navg = !pc.dead && nav_on && (!dash || dash_touch());
     int nav_rows_n = !navg ? 0 : !nn.ok ? 2 : state == ST_MENU ? 2 : 3;   // paused, the trip line gives way to the menu's name
     char nav_l2[48] = "", nav_l3[48] = "", nav_d1[16] = "", nav_d2[16] = "";
     int nav_hw = GUIDE_HW;
@@ -176,7 +178,7 @@ static void draw_hud(void) {
         if (w1 > 2) gl_glass(1, 1, w1, 19, 0);
         if (w2) gl_glass(1, 20, w2, 33, 0);
         int rw = text_w(F0, cash_s(coins)) + 8;
-        gl_glass(RW - rw - 1, 1, RW - 1, 14, 0);
+        if (!bare) gl_glass(RW - rw - 1, 1, RW - 1, 14, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y(), RW - 1, msg2_y() + 11, 0);
         if (msg2_t > 0 && msg3[0]) gl_glass(RW - text_w(F0, msg3) - 7, msg2_y() + 11, RW - 1, msg2_y() + 22, 0);
         if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
@@ -185,7 +187,7 @@ static void draw_hud(void) {
     if (!dash) { text(F1, b, 4, 3, WHITE); text(F0, "MPH", 6 + text_w(F1, b), 5, DIM); }
     for (int k = 0; k < nl; k++) text(F0, lab[k], lx[k], ly[k], lc[k]);
     snprintf(b, sizeof b, "%s", cash_s(coins));
-    text(F0, b, RW - 4 - text_w(F0, b), 2, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
+    if (!bare) text(F0, b, RW - 4 - text_w(F0, b), 2, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
     if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // short messages, under the money
     if (msg2_t > 0 && msg3[0]) text(F0, msg3, RW - 4 - text_w(F0, msg3), msg2_y() + 11, msg3_col);
     // the guide to the four nearest stores: an arrow and the distance for each, in its zone's color, nearest first
@@ -287,10 +289,10 @@ static int view_idx(void);
 // Navigator, the treasure and getting unstuck), then your things, your car, saved games and the world, settings, help, exit.
 // My Stuff, Car and Settings each open their own short list with Back at the end.
 enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_STUFF, MI_CARS, MI_WORLD, MI_SETTINGS, MI_HELP, MI_EXIT,
-       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_ECO, MI_PRIZE, MI_BACK, MI_N };
+       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SAVEDCARS, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_ECO, MI_PRIZE, MI_BACK, MI_N };
 static int m_sel;
 static int m_sub;   // 0 the main rows, or the short list showing in their place: 1 My Stuff, 2 Car, 3 Settings
-static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SHOP ? 2 : 3; }
+static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SAVEDCARS ? 2 : 3; }
 static int mi_sub_of(int i) { return i == MI_STUFF ? 1 : i == MI_CARS ? 2 : i == MI_SETTINGS ? 3 : 0; }
 static const Site *store_by_door(void);
 static bool touch_menu(void);
@@ -327,7 +329,7 @@ static void draw_menu(void) {
 // The one menu, on the start screen and when paused: the same rows, names and short lists in both
 static void menu_rows(int y0) {
     static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Inventory", "Car", "Saved Games and World", "Settings", "Help and Tips", "Exit",
-                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Economy", "Prize Glow", "Back"};
+                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Saved Cars", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Economy", "Prize Glow", "Back"};
     static const char *const SUBN[4] = {"", "Inventory", "Car", "Settings"};
     if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
@@ -562,9 +564,14 @@ static const char *const TOUGH_NAME[5] = {"Fragile", "Normal", "Tough", "Tank", 
 static const char *const AIR_NAME[3] = {"Off", "Some", "Full"};
 static const char *const ROCKET_NAME[4] = {"Slow", "Normal", "Fast", "Rapid"};
 static const char *const TIRE_NAME[2] = {"Road", "Off Road"};
-#define SROW_N (TU_N + 3)   // Preset, one row for each number, then Fly Speed and Gas Tank, which no preset changes
-#define SROW_FLY (TU_N + 1)
-#define SROW_TANK (TU_N + 2)
+#define SROW_LOOK 3   // Paint, Pattern and Pattern Color, the same ones as on the Change Look page, of the car being driven
+#define SROW_N (SROW_LOOK + TU_N + 3)   // then Preset, one row for each number, then Fly Speed and Gas Tank, which no preset changes
+#define SROW_FLY (SROW_LOOK + TU_N + 1)
+#define SROW_TANK (SROW_LOOK + TU_N + 2)
+static const uint8_t LOOK_ROW[SROW_LOOK] = {1, 5, 6};   // where they are on the Change Look page
+static void car_row_text(int r, char *b, size_t n);
+static rgb_t car_row_color(int r, bool *has);
+static void garage_step(int dir);
 static void tune_save(void) {
     settings_set("gr_tp", tune_preset);
     for (int i = 0; i < TU_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_t%d", i); settings_set(k, tune[i]); }
@@ -577,6 +584,7 @@ static void tune_load(void) {
     if (getenv("GR_FLYSP")) fly_sp = atoi(getenv("GR_FLYSP")) % NFLYSP;   // test: this Fly Speed
 }
 static void shop_step(int dir) {
+    if (s_row < SROW_LOOK) { int k = c_row; c_row = LOOK_ROW[s_row]; garage_step(dir); c_row = k; return; }
     if (s_row == SROW_FLY) { fly_sp = (fly_sp + dir + NFLYSP) % NFLYSP; settings_set("gr_flysp", fly_sp); return; }
     if (s_row == SROW_TANK) {   // the gas in it stays the same, up to what the new tank holds
         float gas = fuel_lvl() * TANK_X[tank_ix()];
@@ -584,11 +592,11 @@ static void shop_step(int dir) {
         if (costs_on()) fuel_put(gas / TANK_X[tank_i]);
         return;
     }
-    if (s_row == 0) {
+    if (s_row == SROW_LOOK) {
         int p = tune_preset >= NPRESET ? (dir > 0 ? 0 : NPRESET - 1) : (tune_preset + dir + NPRESET) % NPRESET;
         tune_preset = p;
     } else {
-        int i = s_row - 1, n = TU_COUNT[i];
+        int i = s_row - SROW_LOOK - 1, n = TU_COUNT[i];
         tune[i] = (tune[i] + dir + n) % n;
         tune_preset = NPRESET;
     }
@@ -598,11 +606,12 @@ static void shop_step(int dir) {
 static void draw_shop(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Car Tuning", RW / 2, 4, GOLD);
-    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Tires", "Fly Speed", "Gas Tank"};
+    static const char *const RN[SROW_N] = {"Paint", "Pattern", "Pattern Color", "Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Tires", "Fly Speed", "Gas Tank"};
     for (int r = 0; r < SROW_N; r++) {
         char v[32], b[40];
-        int i = r - 1;
-        if (r == 0) snprintf(v, sizeof v, "%s", PRESET_NAME[tune_preset]);
+        int i = r - SROW_LOOK - 1;
+        if (r < SROW_LOOK) car_row_text(LOOK_ROW[r], v, sizeof v);
+        else if (r == SROW_LOOK) snprintf(v, sizeof v, "%s", PRESET_NAME[tune_preset]);
         else if (i == TU_TOP) snprintf(v, sizeof v, "%d mph", (int)TOP_MPH[tune[i]]);
         else if (i == TU_ACC || i == TU_GRIP || i == TU_BRAKE) snprintf(v, sizeof v, "%d of %d", tune[i] + 1, TU_COUNT[i]);
         else if (i == TU_CURVE) snprintf(v, sizeof v, "%s", CURVE_NAME[tune[i]]);
@@ -615,11 +624,12 @@ static void draw_shop(void) {
         else if (r == SROW_TANK) { static const char *const TKN[NTANK] = {"Standard", "Large", "Huge", "Giant"}; snprintf(v, sizeof v, "%s, %d km", TKN[tank_ix()], 30 * TANK_X[tank_ix()]); }
         else if (fly_sp == 0) snprintf(v, sizeof v, "70 mph");
         else snprintf(v, sizeof v, "%s, %d mph", FLY_NAME[fly_sp], (int)FLY_MPH[fly_sp]);
-        int y = 24 + r * 12;
+        int y = 22 + r * 12;
         uint16_t col = r == s_row ? GOLD : WHITE;
         text(F0, RN[r], 10, y, col);
         snprintf(b, sizeof b, r == s_row ? "< %s >" : "  %s", v);
         text(F0, b, 106, y, col);
+        { bool has = false; rgb_t q = r < SROW_LOOK ? car_row_color(LOOK_ROW[r], &has) : 0; if (has) { fill_rect(RW - 24, y, RW - 8, y + 9, WHITE); fill_rect(RW - 23, y + 1, RW - 9, y + 8, rgb565(CR(q), CG(q), CB(q))); } }   // the color itself
     }
 }
 
