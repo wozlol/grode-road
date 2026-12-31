@@ -2531,6 +2531,21 @@ int main(int argc, char **argv) {
             free(base);
             SDL_Log("fuzz: car files taken %d, turned away %d. World files taken %d, turned away %d", took, off, wt, wo2);
         }
+        if (getenv("GR_BIRDTEST")) {   // test: five minutes of birds, scared up now and then. How they spend it, and any jerk in how they move
+            int st[6] = {0}, gl = 0, fl = 0, walk = 0, jerk = 0, land = 0; float beats = 0, wj = 0, slide = 0; static float y0[NBIRD], pp[NBIRD]; static v3 q0[NBIRD]; static uint8_t s0[NBIRD];
+            for (int f = 0; f < 18000; f++) {
+                game_t += 1 / 60.0f; if (f % 1200 == 1100) { scare_t = 0.5f; scare_p = pc.p; }
+                birds_update(1 / 60.0f);
+                for (int i = 0; i < NBIRD; i++) {
+                    Bird *b = &bird[i]; if (!b->on) { s0[i] = 255; continue; }
+                    st[b->st]++; bool air = bird_flies(b); if (air) { if (b->a.gl > 0.5f) gl++; else fl++; } else walk += b->a.walk > 0.5f;
+                    if (vlen(vsub(b->p, q0[i])) > 5) s0[i] = 255;   // another bird in its place
+                    if (s0[i] != 255) { float d = fmaxf(fabsf(b->pitch - pp[i]), fabsf(wrap_pi(b->yaw - y0[i]))); if (d > wj) wj = d; jerk += d > 0.25f; if (d > 0.25f && jerk < 5) SDL_Log("jerk: %d to %d, pitch %.2f to %.2f, yaw %.2f to %.2f", s0[i], b->st, pp[i], b->pitch, y0[i], b->yaw); if (s0[i] == BS_FLY && !air) land++; float m = vlen(vsub(b->p, q0[i])); if (!air && !b->ride && s0[i] == b->st && m > slide) slide = m; }
+                    s0[i] = b->st; y0[i] = b->yaw; pp[i] = b->pitch; q0[i] = b->p; beats = fmaxf(beats, b->a.amp);
+                }
+            }
+            SDL_Log("birds: ground %d fly %d perch %d soar %d buddy %d, beating %d gliding %d walking %d, %d landings, %d jerks, most turn in a frame %.2f, most step %.2f m, widest beat %.2f", st[0], st[1], st[2], st[3], st[5], fl, gl, walk, land, jerk, wj, slide, beats);
+        }
         if (getenv("GR_LOOPCARS")) {   // test: traffic near a beltway and a diagonal for ten minutes. No car may jump, and nothing solid may stand on a road
             int on = 0, jump = 0, ends = 0, corners = 0, solid = 0; float worst = 0; static v3 was[MAXVEH]; static int wax[MAXVEH], wid[MAXVEH]; static uint32_t wu[MAXVEH];
             for (int c = 0; c < CHN * CHN; c++) if (chunks[c].ok) for (int i = 0; i < chunks[c].n; i++) { const Obj *o = &chunks[c].o[i]; RoadHit h; if (!o->alive || PT[o->type].hgt <= 0 || o->type == P_BRIDGE || o->type == P_RAMP || is_animal(o->type)) continue; if (road_dist(o->x, o->z, &h) < ROAD_HW + (PT[o->type].crad > 0 ? -0.2f : 1) && h.axis >= 4) { solid++; SDL_Log("on a new road: type %d at %.0f %.0f", o->type, o->x, o->z); } }

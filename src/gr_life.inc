@@ -681,39 +681,9 @@ static void prize_ground(Chunk *c, float x0, float z0, float rd) {
     }
 }
 
-// ---------- corvids: six kinds, each in four wing poses: folded, up, level, down
+// ---------- corvids: six kinds, shaped in gr_birdrig.inc
 enum { BK_RAVEN, BK_ROOK, BK_JACKDAW, BK_MAGPIE, BK_JAY, BK_NUTCRACKER, BK_N };
 static const float BK_SIZE[BK_N] = {1.5f, 1.15f, 0.85f, 1.0f, 0.85f, 0.9f};
-static void build_birds(void) {
-    for (int sp = 0; sp < BK_N; sp++) for (int pose = 0; pose < 4; pose++) {
-        lib_begin();
-        rgb_t K = C3(26, 26, 32), body = K, wing = K, belly = K, head = K, beak = C3(30, 30, 30);
-        float tail = 0.2f;
-        if (sp == BK_ROOK) beak = C3(170, 170, 176);
-        if (sp == BK_JACKDAW) { body = wing = C3(50, 52, 58); head = C3(120, 124, 132); }
-        if (sp == BK_MAGPIE) { belly = C3(240, 240, 236); wing = C3(30, 50, 70); tail = 0.42f; }
-        if (sp == BK_JAY) { body = C3(70, 120, 210); wing = C3(60, 100, 200); belly = C3(230, 232, 236); head = C3(70, 120, 210); }
-        if (sp == BK_NUTCRACKER) { body = belly = head = C3(150, 150, 154); wing = K; }
-        if (sp == BK_RAVEN) tail = 0.28f;
-        P(M_ICO, 0.18f, 0.17f, 0.42f, 0, 0, 0, body);
-        PD(M_ICO, 0.15f, 0.1f, 0.3f, 0, -0.05f, 0.02f, belly);
-        P(M_ICO, 0.13f, 0.13f, 0.14f, 0, 0.06f, 0.22f, head);
-        if (sp == BK_JAY) PR(M_BOX, 0.03f, 0.1f, 0.06f, 0, 0.15f, 0.2f, 0, 0.6f, 0, head);
-        P(M_BOX, 0.04f, 0.04f, 0.12f, 0, 0.05f, 0.33f, beak);
-        PR(M_BOX, sp == BK_RAVEN ? 0.16f : 0.12f, 0.02f, tail, 0, 0.02f, -0.2f - tail * 0.5f, 0, -0.1f, 0, wing);
-        if (pose == 0) for (int s = -1; s <= 1; s += 2) PR(M_BOX, 0.03f, 0.09f, 0.32f, s * 0.09f, 0.02f, -0.05f, 0, 0, 0, wing);
-        else {
-            float rl = pose == 1 ? 0.7f : pose == 2 ? 0 : -0.5f;
-            for (int s = -1; s <= 1; s += 2) {
-                float c = cosf(rl), sn = sinf(rl);
-                PR(M_BOX, 0.46f, 0.02f, 0.2f, s * (0.08f + 0.23f * c), 0.23f * sn, 0, 0, 0, s * rl, wing);
-                if (sp == BK_MAGPIE) PD(M_BOX, 0.16f, 0.025f, 0.14f, s * (0.08f + 0.36f * c), 0.36f * sn, 0, 0 ? K : C3(240, 240, 236));
-            }
-        }
-        lib_end(P_BIRD);
-    }
-}
-
 // ---------- stores: 8 zones of 4 each, the walls and roof in the zone's own style, a neon sign in the zone's color in one of six shapes, bulbs along the front
 static float sg_yaw, sg_x, sg_y, sg_z;   // where the sign being drawn stands and the way it faces
 static void sg_seg(float u1, float v1, float u2, float v2, float th, rgb_t col) {   // one neon tube on the sign, from one point to another on its face

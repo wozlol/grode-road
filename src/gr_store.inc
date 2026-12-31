@@ -967,7 +967,7 @@ static int sell_ix(int r);
 static void bundle_key(uint16_t c) {
     if (bd_own) { if (c == K_O) tv_sort ^= 1; else if (c == K_ESC || c == K_M || c == K_V || c == K_ENTER) st_bundle = 0; return; }
     bool yes = c == K_ENTER || c == K_SPACE || c == K_V || c == K_B;
-    if (yes && bd_arm) { bd_arm = 0; if (bd_sell) bundle_sell(); else bundle_buy(); return; }
+    if (yes && bd_arm) { bd_arm = 0; if (bd_sell) bundle_sell(); else { int had = ncoll; bundle_buy(); if (ncoll > had && (st_lv == 1 || st_lv == 2) && st_sel[SIX] < st_rows() - 1) st_sel[SIX]++; } return; }
     if (yes) { Item *bi[NCOLL]; if (bundle_items(bi)) bd_arm = 1; else pop(bd_sell ? "Nothing to Sell" : "You Have All of These"); return; }
     if (c == K_O) tv_sort ^= 1;
     else if (c == K_ESC || c == K_M) st_bundle = 0;
@@ -1003,7 +1003,12 @@ static void store_key(uint16_t c) {
         else if (st_lv == 2) group_open(false, st_cat, sub_ty[*s]);
         else if (st_lv == 6) group_open(true, *s - 1, -1);
         else if (st_lv == 7) group_open(true, sl_cat, sl_ty[*s]);
-        else if (st_lv == 3) { Item *it[200]; sub_items(it); buy_now(it[*s]); }
+        else if (st_lv == 3) {   // then on to the next one down that can still be bought, so the same button buys again. At the end of the list it stays
+            Item *it[200], next; bool more = false; int had = ncoll; sub_items(it); bool pass = !for_sale(it[*s]);   // one you have, or that is gone, is passed over too
+            for (int i = *s + 1; i < n && !more; i++) if (for_sale(it[i])) { next = *it[i]; more = true; }
+            buy_now(it[*s]);
+            if ((ncoll > had || pass) && more) { int m = sub_items(it); for (int i = 0; i < m; i++) if (it[i]->type == next.type && it[i]->var == next.var && it[i]->uid == next.uid) { *s = i; break; } }   // prices move after a buy, so it is found again by what it is
+        }
         else { sell_sort(); sell_now_row(sell_ix(*s)); sell_sort(); if (*s >= nsell && nsell) *s = nsell - 1; }
         return;
     }

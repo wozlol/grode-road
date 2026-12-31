@@ -3,10 +3,12 @@
 // Ravens circle high on still air. Now and then a saucer gets them riled, and they all mob it.
 #define NBIRD 32
 enum { BS_GROUND, BS_FLY, BS_PERCH, BS_SOAR, BS_MOB, BS_BUDDY };
-typedef struct { v3 p, v, goal, ctr; float yaw, pitch, bank, flap, t, peck, roll, bold, want; uint8_t sp, st, on, perch, air; Obj *ride; uint32_t rideid; } Bird;   // roll: a tumble in the air, seconds left. bold: how near it lets the car come. ride: the animal whose back it sits on
+typedef struct { float ph, amp, gl, open, fan, leg, flare, flare_w, stand, cyc, hy, hp, hr, hyw, hpw, hrw, ht, hz, step, walk, fl, tflick, shake; uint8_t init, rest, hopping; } BAnim;   // its pose: ph where in the wing beat, amp how big the beat, gl gliding, open wings out, flare braking to land, h the head, ht until the next look
+typedef struct { BAnim a; v3 p, v, goal, ctr; float yaw, pitch, bank, go, t, peck, roll, bold, want; float hop; uint8_t sp, st, on, perch, air; Obj *ride; uint32_t rideid; } Bird;   // roll: a tumble in the air, seconds left. go: walking, seconds left. bold: how near it lets the car come. ride: the animal whose back it sits on
 static Bird bird[NBIRD];
 static float bird_spawn_t;
 static inline bool bird_flies(const Bird *b) { return b->st == BS_FLY || b->st == BS_SOAR || b->st == BS_MOB || (b->st == BS_BUDDY && b->air); }
+#include "gr_birdrig.inc"
 static float back_y(const Obj *o) {   // the top of an animal's back at size 1
     static float yy[P_ELEPHANT - P_COW + 1][NVAR]; int t = o->type, v = o->var % (lib_hi_nv[t] ? lib_hi_nv[t] : 1);
     if (!lib_hi_an[t] || !lib_hi_nv[t] || v >= NVAR || detail_level() == 0) return 0;
@@ -93,7 +95,6 @@ static void birds_flock(float x, float z) {   // a new group of one kind, on the
 #include "gr_anames.inc"
 #include "gr_buddy.inc"
 static void birds_update(float dt) {
-    if (lib_nv[P_BIRD] < BK_N * 4) return;
     int live = 0;
     for (int i = 0; i < NBIRD; i++) live += bird[i].on;
     bird_spawn_t -= dt;
@@ -128,33 +129,41 @@ static void birds_update(float dt) {
                 if (r < 0.14f) for (int k = 0; k < NBIRD && m < 0; k++) if (k != i && bird[k].on && bird[k].st == BS_GROUND && vlen(vsub(bird[k].p, b->p)) < 2.5f) m = k;
                 if (m >= 0) {   // a squabble: it hops at a neighbor, who hops off
                     Bird *q = &bird[m]; float a = atan2f(q->p.x - b->p.x, q->p.z - b->p.z);
-                    b->yaw = a; b->v = V3(sinf(a) * 1.6f, 1.6f, cosf(a) * 1.6f);
-                    q->yaw = a + PI_F; q->v = V3(sinf(a) * 2.6f, 2.4f, cosf(a) * 2.6f); q->t = -1.2f;
+                    b->want = a; b->v = V3(sinf(a) * 1.6f, 1.6f, cosf(a) * 1.6f); b->go = q->go = 0;
+                    q->want = a + PI_F; q->v = V3(sinf(a) * 2.6f, 2.4f, cosf(a) * 2.6f); q->t = -1.2f;
                 }
-                else if (r < 0.45f) b->peck = 0.5f;
-                else { float a = frange(0, 6.28f); if (cs < 1 && b->bold < 0.8f && d2 < 40 * 40 && d2 > 5 * 5) a = atan2f(-dp.x, -dp.z) + frange(-0.7f, 0.7f);   /* one that minds little comes to see what you are */ b->v = V3(sinf(a) * 1.4f, frand() < 0.4f ? 2.2f : 0, cosf(a) * 1.4f); b->yaw = a; }
+                else if (r < 0.45f) { b->peck = 0.5f; b->go = 0; }
+                else if (r < 0.6f) b->t = -frange(0.5f, 1.6f);   // stands and looks about
+                else { float a = b->yaw + frange(-1.2f, 1.2f); if (cs < 1 && b->bold < 0.8f && d2 < 40 * 40 && d2 > 5 * 5) a = atan2f(-dp.x, -dp.z) + frange(-0.7f, 0.7f);   /* one that minds little comes to see what you are */ b->want = a; b->go = frange(0.6f, 2.2f); b->t = -b->go - frange(0, 0.8f); if (b->want == 0) b->want = 0.01f; }
+            }
+            {   // rooks, ravens and jackdaws walk, magpies, jays and nutcrackers bounce along on both feet
+                float g0 = ground_h(b->p.x, b->p.z), sz = BK_SIZE[b->sp]; bool down = b->p.y <= g0 + 0.01f && b->v.y <= 0;
+                b->a.hopping = BLOOK[b->sp].hops || !down;
+                if (b->go > 0) {
+                    b->go -= dt;
+                    b->yaw = wrap_pi(b->yaw + clampf(wrap_pi(b->want - b->yaw) * 6, -5, 5) * dt);
+                    if (BLOOK[b->sp].hops) { if (down) { if ((b->hop -= dt) <= 0) { b->hop = frange(0.05f, 0.16f); b->v = V3(sinf(b->yaw) * 1.5f * sz, 1.25f, cosf(b->yaw) * 1.5f * sz); } else b->v.x = b->v.z = 0; } }
+                    else if (down) { float w = 0.75f * sz * fminf(1, b->go * 4); b->v.x = sinf(b->yaw) * w; b->v.z = cosf(b->yaw) * w; }
+                } else if (b->want != 0) { float d = wrap_pi(b->want - b->yaw); b->yaw = wrap_pi(b->yaw + clampf(d * 14, -11, 11) * dt); if (fabsf(d) < 0.05f) b->want = 0; }
+                if (b->go <= 0 && down) { b->v.x *= expf(-14 * dt); b->v.z *= expf(-14 * dt); }
             }
             b->v.y -= 9 * dt;
-            b->v.x *= expf(-4 * dt); b->v.z *= expf(-4 * dt);
             b->p = vadd(b->p, vmul(b->v, dt));
             { float g = ground_h(b->p.x, b->p.z); if (b->p.y < g) { b->p.y = g; b->v.y = 0; } }
-            b->pitch = b->peck > 0 ? -0.6f * sinf(b->peck * 12.6f) * (b->peck > 0.05f) : 0;
             break;
         case BS_PERCH:
-            b->pitch = 0;
             if (b->ride) {   // goes wherever the animal goes
                 Obj *o = b->ride;
                 if (o->id != b->rideid || !o->alive || flee_find(o) >= 0) { b->ride = NULL; bird_take_off(b, vsub(b->p, V3(0, 0, 1))); break; }
                 b->p = V3(o->x, o->y + back_y(o) * o->sc, o->z);
                 b->peck = fmaxf(0, b->peck - dt); if (frand() < dt * 0.25f) b->peck = 0.5f;
-                b->pitch = b->peck > 0 ? -0.6f * sinf(b->peck * 12.6f) : 0;
             }
             if (frand() < dt * 0.04f) bird_take_off(b, vadd(b->p, V3(frange(-1, 1), 0, frange(-1, 1))));
-            if (frand() < dt * 0.3f) b->yaw += frange(-1, 1);
+            if (frand() < dt * 0.2f) b->want = b->yaw + frange(-1.4f, 1.4f);   // shuffles round
+            if (b->want != 0) { float d = wrap_pi(b->want - b->yaw); b->yaw += clampf(d * 9, -7, 7) * dt; if (fabsf(d) < 0.03f) b->want = 0; }
             break;
         case BS_SOAR: {   // slow wide circles on still air
-            float w = 0.32f / BK_SIZE[b->sp];
-            float a = b->t * w;
+            float w = 0.32f / BK_SIZE[b->sp] * 1.25f, a = b->t * w;
             v3 tgt = vadd(b->ctr, V3(cosf(a) * 26, sinf(b->t * 0.2f) * 3, sinf(a) * 26));
             b->v = vmul(vsub(tgt, b->p), 1.5f);
             b->p = vadd(b->p, vmul(b->v, dt));
@@ -174,49 +183,46 @@ static void birds_update(float dt) {
             v3 to = vsub(b->goal, b->p);
             float hd = sqrtf(to.x * to.x + to.z * to.z);
             float cruise = fmaxf(ground_h(b->p.x, b->p.z), b->goal.y) + (hd > 30 ? 12 + (i % 5) * 1.5f : hd * 0.3f);
-            float sp = b->sp == BK_RAVEN ? 10 : 8.5f;
+            float sp = b->sp == BK_RAVEN ? 11 : b->sp <= BK_JACKDAW ? 10.5f : 8.5f;
+            if (!BLOOK[b->sp].hops ? 0 : hd > 14) cruise += b->a.rest ? -1.3f : 0.9f;   // magpies, jays and nutcrackers dip between bursts of beats
+            b->a.flare_w = hd < 7 ? clampf(1 - (hd - 1) / 6, 0, 1) : 0;   // rears back and beats hard to land softly
             v3 want = V3(to.x / (hd + 0.01f) * fminf(sp, hd * 1.2f + 1), (cruise - b->p.y) * 1.2f, to.z / (hd + 0.01f) * fminf(sp, hd * 1.2f + 1));
-            want.x += sinf(b->t * 1.3f + i) * 1.2f; want.z += cosf(b->t * 1.1f + i * 2) * 1.2f;   // a loose flock, never in step
+            { float q = 1.2f * fminf(1, hd / 12); want.x += sinf(b->t * 1.3f + i) * q; want.z += cosf(b->t * 1.1f + i * 2) * q; }   // a loose flock, never in step
             b->v = vadd(b->v, vmul(vsub(want, b->v), fminf(1, dt * 2.2f)));
             b->p = vadd(b->p, vmul(b->v, dt));
-            if (hd < 1.2f && fabsf(b->p.y - b->goal.y) < 0.8f) { b->p = b->goal; b->v = V3(0, 0, 0); b->st = b->perch ? BS_PERCH : BS_GROUND; b->t = 0; }
+            if (hd < 0.28f && fabsf(b->p.y - b->goal.y) < 0.28f) { b->want = b->go = 0; b->v = V3(0, 0, 0); b->st = b->perch ? BS_PERCH : BS_GROUND; b->t = 0; }
             if (hd > 25 && b->roll <= 0 && (b->sp == BK_RAVEN || b->sp == BK_JACKDAW) && frand() < dt * 0.12f) b->roll = 0.9f;   // a tumble in the air, for fun
             if (b->t > 30) b->on = 0;
             break;
         }
         }
         wings:
-        if (bird_flies(b)) {
-            float hv = sqrtf(b->v.x * b->v.x + b->v.z * b->v.z);
-            if (hv > 0.3f) {
-                float ny = atan2f(b->v.x, b->v.z), dy = wrap_pi(ny - b->yaw);
-                b->yaw += dy * fminf(1, dt * 5);
-                b->bank += (clampf(-dy * 2, -0.7f, 0.7f) - b->bank) * fminf(1, dt * 4);
-            }
-            b->pitch = clampf(atan2f(b->v.y, hv + 0.1f) * 0.6f, -0.5f, 0.5f);
-            bool glide = b->st == BS_SOAR || (b->v.y < -1.2f && (b->st == BS_FLY || b->st == BS_BUDDY));
-            b->flap += dt * (glide ? 0.6f : (b->sp == BK_RAVEN ? 5.0f : 7.0f));
-        } else b->bank = 0;
+        bird_anim(b, dt);
     }
     if (scare_t > 0) scare_t -= dt;
 }
 static void birds_draw(void) {
-    if (lib_nv[P_BIRD] < BK_N * 4) return;
+    static const char *bt; static int bi; if (!bi) { bi = 1; bt = getenv("GR_BIRDPOSE"); }
+    if (bt) {   // test: "kind,mode,turn": twelve birds in rows in front of the view, one beat from left to right. mode 0 cruising, 1 climbing, 2 gliding, 3 landing, 4 standing, 5 walking, 6 every kind
+        int kind = 0, mode = 0; float turn = 90; sscanf(bt, "%d,%d,%f", &kind, &mode, &turn);
+        tx_skip = true;
+        for (int k = 0; k < 12; k++) {
+            Bird t; memset(&t, 0, sizeof t); t.sp = (uint8_t)(mode == 6 ? k % BK_N : kind); BAnim *A = &t.a; A->init = 1; A->ph = k / 12.0f; A->open = 1; A->amp = 0.62f; A->fan = 0.15f; t.st = BS_FLY; t.v = V3(0, 0, 9);
+            if (mode == 1) { A->amp = 1; t.pitch = 0.35f; A->fan = 0.4f; } if (mode == 2) { A->gl = 1; A->fan = k / 12.0f; t.bank = (k - 6) * 0.08f; } if (mode == 3) { A->amp = 1; A->flare = 1; A->fan = 1; A->leg = 1; t.pitch = 0.75f; }
+            if (mode == 4 || mode == 5 || (mode == 6 && k > 5)) { A->open = 0; A->stand = A->leg = 1; t.st = BS_GROUND; t.v = V3(0, 0, 0); t.pitch = BLOOK[t.sp].stand; A->hp = -t.pitch * 0.85f; if (mode != 5) A->hy = (k % 4 - 1.5f) * 0.6f; else { A->walk = 1; A->step = k / 12.0f; } }
+            v3 c = V3((k % 4 - 1.5f) * 1.9f, (1 - k / 4) * 1.45f + 1.0f, 6.4f);
+            t.p = vadd(cam_p, V3(camR[0] * c.x + camR[3] * c.y + camR[6] * c.z, camR[1] * c.x + camR[4] * c.y + camR[7] * c.z - 0.2f, camR[2] * c.x + camR[5] * c.y + camR[8] * c.z));
+            t.yaw = atan2f(camR[6], camR[8]) + turn * PI_F / 180; bird_draw(&t, 6);
+        }
+        tx_skip = false; return;
+    }
     tx_skip = true;
     for (int i = 0; i < NBIRD; i++) {
         Bird *b = &bird[i];
         if (!b->on) continue;
         float z;
         if (!sphere_visible(b->p, 1, &z) || z > 170) continue;
-        int pose = 0;
-        if (bird_flies(b)) {
-            float ph = fmodf(b->flap, 1);
-            pose = (b->st == BS_SOAR || (b->st == BS_FLY && b->v.y < -1.2f)) ? 2 : ph < 0.25f ? 1 : ph < 0.5f ? 2 : ph < 0.75f ? 3 : 2;
-        }
-        const Model *md = &lib[P_BIRD][b->sp * 4 + pose];
-        float W[9];
-        rot_ypr(b->yaw, b->pitch, b->bank + (b->roll > 0 ? 2 * PI_F * smooth01(1 - b->roll / 0.9f) : 0), W);
-        draw_model(md->p, md->n, W, vadd(b->p, V3(0, 0.12f, 0)), BK_SIZE[b->sp] * 1.3f, z, 0, false);
+        bird_draw(b, z);
     }
     tx_skip = false;
 }

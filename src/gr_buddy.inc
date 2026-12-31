@@ -108,7 +108,6 @@ static void buddy_update(float dt) {
             } else b->p = bud_seat(s);
             b->v = pc.vel; b->air = spat && bud_lead == s && fmodf(w, 0.9f) < 0.3f;   // wings out to look big
             b->peck = fmaxf(0, b->peck - dt);
-            b->pitch = b->peck > 0 ? -0.6f * sinf(b->peck * 12.6f) : 0;
             float face = spat ? atan2f(o->p.x - b->p.x, o->p.z - b->p.z) : b->want;
             b->yaw += clampf(wrap_pi(face - b->yaw) * 8, -9, 9) * dt;
             if (bud[s].hop <= 0) {
@@ -141,11 +140,12 @@ static void buddy_update(float dt) {
         }
         float g = ground_h(tgt.x, tgt.z) + 1.0f; if (!down && tgt.y < g) tgt.y = g;
         v3 to = vsub(tgt, b->p); float d = vlen(to), top = 38;
+        if (down) b->a.flare_w = clampf(1 - (d - 0.6f) / 4, 0, 1);
         v3 want = vadd(pc.vel, vmul(to, down ? fminf(3.0f, 7 / (d + 0.1f)) : fminf(1.7f, 13 / (d + 0.1f))));
         float l = vlen(want); if (l > top) want = vmul(want, top / l);
         b->v = vadd(b->v, vmul(vsub(want, b->v), fminf(1, dt * (spat ? 6 : 4))));
         b->p = vadd(b->p, vmul(b->v, dt));
-        if (down && d < 0.35f) { bud[s].on_car = true; b->air = 0; bud[s].hop = frange(0.6f, 2); bud[s].ht = 0; b->want = pc.yaw + PI_F; b->bank = 0; }
+        if (down && d < 0.35f) { bud[s].on_car = true; b->air = 0; bud[s].hop = frange(0.6f, 2); bud[s].ht = 0; b->want = pc.yaw + PI_F; }
         static int lg = -1; if (lg < 0) lg = getenv("GR_BUDLOG") != NULL;
         if (lg && fmodf(game_t, 1) < dt) SDL_Log("bud %d %s air %d d %.1f spat %.1f", s, bud[s].nm, b->air, vlen(vsub(b->p, pc.p)), bud_spat);
     }
