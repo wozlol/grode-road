@@ -549,17 +549,19 @@ static GLuint gl_tex(void) {
 }
 static float line_w = 1;
 static void gl_setup(void) {
-    prog_c = gl_program(VS_C, FS_C);
-    prog_t = gl_program(VS_T, FS_T);
-    u_sc_c = glGetUniformLocation(prog_c, "u_sc");
+    glGenBuffers(1, &vbo);
+    tex_bg = gl_tex();
+    prog_t = gl_program(VS_T, FS_T);   // the canvas first, so Loading shows while the rest is made
     u_tex = glGetUniformLocation(prog_t, "u_tex");
+    load_step(2);
+    prog_c = gl_program(VS_C, FS_C);
+    u_sc_c = glGetUniformLocation(prog_c, "u_sc");
     prog_g = gl_program(VS_T, FS_G);
     prog_x = gl_program(VS_X, FS_X);
     u_sc_x = glGetUniformLocation(prog_x, "u_sc"); u_k_x = glGetUniformLocation(prog_x, "u_k");
     u_tex_g = glGetUniformLocation(prog_g, "u_tex"); u_px_g = glGetUniformLocation(prog_g, "u_px");
-    glGenBuffers(1, &vbo);
-    tex_bg = gl_tex();
     tex_ov = gl_tex();
+    load_step(10);
     prog_a = gl_program(VS_A, FS_A);
     u_sc_a = glGetUniformLocation(prog_a, "u_sc"); u_tex_a = glGetUniformLocation(prog_a, "u_tex"); u_col_a = glGetUniformLocation(prog_a, "u_col");
     prog_p = gl_program(VS_T, FS_P);
@@ -574,6 +576,7 @@ static void gl_setup(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, SG_W, SG_H * SG_N, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, NULL);
+    load_step(18);
     prog_d = gl_program(VS_T, FS_D); u_tex_d = glGetUniformLocation(prog_d, "u_tex"); u_p_d = glGetUniformLocation(prog_d, "u_p");
     prog_b = gl_program(VS_T, FS_B); u_tex_b = glGetUniformLocation(prog_b, "u_tex"); u_p_b = glGetUniformLocation(prog_b, "u_p");
     u_glow_p = glGetUniformLocation(prog_p, "u_glow"); u_q_p = glGetUniformLocation(prog_p, "u_q");
@@ -621,6 +624,39 @@ static void draw_canvas(GLuint t, const uint16_t *px, bool smooth) {
     glDrawArrays(GL_TRIANGLES, 0, 6);
     (void)q;
 }
+#ifndef __EMSCRIPTEN__
+static SDL_Window *win;
+// Loading: the name, the word and a bar that fills, drawn at once and again as each part of the start is done.
+static void load_step(int pct) {
+    static Uint64 t0, last; static int shown = -1;
+    Uint64 now = SDL_GetPerformanceCounter(), fq = SDL_GetPerformanceFrequency();
+    if (!t0) t0 = now;
+    if (shown >= 0 && pct < 100 && (now - last) * 1000 / fq < 30) return;   // no more often than the eye needs
+    last = now; shown = pct;
+    SDL_Log("loading %d%%, %d ms", pct, (int)((now - t0) * 1000 / fq));
+    if (!F0) { F0 = a11_font_get(0, true); F1 = a11_font_get(1, true); F3 = a11_font_get(3, true); }
+    memset(fb, 0, (size_t)RW * RH * 2);
+    int bw = 160, x0 = RW / 2 - bw / 2, y0 = 138;
+    text_c(F3, "GRODE ROAD", RW / 2, 82, rgb565(255, 190, 60));
+    text_c(F0, "Loading", RW / 2, 120, rgb565(200, 230, 255));
+    fill_rect(x0 - 2, y0 - 2, x0 + bw + 2, y0 + 10, rgb565(90, 110, 130));
+    fill_rect(x0 - 1, y0 - 1, x0 + bw + 1, y0 + 9, rgb565(10, 14, 24));
+    aero_bar(x0, y0, x0 + bw * pct / 100, y0 + 8);
+    glViewport(0, 0, scr_w, scr_h);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    draw_canvas(tex_bg, fb, false);
+    const char *ls = getenv("GR_LOADSHOT");   // test: save the Loading picture at this percent and stop
+    if (ls && pct >= atoi(ls) && getenv("GR_SHOT")) {
+        uint8_t *px = malloc((size_t)scr_w * scr_h * 4); FILE *f = fopen(getenv("GR_SHOT"), "wb");
+        glReadPixels(0, 0, scr_w, scr_h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        if (f) { fprintf(f, "P6 %d %d 255\n", scr_w, scr_h); for (int y = scr_h - 1; y >= 0; y--) for (int x = 0; x < scr_w; x++) fwrite(px + (y * scr_w + x) * 4, 1, 3, f); fclose(f); }
+        exit(0);
+    }
+    SDL_GL_SwapWindow(win);
+    SDL_PumpEvents();
+}
+#endif
 // Photo faces: x y depth and w like the textured faces, then the place in the photo sheet, a tint and how much haze.
 typedef struct { float x, y, z, w, u, v; uint8_t r, g, b, a; } PHV;
 static PHV *phv;
@@ -2085,6 +2121,9 @@ static void main_step(void) {
     gl_present();
     Uint64 ts = SDL_GetPerformanceCounter();
     SDL_GL_SwapWindow(win);
+#ifdef __EMSCRIPTEN__
+    static bool told; if (!told) { told = true; emscripten_run_script("grReady()"); }   // the first picture is up: the page takes its Loading away
+#endif
     present_ms += (double)(ts - tp) * 1000.0 / fq;
     swap_ms += (double)(SDL_GetPerformanceCounter() - ts) * 1000.0 / fq;
     meter_frames++;
@@ -2147,19 +2186,20 @@ int main(int argc, char **argv) {
 #ifndef __EMSCRIPTEN__
     if (!gl_load()) return 1;
 #endif
-    SDL_GL_SetSwapInterval(getenv("GR_VSYNC") ? atoi(getenv("GR_VSYNC")) : 1);
+    SDL_GL_SetSwapInterval(0);   // Loading never waits for the screen
     SDL_GL_GetDrawableSize(win, &scr_w, &scr_h);
     RH = 240;
     RW = (int)lrintf(240.0f * scr_w / scr_h) & ~1;
     if (RW < RW_MIN) RW = RW_MIN;
     if (RW > RW_MAX) RW = RW_MAX;
     SDL_ShowCursor(SDL_DISABLE);
-    gl_setup();
-    for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
     fb_a = calloc((size_t)RW_MAX * RH, 2);   // room for the widest window, the browser page can change shape
     bg_buf = calloc((size_t)RW_MAX * RH, 2);
     fb = fb_a;
+    gl_setup();
+    for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
     game_init();
+    SDL_GL_SetSwapInterval(getenv("GR_VSYNC") ? atoi(getenv("GR_VSYNC")) : 1);
     ctrl_load();
     SDL_Log("screen %dx%d, canvas %dx%d, %s", scr_w, scr_h, RW, RH, pad ? SDL_GameControllerName(pad) : "no game pad");
     if (getenv("GR_SHOT")) {

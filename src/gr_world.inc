@@ -902,6 +902,7 @@ static void build_props(void) {
         P(M_BOX, 3, 2.6f, 0.3f, 0, 1.3f, d * 0.5f + 0.1f, C3(60, 50, 40))->role = 3 | RL_DARK;
         lib_end(P_BLDG);
     }
+    load_step(22);
     build_district_bldgs();
     for (int v = 0; v < NVAR; v++) {   // houses: one or two floors, steep or low roofs, porches, garages, chimneys
         lib_begin();
@@ -1009,10 +1010,13 @@ static void build_props(void) {
     }
     lib_begin(); P(M_ICO, 1.0f, 0.8f, 1.0f, 0, 0.4f, 0, C3(150, 120, 70)); lib_end(P_TUMBLE);
     lib_begin(); P(M_BOX, 1.2f, 0.7f, 0.8f, 0, 0.35f, 0, C3(120, 76, 40)); P(M_BOX, 1.24f, 0.3f, 0.84f, 0, 0.82f, 0, C3(220, 180, 60)); PD(M_BOX, 0.2f, 0.2f, 0.05f, 0, 0.65f, 0.42f, C3(40, 40, 40)); lib_end(P_LOOT);
+    load_step(23);
     build_ramps();
     build_bridges();
     build_hi();   // last, once every built look is made
+    load_step(91);
     build_car_free();
+    load_step(92);
     build_bldg_free();
 }
 

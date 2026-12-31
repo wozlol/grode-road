@@ -18,14 +18,22 @@ body.touch #keys { display: none; }
 @media (orientation: portrait) { body.touch #turn { display: flex; } }
 canvas { display: block; image-rendering: auto; outline: none; touch-action: none; }
 #keys { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; }
+#load { position: absolute; inset: 0; background: #000; color: #cdf; font-size: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 20px; }
+#load b { color: #fb4; font-size: 34px; letter-spacing: 4px; }
+#load i { display: block; width: 220px; height: 10px; border: 1px solid #678; border-radius: 6px; overflow: hidden; }
+#load i::before { content: ''; display: block; width: 35%; height: 100%; border-radius: 6px; background: linear-gradient(#def, #48c 50%, #26a); animation: slide 1.3s ease-in-out infinite alternate; }
+@keyframes slide { from { transform: translateX(0); } to { transform: translateX(186%); } }
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="load"><b>GRODE ROAD</b><span id="loadtext">Loading</span><i id="loadbar"></i></div>
 <div id="turn">Turn your phone sideways to play.</div>
 <div id="keys">Arrows or WASD drive, Space rocket, Shift handbrake, Caps cruise, F or Y fly, Enter and \ fly up and down, - and = view, H HUD, Tab map, Esc menu. A game pad works too. Change any button in Controls.</div>
 <script>
-var Module = { canvas: document.getElementById('canvas') };
+var Module = { canvas: document.getElementById('canvas'), onAbort: loadFail };
+function grReady() { var l = document.getElementById('load'); if (l) l.remove(); }   // the game calls this once its first picture is up
+function loadFail() { var t = document.getElementById('loadtext'); if (t) { t.textContent = 'The game could not load. Reload the page to try again.'; document.getElementById('loadbar').remove(); } }
 window.addEventListener('keydown', function (e) { if ([32, 37, 38, 39, 40, 9].indexOf(e.keyCode) >= 0) e.preventDefault(); });
 document.getElementById('canvas').focus();
 // A phone or tablet: the game shows its touch buttons, the key list goes and the canvas fills the screen inside the notch.

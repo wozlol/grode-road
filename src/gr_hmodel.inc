@@ -182,6 +182,7 @@ static MPart *hm_parts(const HPart *h, int n, float sx, float sy, float sz) {   
 static int hk_keep(int t) { return t == P_BARN || t == P_SILO || t == P_WTOWER || t == P_WINDMILL ? 3 : 0; }
 static void build_hi(void) {
     for (unsigned ki = 0; ki < sizeof HKIND / sizeof HKIND[0]; ki++) {
+        load_step(24 + (int)(ki < 17 ? ki : 17) * 66 / 17);   // the 17 animals come first and take the most time
         int type = HKIND[ki].t, ids[64], n = 0;
         for (int i = 0; i < NHMODEL && n < 64; i++) if (!strcmp(HMODELS[i].kind, HKIND[ki].k)) ids[n++] = i;
         if (!n || !lib_nv[type]) continue;

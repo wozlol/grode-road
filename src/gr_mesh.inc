@@ -447,6 +447,11 @@ typedef struct { MPart p[16]; MPart *fp; uint8_t n, fn, livery; float hl, hw, hh
 static CarFree car_free[V_KINDS][CAR_FREE_MAX];
 static uint8_t car_free_n[V_KINDS];
 static uint8_t veh_look;
+#if defined(SDLGL) && !defined(__EMSCRIPTEN__)
+static void load_step(int pct);   // the Loading picture while the game gets ready, in gr_sdl.inc
+#else
+#define load_step(pct) ((void)0)   // the web page shows its own
+#endif
 static void build_car_free(void);
 static void build_bldg_free(void);
 

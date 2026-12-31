@@ -427,9 +427,11 @@ static void progress_load(void) {   // everything saved: the World page, tuning,
 }
 static void game_init(void) {
     F0 = a11_font_get(0, true); F1 = a11_font_get(1, true); F3 = a11_font_get(3, true);
+    load_step(21);
     meshes_init();
     lib_store = xalloc(sizeof(MPart) * LIB_CAP);
     build_props();
+    load_step(95);
     chest_model = lib[P_LOOT][0];
     coll_load();
     mset(star_parts, 6);   // the gold star high over the treasure: three crossed spikes and a bright middle
@@ -457,7 +459,9 @@ static void game_init(void) {
     place_on_road(pc.p.x, pc.p.z, 0);
     if (have_spot) { chunks_update(spot_p.x, spot_p.z, 1000); spot_place(); }   // the garage shows the car where it was left
     player_W(pc.W);
+    load_step(97);
     chunks_update(pc.p.x, pc.p.z, 1000);
+    load_step(100);
     state = ST_TITLE;
 }
 
