@@ -1,6 +1,6 @@
 # Model Credits
 
-The animals and objects seen up close at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.
+The animals, objects and many of the cars and buildings at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.
 
 ## Creative Commons Attribution 3.0
 
@@ -8,25 +8,57 @@ These are used under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). E
 
 - Acacia by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0j86RMO4kQC
 - African wild dog by Poly by Google, CC-BY 3.0, https://poly.pizza/m/fOTaXMg2WXE
+- Ambulance by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8NOFImgkI5N
+- Ambulance by Poly by Google, CC-BY 3.0, https://poly.pizza/m/beDwEv9UB7x
+- Bakery by Poly by Google, CC-BY 3.0, https://poly.pizza/m/6BGhNQlUzRR
+- Barn by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0QTh_KUZRYE
+- Barn by Poly by Google, CC-BY 3.0, https://poly.pizza/m/9QaU_A9Ac88
+- Barrel by Poly by Google, CC-BY 3.0, https://poly.pizza/m/22QmtJi62zQ
+- Barrel cactus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/5-hrumGDq1K
 - Beagle by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0BnDT3T1wTE
 - Beagle by madtrollstudio, CC-BY 3.0, https://poly.pizza/m/AT956DeiRX
 - Bear by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0PXWfxfb0Hu
 - Bear by Poly by Google, CC-BY 3.0, https://poly.pizza/m/a4hZyH8vVph
 - Black bear by Poly by Google, CC-BY 3.0, https://poly.pizza/m/56ym_pyVnel
+- Blue\u002FWhite Beach Umbrella by S. Paul Michael, CC-BY 3.0, https://poly.pizza/m/1BLLDjRdxoa
 - Boar by Poly by Google, CC-BY 3.0, https://poly.pizza/m/57fSWum6F1P
+- Boat by Poly by Google, CC-BY 3.0, https://poly.pizza/m/e02dSDtIoo1
+- Boulder by Poly by Google, CC-BY 3.0, https://poly.pizza/m/3jql0qtape-
+- Building by Poly by Google, CC-BY 3.0, https://poly.pizza/m/fuAgJluDLwx
+- Bus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/4CPpvEmrMoF
+- Bus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/9Rj7a89ypPQ
+- Bus by jeremy, CC-BY 3.0, https://poly.pizza/m/bsvS0E1eo4R
+- Cabin by Poly by Google, CC-BY 3.0, https://poly.pizza/m/1GpgtI-C05M
+- Cabin by Poly by Google, CC-BY 3.0, https://poly.pizza/m/5xli1AZx7tL
+- Cabin by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dTSrDa0oz0a
+- Cactus by Anna M, CC-BY 3.0, https://poly.pizza/m/6qrk3l7aXC7
+- Cactus by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/fu1amh1xdGK
 - Cactus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/1_3Ur2-LAs8
+- Cactus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/9UCcl_W0Xq3
+- Cactus by jeremy, CC-BY 3.0, https://poly.pizza/m/fr1vXosiRgr
 - Camel by Poly by Google, CC-BY 3.0, https://poly.pizza/m/57i2bNkXblU
 - Camel by Poly by Google, CC-BY 3.0, https://poly.pizza/m/7XeLogrxLad
 - Camel by Poly by Google, CC-BY 3.0, https://poly.pizza/m/cyuwV4fg0B1
 - Camel by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dDiBJRKP5ux
+- Canoe by Poly by Google, CC-BY 3.0, https://poly.pizza/m/9WWwpqIkuc-
+- Car by Poly by Google, CC-BY 3.0, https://poly.pizza/m/75h3mi6uHuC
+- Cargo Truck by J-Toastie, CC-BY 3.0, https://poly.pizza/m/Fy3WI3uXNQ
 - Cat by Poly by Google, CC-BY 3.0, https://poly.pizza/m/6dM1J6f6pm9
+- Chalet by Poly by Google, CC-BY 3.0, https://poly.pizza/m/6ufSK2nQBc6
+- Cinema by Poly by Google, CC-BY 3.0, https://poly.pizza/m/c-5balfj4bu
+- Coconut palm tree by Poly by Google, CC-BY 3.0, https://poly.pizza/m/bXUTyfiwqBb
+- Cone by J-Toastie, CC-BY 3.0, https://poly.pizza/m/WoXpAJT0oD
+- Convertible by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dggOiBLYyuR
 - Corgi by madtrollstudio, CC-BY 3.0, https://poly.pizza/m/2neHxHTY3t
 - Cottontail rabbit by Poly by Google, CC-BY 3.0, https://poly.pizza/m/3vvONbRCuEF
 - Cow by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0OToIgkcVM7
 - Cow by Poly by Google, CC-BY 3.0, https://poly.pizza/m/4w-_VbcSECP
+- Dark\u002FLight Blue Beach Umbrella by S. Paul Michael, CC-BY 3.0, https://poly.pizza/m/6x1EOUoapv3
 - Deer by Pixel, CC-BY 3.0, https://poly.pizza/m/gSnNhVBbwg
 - Deer by Poly by Google, CC-BY 3.0, https://poly.pizza/m/fUo4AIcd8XR
+- Desert boulder by Leigh Garland, CC-BY 3.0, https://poly.pizza/m/dJvxGOx16m0
 - Dingus the cat by alwayshasbean, CC-BY 3.0, https://poly.pizza/m/4dXgbKLHD9
+- Distant Building 03 by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/7zyZfQrt3ZP
 - Dog by Poly by Google, CC-BY 3.0, https://poly.pizza/m/4ioK8LxVtuP
 - Dog by Poly by Google, CC-BY 3.0, https://poly.pizza/m/83Ha6EKTaOv
 - Dog by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8xnrovrzfAe
@@ -34,12 +66,21 @@ These are used under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). E
 - Dog by Poly by Google, CC-BY 3.0, https://poly.pizza/m/eDmSVe4TKwF
 - Dumpster by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/8s2mfCSvF6t
 - Dumpster by KolosStudios, CC-BY 3.0, https://poly.pizza/m/ASkP8wjEGs
+- Dumpster by Poly by Google, CC-BY 3.0, https://poly.pizza/m/3F0yCeWeTZP
 - Elephant by Poly by Google, CC-BY 3.0, https://poly.pizza/m/a27MA0rXyyj
 - Elephant by Poly by Google, CC-BY 3.0, https://poly.pizza/m/cx0-TiCjDOx
 - Elephant by elkiotbear, CC-BY 3.0, https://poly.pizza/m/3AfO8NwcxD
 - Elephant by jeremy, CC-BY 3.0, https://poly.pizza/m/9J-cG39KYFC
+- Elm tree by Poly by Google, CC-BY 3.0, https://poly.pizza/m/68OOL4zL6Co
 - Emu by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dVhJSddeK67
 - Fall Tree V1 by Danni Bittman, CC-BY 3.0, https://poly.pizza/m/0rx_H4qbwBp
+- Farm by Poly by Google, CC-BY 3.0, https://poly.pizza/m/5GDbUJV2vQb
+- Farm by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8n7KSxtET9J
+- Farm house by Poly by Google, CC-BY 3.0, https://poly.pizza/m/bHyQe5jzdiQ
+- Fire Engine by J-Toastie, CC-BY 3.0, https://poly.pizza/m/P4XkeNmBLj
+- Fire Hydrant by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0unWL7hBRn9
+- Fire Truck by Ivan Klus, CC-BY 3.0, https://poly.pizza/m/7iHJ519SwxG
+- Generic Van by PuKkBuMXDD, CC-BY 3.0, https://poly.pizza/m/BbRojf2v3H
 - German Shepard by Quaternius, CC-BY 3.0, https://poly.pizza/m/Hssa6NPc6W
 - Giraffe by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0VkNrGSGXOO
 - Giraffe by Poly by Google, CC-BY 3.0, https://poly.pizza/m/80w8kwQU0QH
@@ -48,78 +89,275 @@ These are used under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). E
 - Goat by Poly by Google, CC-BY 3.0, https://poly.pizza/m/d7dImmjtF8E
 - Golden Retriever by Google Data Arts Team, CC-BY 3.0, https://poly.pizza/m/uagQuq53NB
 - Great Dane by toofball, CC-BY 3.0, https://poly.pizza/m/PRUAHHSh9w
+- Green Cactus by Daniel Melchior, CC-BY 3.0, https://poly.pizza/m/2Kng1KnfMEc
 - Greyhound by Pat Siefring, CC-BY 3.0, https://poly.pizza/m/eO3-2e_AkxH
 - Horse by Poly by Google, CC-BY 3.0, https://poly.pizza/m/2csviMCmO46
 - Horse by Poly by Google, CC-BY 3.0, https://poly.pizza/m/5ocnVSh_ZF-
 - Horse by Poly by Google, CC-BY 3.0, https://poly.pizza/m/f0_m8hH9BI9
+- House by Pixel, CC-BY 3.0, https://poly.pizza/m/fdaqERLQCc
+- House by Poly by Google, CC-BY 3.0, https://poly.pizza/m/75V_MLvKMqM
+- House by burunduk, CC-BY 3.0, https://poly.pizza/m/xa9HeFAahI
+- House with driveway by Poly by Google, CC-BY 3.0, https://poly.pizza/m/bnZkUs4qEdG
+- Hut by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/3OlnbRfwPLc
+- Hut by Pixel, CC-BY 3.0, https://poly.pizza/m/oZDPz5saXE
+- Hut by Poly by Google, CC-BY 3.0, https://poly.pizza/m/5KNeQg_znOu
 - Hydrant by Jason Wilhelm, CC-BY 3.0, https://poly.pizza/m/2VLGEGO1HFI
+- Hydrant by Zsky, CC-BY 3.0, https://poly.pizza/m/EzcO4t5S6O
 - Kitten by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dBJgGEu5bHW
-- Lady palm tree by Poly by Google, CC-BY 3.0, https://poly.pizza/m/e0AbYA90ux5
+- Lifeguard Tower by Daniel Doran, CC-BY 3.0, https://poly.pizza/m/eTXK45QuLQT
 - Lizard by madtrollstudio, CC-BY 3.0, https://poly.pizza/m/0z3NJc5zAE
+- Log Cabin by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/et0OmFeZVkb
+- Log cabin by Poly by Google, CC-BY 3.0, https://poly.pizza/m/f7uccD5iyz0
 - Low Poly Pug Standing by Jordan Diamante (djiordhan), CC-BY 3.0, https://poly.pizza/m/bDun17PdS_0
+- Mail Box by Zsky, CC-BY 3.0, https://poly.pizza/m/VlxwPqpKSZ
+- Mailbox by J-Toastie, CC-BY 3.0, https://poly.pizza/m/9gbHlg1IlY
 - Mailbox by Poly by Google, CC-BY 3.0, https://poly.pizza/m/5S86YsVBun8
+- Montreal Bus by Nick Ladd, CC-BY 3.0, https://poly.pizza/m/fFCCghvRImG
+- Oil Drum by Zsky, CC-BY 3.0, https://poly.pizza/m/TLsXd9efLC
 - Ostrich by Poly by Google, CC-BY 3.0, https://poly.pizza/m/1LtIviy4khn
+- Palm Tree by Alex Safayan, CC-BY 3.0, https://poly.pizza/m/3vvQFrjtYWb
+- Palm tree by Poly by Google, CC-BY 3.0, https://poly.pizza/m/2RUnO1Yi99P
+- Palm tree by jeremy, CC-BY 3.0, https://poly.pizza/m/bjGeBbKhAVN
+- Parasol by Zsky, CC-BY 3.0, https://poly.pizza/m/FLEbO2jluO
 - Pig by Poly by Google, CC-BY 3.0, https://poly.pizza/m/6XC3XssJIU_
 - Pig by Poly by Google, CC-BY 3.0, https://poly.pizza/m/brcb6xLELnz
+- Pine Tree by Chris Lee, CC-BY 3.0, https://poly.pizza/m/7y-42gTB94n
 - Pine Tree by Danni Bittman, CC-BY 3.0, https://poly.pizza/m/2Qo-fmVKuSG
+- Pine Tree with Snow by Chris Lee, CC-BY 3.0, https://poly.pizza/m/3pWKPFASEn-
+- Pine tree by Poly by Google, CC-BY 3.0, https://poly.pizza/m/7rTNpk6j01O
+- Pine tree by Poly by Google, CC-BY 3.0, https://poly.pizza/m/fCT73jIf5jN
+- Pipe organ cactus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8rSaubjT4uM
+- Plant - White Pot by Jakers_H, CC-BY 3.0, https://poly.pizza/m/7ig0HcyfT93
+- Planter & Bushes by J-Toastie, CC-BY 3.0, https://poly.pizza/m/wn85Xr9lM3
+- Police car by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0-j0ksmXXtz
+- Police car by jeremy, CC-BY 3.0, https://poly.pizza/m/3oBDp9Z3OFH
 - Poodle by Poly by Google, CC-BY 3.0, https://poly.pizza/m/eQmBaLcGbbE
 - Poodle by jeremy, CC-BY 3.0, https://poly.pizza/m/2ig2NlSneau
+- Prickly pear cactus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/47Af27jQemx
 - Pug by Smirnoff Alexander, CC-BY 3.0, https://poly.pizza/m/3nFZQW8yojl
 - Puppy by Poly by Google, CC-BY 3.0, https://poly.pizza/m/3nFLBC3aXen
+- RV by madtrollstudio, CC-BY 3.0, https://poly.pizza/m/zrqfTP5xNh
 - Rabbit by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8_ZF1ZGRpk5
 - Rabbit by Poly by Google, CC-BY 3.0, https://poly.pizza/m/9OBTRVYUSmt
 - Rabbit by Sherkiz, CC-BY 3.0, https://poly.pizza/m/Km89u3twcR
 - Ram by Poly by Google, CC-BY 3.0, https://poly.pizza/m/fm86jjk4m7D
+- Red Car by J-Toastie, CC-BY 3.0, https://poly.pizza/m/dVLJ5CjB0h
+- Rock Small by J-Toastie, CC-BY 3.0, https://poly.pizza/m/4FHNRpc8qH
+- Rock by J-Toastie, CC-BY 3.0, https://poly.pizza/m/V7cYy0T56b
+- Rock by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dmRuyy1VXEv
+- Sailboat by Poly by Google, CC-BY 3.0, https://poly.pizza/m/6okvxHsSdzO
+- Sailboat by Poly by Google, CC-BY 3.0, https://poly.pizza/m/7AOnch2wREC
+- Sailboat by jeremy, CC-BY 3.0, https://poly.pizza/m/5u49Hzbo5WH
 - Salamander by Poly by Google, CC-BY 3.0, https://poly.pizza/m/eqjMAgmr-pM
+- Schoolbus by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8xacyNqdJ3t
 - Sheep by Pixel, CC-BY 3.0, https://poly.pizza/m/8jHkcfv4tH
 - Sheep by Poly by Google, CC-BY 3.0, https://poly.pizza/m/49Y7E6vhRxL
 - Sheep by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dXBMV4AY2DL
 - Shiba Inu by Pat Siefring, CC-BY 3.0, https://poly.pizza/m/1sr1MDt9db5
 - Shiba inu by Poly by Google, CC-BY 3.0, https://poly.pizza/m/bKiASi6XMsR
+- Shop 01 by sugamo, CC-BY 3.0, https://poly.pizza/m/5w9AIhTCLMS
+- Silo by Poly by Google, CC-BY 3.0, https://poly.pizza/m/3MY8xY_m2Yz
+- Silo by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8UPiiP129yz
+- Silo by Poly by Google, CC-BY 3.0, https://poly.pizza/m/eJMQ9JILdN6
+- Simple Xmas Tree Plane by Adam Marc Williams, CC-BY 3.0, https://poly.pizza/m/fRcggI3-3Rn
+- Skyscraper by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/7WF09z31G_v
+- Skyscraper by Poly by Google, CC-BY 3.0, https://poly.pizza/m/5mOW8KZSHtU
+- Skyscraper by Poly by Google, CC-BY 3.0, https://poly.pizza/m/dIsZyy2FUY-
+- Small House by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/053kskrV4U_
+- Small Pot Plant by Nick Slough, CC-BY 3.0, https://poly.pizza/m/PbjJ35eNTs
+- Stone by Poly by Google, CC-BY 3.0, https://poly.pizza/m/50q_bJkLcuq
+- Taxi by Poly by Google, CC-BY 3.0, https://poly.pizza/m/fet47VieV0L
+- Taxi by jeremy, CC-BY 3.0, https://poly.pizza/m/coQbjlCqWY9
+- Traffic Cone by Adam Marc Williams, CC-BY 3.0, https://poly.pizza/m/eFQ60hneKwL
+- Tree by Jarlan Perez, CC-BY 3.0, https://poly.pizza/m/0bUFnd68NWH
+- Tree by ParfaitUwU, CC-BY 3.0, https://poly.pizza/m/MSuchZNT2G
+- Tree by Poly by Google, CC-BY 3.0, https://poly.pizza/m/6pwiq7hSrHr
+- Tree-2 by Marc Solà, CC-BY 3.0, https://poly.pizza/m/cRipmFHCEVU
+- Truck by Poly by Google, CC-BY 3.0, https://poly.pizza/m/36sY8cTSgKL
+- Truck by Poly by Google, CC-BY 3.0, https://poly.pizza/m/41Rsh7ds1om
+- Truck by jeremy, CC-BY 3.0, https://poly.pizza/m/cPVFA5uTr9l
 - Tumbleweed by Poly by Google, CC-BY 3.0, https://poly.pizza/m/0ySmwTitJrP
+- Van by Poly by Google, CC-BY 3.0, https://poly.pizza/m/aT_24cDaW1a
+- Van by Poly by Google, CC-BY 3.0, https://poly.pizza/m/akcsFuPMt3b
+- Van by jeremy, CC-BY 3.0, https://poly.pizza/m/9hUUD2DWk1v
+- Water tower by Poly by Google, CC-BY 3.0, https://poly.pizza/m/9ula4286qq1
+- Wind Turbine by Colin Hopkins, CC-BY 3.0, https://poly.pizza/m/3JKnKecvdMI
+- Wind turbine by Poly by Google, CC-BY 3.0, https://poly.pizza/m/6I2DF2AZDgB
+- Wind turbine by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8Tke6WIyZtg
+- Windmill by Pixel, CC-BY 3.0, https://poly.pizza/m/9BIMVqxyHV
+- Windmill by Poly by Google, CC-BY 3.0, https://poly.pizza/m/4Y4tjjVXFFD
+- Windmill by Poly by Google, CC-BY 3.0, https://poly.pizza/m/b7ELlnwTfKn
+- Windmill by Poly by Google, CC-BY 3.0, https://poly.pizza/m/ctIRaIM3zXu
 - Wolf by Poly by Google, CC-BY 3.0, https://poly.pizza/m/45wMLZn4kj1
 - Wolf by Poly by Google, CC-BY 3.0, https://poly.pizza/m/cx7dMDUDzhG
 - Wolf by jeremy, CC-BY 3.0, https://poly.pizza/m/2PDe5PSncTC
+- Wood by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8K4i-xjd8Ep
 - Zebra by Poly by Google, CC-BY 3.0, https://poly.pizza/m/8Ut7mhb-aqK
+- basic stone 3 by felix stief, CC-BY 3.0, https://poly.pizza/m/3a0ubCurnwU
+- cartoon banana car by Felipe Lujan-Bear, CC-BY 3.0, https://poly.pizza/m/1RjuCX8gI9w
+- mailbox by Aidan Foss, CC-BY 3.0, https://poly.pizza/m/9XFgEPWpVFC
+- rocks by cyprienxld, CC-BY 3.0, https://poly.pizza/m/94w1VXmnB6
+- tower by Jie gu, CC-BY 3.0, https://poly.pizza/m/3YJwqg2HC6k
 
 ## Public Domain (CC0)
 
 No attribution is required for these. They are listed with thanks.
 
 - Alpaca by Quaternius, CC0 1.0, https://poly.pizza/m/bCVFD48i2l
+- Ambulance from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - Autumn Tree by Quaternius, CC0 1.0, https://poly.pizza/m/2lRubrT6Na
+- Barn by Quaternius, CC0 1.0, https://poly.pizza/m/vSqQNA7ez6
+- Barrel by Kenney, CC0 1.0, https://poly.pizza/m/orjMeJQfFD
 - Barrel by Quaternius, CC0 1.0, https://poly.pizza/m/ONdghDBByN
 - Barrel by Quaternius, CC0 1.0, https://poly.pizza/m/zjCQP1TAci
+- BasicCar from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- Big Barn by Quaternius, CC0 1.0, https://poly.pizza/m/q1N3xn2SpC
+- Big Building by Quaternius, CC0 1.0, https://poly.pizza/m/AVCS8jUd2l
 - BigPalmTree from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
+- Building by Kay Lousberg, CC0 1.0, https://poly.pizza/m/T3oyvK6VEU
+- Building by Kay Lousberg, CC0 1.0, https://poly.pizza/m/bbH2Bg73qM
+- Building by Kay Lousberg, CC0 1.0, https://poly.pizza/m/otRsYa6pan
+- Building by Kay Lousberg, CC0 1.0, https://poly.pizza/m/qOhhGLftam
+- Building by Quaternius, CC0 1.0, https://poly.pizza/m/ZSYgIuHfYb
 - Bull by Quaternius, CC0 1.0, https://poly.pizza/m/a8PIIYwF7r
+- Bus from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
+- Cabin Shed by CreativeTrio, CC0 1.0, https://poly.pizza/m/HTx7PZt6Zm
+- Cactus Flowers by Quaternius, CC0 1.0, https://poly.pizza/m/Da39rzd54k
+- Cactus by Quaternius, CC0 1.0, https://poly.pizza/m/HsEJgRLQWX
 - Cactus from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Cactus2 from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
 - Cactus3 from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
+- Car Hatchback by Kay Lousberg, CC0 1.0, https://poly.pizza/m/BG0KAhmGDt
+- Car by Quaternius, CC0 1.0, https://poly.pizza/m/unqqkULtRU
 - Cat from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
+- CopCar from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- Cottage by CreativeTrio, CC0 1.0, https://poly.pizza/m/YDGLLT0emC
 - Cow by Quaternius, CC0 1.0, https://poly.pizza/m/26zM1outCr
 - Cow from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Deer by Quaternius, CC0 1.0, https://poly.pizza/m/T6Cs7tmMHJ
 - Dog from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
+- Dumpster by Quaternius, CC0 1.0, https://poly.pizza/m/PKsbolkZSr
 - Exploding Barrel by Quaternius, CC0 1.0, https://poly.pizza/m/1orHe0kCc1
+- Fantasy House by Quaternius, CC0 1.0, https://poly.pizza/m/BH2XHWUNmF
+- Fire Hydrant by Kay Lousberg, CC0 1.0, https://poly.pizza/m/thffn9bO75
 - Fire Hydrant by Quaternius, CC0 1.0, https://poly.pizza/m/DKkMQbEklp
 - Horse by Quaternius, CC0 1.0, https://poly.pizza/m/qvTrSG9pZF
 - Horse from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- House by Quaternius, CC0 1.0, https://poly.pizza/m/RSwoYSLblu
+- House from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
+- House2 from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
+- House3 from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
+- House4 from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
 - Husky by Quaternius, CC0 1.0, https://poly.pizza/m/wcWiuEqwzq
+- Large Building by Kenney, CC0 1.0, https://poly.pizza/m/ppwtREejXg
+- Large Building by Kenney, CC0 1.0, https://poly.pizza/m/sxXonOmtct
+- Large Building by Kenney, CC0 1.0, https://poly.pizza/m/yKo7F36Qk2
+- Lifeboat by Quaternius, CC0 1.0, https://poly.pizza/m/Bkd4KKQA4O
 - Llama from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- Mailbox by Isa Lousberg, CC0 1.0, https://poly.pizza/m/FCuds5nBko
+- Open Barn by Quaternius, CC0 1.0, https://poly.pizza/m/ZIdWHxYsUv
+- Palm Tree by Quaternius, CC0 1.0, https://poly.pizza/m/A6cKJYFsIb
+- Palm Tree by Quaternius, CC0 1.0, https://poly.pizza/m/DsrrAYmucG
+- Palm Tree by Quaternius, CC0 1.0, https://poly.pizza/m/P0tgwyXBgr
+- Palm Tree by Quaternius, CC0 1.0, https://poly.pizza/m/nr1B5DbICA
+- Pickup Truck by Quaternius, CC0 1.0, https://poly.pizza/m/qn4grQgHm8
 - Pig from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- Police Car by Kay Lousberg, CC0 1.0, https://poly.pizza/m/Uj7i2vlmir
+- Police Car by Quaternius, CC0 1.0, https://poly.pizza/m/BwwnUrWGmV
 - Pug by Quaternius, CC0 1.0, https://poly.pizza/m/1gXKv15ik8
 - Pug from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- RaceCar from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- Road Cone by smallbigsquare, CC0 1.0, https://poly.pizza/m/ZPhinXAGtY
+- Rock Formation by Kenney, CC0 1.0, https://poly.pizza/m/pRY9BCFbmQ
+- Rock Large by Quaternius, CC0 1.0, https://poly.pizza/m/54jZKTAt5p
+- Rock Medium by Quaternius, CC0 1.0, https://poly.pizza/m/KZdEP3uUpa
+- Rock Medium by Quaternius, CC0 1.0, https://poly.pizza/m/s1OJ3bBzqc
+- Rock by Quaternius, CC0 1.0, https://poly.pizza/m/4MUaQTcDdc
+- Rock by Quaternius, CC0 1.0, https://poly.pizza/m/6cytS1cPiL
+- Rock by Quaternius, CC0 1.0, https://poly.pizza/m/R2UjZAX3By
+- Rock by Quaternius, CC0 1.0, https://poly.pizza/m/Z6M4GNkgWt
 - Rock1 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Rock2 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Rock3 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
+- SUV by Quaternius, CC0 1.0, https://poly.pizza/m/xsMtZhBkxL
+- Sail Boat by Quaternius, CC0 1.0, https://poly.pizza/m/BgSZXwmm7k
+- SchoolBus from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
 - Sheep from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
 - Shiba Inu by Quaternius, CC0 1.0, https://poly.pizza/m/y4wdQpg767
+- Shop from the Buildings pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-buildings
+- Silo House by Quaternius, CC0 1.0, https://poly.pizza/m/ZgstejsAcN
+- Silo by Quaternius, CC0 1.0, https://poly.pizza/m/5GhLrv5Ce3
+- SimpleCarHigh from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- SimpleCarShort from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- Skyscraper by Kenney, CC0 1.0, https://poly.pizza/m/PsPe0MzK0E
+- Skyscraper by Kenney, CC0 1.0, https://poly.pizza/m/XST1j6kYsL
+- Skyscraper by Kenney, CC0 1.0, https://poly.pizza/m/obYD8hWLTZ
+- Small Barn by Quaternius, CC0 1.0, https://poly.pizza/m/aTcDP7UERC
+- Small Building by Kenney, CC0 1.0, https://poly.pizza/m/gyjF60t7CG
 - SmallPalmTree from the Desert Pack by Quaternius, CC0, https://opengameart.org/content/low-poly-desert-assets
+- Sports Car by Quaternius, CC0 1.0, https://poly.pizza/m/1mkmFkAz5v
+- Sports Car by Quaternius, CC0 1.0, https://poly.pizza/m/Gzj704DXdr
+- Sports Car by Quaternius, CC0 1.0, https://poly.pizza/m/OyqKvX9xNh
 - Stag by Quaternius, CC0 1.0, https://poly.pizza/m/tQdzbZ1Cmw
+- Stationwagon by Kay Lousberg, CC0 1.0, https://poly.pizza/m/vTTTjDoxhV
+- Taxi by Kay Lousberg, CC0 1.0, https://poly.pizza/m/u5PhZQ35XG
+- Taxi by Quaternius, CC0 1.0, https://poly.pizza/m/x43lOScTpN
+- Taxi from the LowPoly Cars pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-cars
+- Taxi from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
+- Town House by Quaternius, CC0 1.0, https://poly.pizza/m/dtVrmnnCZn
+- Traffic Cone by Quaternius, CC0 1.0, https://poly.pizza/m/aDIrUbMbW3
+- Traffic Cone by Quaternius, CC0 1.0, https://poly.pizza/m/lAx8JytxGD
 - TrafficCone from the Public Transport pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-public-transport
+- Tree by Quaternius, CC0 1.0, https://poly.pizza/m/2paAm1ja4w
+- Tree by Quaternius, CC0 1.0, https://poly.pizza/m/9nvGuZlbpE
+- Tree by hat_my_guy, CC0 1.0, https://poly.pizza/m/BiWaLAItBx
 - Tree from the savanna by hat_my_guy, CC0 1.0, https://poly.pizza/m/uLxXsCfYb7
 - Tree1 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Tree3 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
 - Tree4 from the Nature Pack Vol. 3 by Quaternius, CC0, https://opengameart.org/content/lowpoly-nature-pack
+- Truck by Quaternius, CC0 1.0, https://poly.pizza/m/cXw6oiFtZ8
+- Water Tank by Quaternius, CC0 1.0, https://poly.pizza/m/XVB8vUbnZb
+- Water Tower by Quaternius, CC0 1.0, https://poly.pizza/m/tMK8bhapAK
+- Windmill by Quaternius, CC0 1.0, https://poly.pizza/m/WUbU1Nct2W
 - Wolf from the Animal Pack Vol. 2 by Quaternius, CC0, https://opengameart.org/sites/default/files/Animal%20Pack%20Vol.2%20by%20%40Quaternius.zip
 - Zebra from the Farm Animals pack by Quaternius, CC0, https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- building-a from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-b from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-c from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-d from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-e from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-f from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-g from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-h from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-i from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-j from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-k from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-l from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-m from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-n from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-a from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-b from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-c from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-d from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-skyscraper-e from the City Kit (Commercial) by Kenney, CC0, https://opengameart.org/content/city-kit-commercial
+- building-type-a from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-b from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-c from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-d from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-e from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-f from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-g from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-h from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-i from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-j from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-k from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-l from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-m from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-n from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-o from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-p from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-q from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-r from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-s from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-t from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
+- building-type-u from the City Kit (Suburban) by Kenney, CC0, https://opengameart.org/content/city-kit-suburban
