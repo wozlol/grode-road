@@ -149,6 +149,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_ESC || c == K_M) { if (!title) state = ST_PLAY; else if (driving) state = ST_PLAY; else platform_exit(); }
         else if (it == MI_PRIZE && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) prize_light_set((prize_light() + (c == K_LEFT ? 2 : 1)) % 3);
         else if (it == MI_COSTS && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { costs_set(!costs_on()); if (!costs_on()) fuel_put(1); }
+        else if (it == MI_ECO && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) eco_set((eco_lv() + (c == K_LEFT ? 5 : 1)) % 6);
         else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
         else if (c == K_ENTER || (title && c == K_SPACE)) {
             page_back = here; car_back = here;   // each page goes back to the menu it came from

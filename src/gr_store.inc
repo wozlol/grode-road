@@ -92,10 +92,10 @@ typedef struct { int cheap_cat, cheap_pct, fan_zone, fan_pct, wk_cat, wk_pct; } 
 static Trade trade_of(const Site *st, int day) {
     Trade t;
     uint32_t h = hash3(st->key, wseed, 0x7A0Eu), w = hash3(st->key, (uint32_t)(day / 7), wseed + 0x3EEu);
-    t.cheap_cat = (int)(h % CT_N); t.cheap_pct = 10 + (int)((h >> 4) % 4) * 5;
+    t.cheap_cat = (int)(h % CT_N); t.cheap_pct = eco_pct(10 + (int)((h >> 4) % 4) * 5);
     t.fan_zone = (int)((h >> 8) % ZN_N); if (t.fan_zone == st->zone) t.fan_zone = (t.fan_zone + 3) % ZN_N;
-    t.fan_pct = 20 + (int)((h >> 12) % 3) * 10;
-    t.wk_cat = (int)(w % CT_N); t.wk_pct = (w >> 4) % 2 ? 15 + (int)((w >> 6) % 3) * 5 : -(15 + (int)((w >> 6) % 3) * 5);
+    t.fan_pct = eco_pct(20 + (int)((h >> 12) % 3) * 10);
+    t.wk_cat = (int)(w % CT_N); t.wk_pct = eco_pct(15 + (int)((w >> 6) % 3) * 5) * ((w >> 4) % 2 ? 1 : -1);
     return t;
 }
 // Price trends: each kind of thing at each store drifts up for a while, then turns and drifts back down, so a week of prices
@@ -103,7 +103,7 @@ static Trade trade_of(const Site *st, int day) {
 static float trend_mul(const Site *st, int type, int day) {
     uint32_t h = hash3(st->key, (uint32_t)type, wseed + 0x7E4Du);
     float P = 12 + (h % 21), A = 0.10f + ((h >> 5) % 16) * 0.01f, ph = ((h >> 9) % 628) * 0.01f, ph2 = ((h >> 19) % 628) * 0.01f;
-    return 1 + A * sinf(6.2832f * day / P + ph) + 0.05f * sinf(6.2832f * day / (P * 2.7f) + ph2);
+    return 1 + (A * sinf(6.2832f * day / P + ph) + 0.05f * sinf(6.2832f * day / (P * 2.7f) + ph2)) * (0.4f + 0.6f * eco()->spec);
 }
 // what a store pays: more for things from far off, more again from another zone, and its own liking for one kind of town
 static int sell_price_d(const Item *it, const Site *st, int day);
@@ -111,7 +111,8 @@ static int sell_price(const Item *it, const Site *st) { return sell_price_d(it, 
 static int sell_price_d(const Item *it, const Site *st, int day) {
     float km = sqrtf((it->ox - st->x) * (it->ox - st->x) + (it->oz - st->z) * (it->oz - st->z)) / 1000;
     Trade tr = trade_of(st, 0);
-    float k = 0.6f * (1 + fminf(3, km * 0.3f)) * (it->zone != st->zone ? 1.5f : 1) * (it->zone == tr.fan_zone ? 1 + tr.fan_pct / 100.0f : 1);
+    const Eco *ec = eco();
+    float k = ec->pay * (1 + fminf(ec->km_max, km * ec->km)) * (it->zone != st->zone ? ec->zone : 1) * (it->zone == tr.fan_zone ? 1 + tr.fan_pct / 100.0f : 1);
     int v = (int)(item_value(it) * k * trend_mul(st, it->type, day));
     return v / 5 * 5;
 }
@@ -128,9 +129,9 @@ static TownEv town_ev(const Site *st, int day) {
     if (h % 100 >= 35) return e;   // most days nothing happens
     e.cat = (int)((h >> 8) % CT_N);
     int r = (int)((h >> 12) % 10);
-    if (r < 5) { e.kind = EV_SHOW; e.pct = 30 + (int)((h >> 16) % 5) * 10; }
-    else if (r < 8) { e.kind = EV_SALE; e.pct = 20 + (int)((h >> 16) % 3) * 5; }
-    else { e.kind = EV_SLOW; e.pct = 20 + (int)((h >> 16) % 2) * 10; }
+    if (r < 5) { e.kind = EV_SHOW; e.pct = eco_pct(30 + (int)((h >> 16) % 5) * 10); }
+    else if (r < 8) { e.kind = EV_SALE; e.pct = eco_pct(20 + (int)((h >> 16) % 3) * 5); }
+    else { e.kind = EV_SLOW; e.pct = eco_pct(20 + (int)((h >> 16) % 2) * 10); }
     return e;
 }
 static const char *const EV_SHOW_NAME[CT_N] = {"Car Show", "Animal Fair", "Building Boom", "Swap Meet"};
@@ -144,8 +145,8 @@ static void ev_text(TownEv e, char *b, size_t n) {
     else b[0] = 0;
 }
 static int round_price(float v) { int r = v < 100 ? 5 : v < 1000 ? 10 : 50; return ((int)v + r - 1) / r * r; }
-// The market: what you buy up and sell off moves prices at that store. Each thing of a kind bought there puts its price up 6%,
-// each one sold puts what it pays down 8%. Both fade by a third each day, so a store is back to normal in about a week.
+// The market: what you buy up and sell off moves prices at that store. Each thing of a kind bought there puts its price up,
+// each one sold puts what it pays down, by how much is up and down in Economy. Both fade by a third each day, so a store is back to normal in about a week.
 #define MK_N 96
 typedef struct { uint32_t key; int16_t type, day; float sold, bought; } Mkt;
 static Mkt mk[MK_N];
@@ -188,8 +189,8 @@ static void mk_add(const Site *st, int type, float dsold, float dbought) {   // 
     m->sold = fmaxf(0, m->sold * f + dsold); m->bought = fmaxf(0, m->bought * f + dbought); m->day = (int16_t)t_day;
     mk_save();
 }
-static float mk_buy_mul(const Site *st, int type) { const Mkt *m = mk_find(st, type); return m ? 1 + 0.06f * fminf(10, m->bought * mk_fade(t_day - m->day)) : 1; }
-static float mk_sell_mul(const Site *st, int type) { const Mkt *m = mk_find(st, type); return m ? 1 / (1 + 0.08f * fminf(12, m->sold * mk_fade(t_day - m->day))) : 1; }
+static float mk_buy_mul(const Site *st, int type) { const Mkt *m = mk_find(st, type); return m ? 1 + eco()->up * fminf(10, m->bought * mk_fade(t_day - m->day)) : 1; }
+static float mk_sell_mul(const Site *st, int type) { const Mkt *m = mk_find(st, type); return m ? 1 / (1 + eco()->down * fminf(12, m->sold * mk_fade(t_day - m->day))) : 1; }
 static int buy_at(const Item *it, const Site *st, int day) {   // what this store asks on that day
     TownEv e = town_ev(st, day);
     float v = (float)item_value(it) * trend_mul(st, it->type, day);
@@ -205,7 +206,7 @@ static bool wanted_at(const Site *st, int day, int *cat, int *zone, int *pct) {
     *cat = (int)((h >> 4) % CT_N);
     *zone = (int)((h >> 8) % ZN_N);
     if (*zone == st->zone) *zone = (*zone + 1) % ZN_N;   // always from another kind of town
-    *pct = 50 + (int)((h >> 12) % 6) * 10;
+    *pct = eco_pct(50 + (int)((h >> 12) % 6) * 10);
     return true;
 }
 static int sell_at(const Item *it, const Site *st, int day) {   // what this store pays on that day
@@ -398,7 +399,7 @@ static void conf_draw3d(void) {
         rot_ypr(c->a, c->fl, c->a * 0.6f, W);
         v3 mid = vadd(cam_p, vadd(vmul(f, Dc), vadd(vmul(r, (c->x - midx) * Dc / foc), vmul(u, -(c->y - midy) * Dc / foc))));
         v3 pos = vsub(mid, vmul(V3(W[1], W[4], W[7]), m->hgt * sc * 0.5f));
-        draw_model(m->p, m->n, W, pos, sc, Dc, 0, false, m->n);
+        draw_model(m->p, m->n, W, pos, sc, Dc, 0, false);
     }
 #ifdef SDLGL
     bias_add = 0;
@@ -756,8 +757,8 @@ static int front_rows(int *out) {
     for (int r = FR_BUY; r <= FR_LEAVE; r++) { if ((r == FR_GAS || r == FR_FIX) && !costs_on()) continue; out[n++] = r; }
     return n;
 }
-// Fixing the car at a store: $2 for each point of damage, a little up or down by store.
-static int fix_cost(const Site *st) { float v = (100 - pc.hp) * 2 * (0.9f + (hash3(st->key, wseed, 0xF1Bu) % 21) / 100.0f); return pc.hp >= 99.5f ? 0 : (int)ceilf(v); }
+// Fixing the car at a store: $2 to $7 for each point of damage by Economy, a little up or down by store.
+static int fix_cost(const Site *st) { float v = (100 - pc.hp) * eco()->fix * (0.9f + (hash3(st->key, wseed, 0xF1Bu) % 21) / 100.0f); return pc.hp >= 99.5f ? 0 : (int)ceilf(v); }
 static void car_fix(void) {
     char b[48];
     int cost = fix_cost(&st_cur);
@@ -767,11 +768,11 @@ static void car_fix(void) {
     else { coins -= cost; pc.hp = 100; snprintf(b, sizeof b, "Car Fixed for %s", cash_s(cost)); }
     hp_keep(); settings_set("gr_coins", coins); pop(b);
 }
-// A full tank's price at a store: about $40, more the farther the store is from where the roads begin, a little up or down by store.
+// A full tank's price at a store: by Economy and the size of the tank, more the farther the store is from where the roads begin, a little up or down by store.
 static int gas_price(const Site *st) {
     float km = sqrtf(st->x * st->x + st->z * st->z) / 1000;
-    float v = 40 * (1 + fminf(0.6f, km / 50)) * (0.88f + (hash3(st->key, wseed, 0x6A5u) % 25) / 100.0f);
-    return (int)v;
+    float v = eco()->gas * (1 + fminf(0.6f, km / 50)) * (0.88f + (hash3(st->key, wseed, 0x6A5u) % 25) / 100.0f);
+    return (int)(v * TANK_X[tank_ix()]);
 }
 static int gas_cost(const Site *st) { return (int)ceilf(gas_price(st) * (1 - fuel_lvl())); }
 static void gas_fill(void) {
@@ -783,12 +784,12 @@ static void gas_fill(void) {
     else { coins -= cost; fuel_put(1); snprintf(b, sizeof b, "Filled Up for $%d", cost); }
     settings_set("gr_coins", coins); pop(b);
 }
-// Roadside assistance puts the car back on the road. Out of gas with Costs on, it brings a full tank at double a nearby store's price, paid even when broke.
+// Roadside assistance puts the car back on the road. Out of gas with Costs on, it brings one standard tank at double a nearby store's price, paid even when broke.
 static void roadside(void) {
     place_on_road(pc.p.x, pc.p.z, pc.yaw);
     if (!costs_on() || fuel_lvl() > 0.001f) { cover("Roadside Assistance Arrived"); return; }
-    int cost = 2 * (near_n > 0 ? gas_price(&near_st[0]) : 40);
-    coins -= cost; settings_set("gr_coins", coins); fuel_put(1);
+    int cost = 2 * (near_n > 0 ? gas_price(&near_st[0]) / TANK_X[tank_ix()] : eco()->gas);
+    coins -= cost; settings_set("gr_coins", coins); fuel_put(1.0f / TANK_X[tank_ix()]);
     char b[48]; snprintf(b, sizeof b, "Roadside Gas Delivered, %s", cash_s(cost)); cover(b);
 }
 static int st_rows(void) {
@@ -819,6 +820,21 @@ static void coll_remove(int i) {   // gone from My Collection, the car being dri
 // which asks once. Buy or Enter again buys every one you do not have yet, or sells every one you have.
 static bool bd_in(const Item *it) { return (bd_cat < 0 || it->cat == bd_cat) && (bd_type < 0 || it->type == bd_type); }
 static int sell_now(const Item *it) { return it->ret ? (int)it->paid : sell_at(it, &st_cur, t_day); }   // bought on this visit: it goes back for what was paid
+// Selling a whole group at once pays less for each next one of a kind, the same as selling them one by one. Buying a group costs
+// more for each next one the same way. On Very Easy a group goes at the price of the first.
+static int gs_t[NCOLL], gs_k[NCOLL], gs_n;
+static float group_step(int type, bool sell) {   // how the price of this one compares with the first of its kind. gs_n = 0 starts a group
+    if (eco_lv() == 0) return 1;
+    int i = 0; while (i < gs_n && gs_t[i] != type) i++;
+    if (i == gs_n) { if (gs_n == NCOLL) return 1; gs_t[gs_n] = type; gs_k[gs_n++] = 0; }
+    int k = gs_k[i]++;
+    const Mkt *m = mk_find(&st_cur, type);
+    float f = m ? mk_fade(t_day - m->day) : 0;
+    if (sell) { float s0 = m ? m->sold * f : 0; return (1 + eco()->down * fminf(12, s0)) / (1 + eco()->down * fminf(12, s0 + k)); }
+    float b0 = m ? m->bought * f : 0; return (1 + eco()->up * fminf(10, b0 + k)) / (1 + eco()->up * fminf(10, b0));
+}
+static int group_sell(const Item *it) { return it->ret ? (int)it->paid : (int)(sell_now(it) * group_step(it->type, true)) / 5 * 5; }
+static int group_buy(const Item *it) { return round_price(buy_at(it, &st_cur, t_day) * group_step(it->type, false)); }
 static int bundle_items(Item **out) {   // out holds NCOLL. To buy: the ones not had yet. To sell, or bd_own: your own of that group
     int n = 0;
     if (bd_own || bd_sell) { for (int i = 0; i < ncoll; i++) if (bd_in(&coll[i])) out[n++] = &coll[i]; return n; }
@@ -826,16 +842,16 @@ static int bundle_items(Item **out) {   // out holds NCOLL. To buy: the ones not
     return n;
 }
 static void bundle_buy(void) {
-    Item *bi[NCOLL], copy[200];
+    Item *bi[NCOLL], copy[200]; int pr[200];
     int n = bundle_items(bi), tot = 0;
-    for (int i = 0; i < n; i++) { copy[i] = *bi[i]; tot += buy_at(bi[i], &st_cur, t_day); }   // copies, since the catalog is made again after
+    for (int i = 0; i < n; i++) { copy[i] = *bi[i]; if (!i) gs_n = 0; pr[i] = group_buy(bi[i]); tot += pr[i]; }   // copies, since the catalog is made again after
     char b[48];
     if (!n) { pop("You Have All of These"); return; }
     if (ncoll + n > NCOLL) { pop("Collection Is Full"); return; }
     if (coins < tot) { snprintf(b, sizeof b, "Needs $%d More", tot - coins); pop(b); return; }
     for (int i = 0; i < n; i++) {
         Item got = copy[i];
-        int p = buy_at(&got, &st_cur, t_day);
+        int p = pr[i];
         coins -= p;
         if (got.uid) seen_sold(got.uid);
         got.uid = 0; got.paid = p; got.ret = true;   // each can still go back from Sell on this visit
@@ -850,12 +866,13 @@ static void bundle_buy(void) {
 }
 static void bundle_sell(void) {   // every one of the group you have. Things bought on this visit go back for what was paid
     sale_final();
+    gs_n = 0;
     int n = 0, tot = 0, w = 0, nd = -1, mt[NCOLL]; bool mr[NCOLL];
     bool drove = false;
     for (int i = 0; i < ncoll; i++) {
         Item *it = &coll[i];
         if (!bd_in(it)) { if (i == drive_it) nd = w; coll[w++] = *it; continue; }
-        int p = sell_now(it);
+        int p = group_sell(it);
         if (it->ret && it->rare) { uint32_t rk = hash3(st_cur.key, (uint32_t)t_day, 0x5A5Eu) | 1u; for (int k = 0; k < 16; k++) if (rare_got[k] == rk) rare_got[k] = 0; }
         if (!it->ret && it->paid > 0) lg_add(it->name, p - (int)it->paid);
         if (i == drive_it) drove = true;
@@ -1108,7 +1125,7 @@ static void sell_head(int x1, bool groups, int y) {
 }
 static void row_have(const char *nm, int cat, int type, int x0, int x1, int y, bool on) {   // Sell: a group you have, how many, what you paid, what they all fetch here and the profit
     int k = 0, p = 0, pd = 0;
-    for (int i = 0; i < ncoll; i++) if ((cat < 0 || coll[i].cat == cat) && (type < 0 || coll[i].type == type)) { k++; p += sell_now(&coll[i]); pd += coll[i].paid; }
+    for (int i = 0; i < ncoll; i++) if ((cat < 0 || coll[i].cat == cat) && (type < 0 || coll[i].type == type)) { if (!k) gs_n = 0; k++; p += group_sell(&coll[i]); pd += coll[i].paid; }
     char b[40], pb[16];
     int xp = x1; x1 -= SC_PW;
     int xh = x1 - SC_W, xd = xh - SC_W, xc = xd - SC_W + 6;
@@ -1694,13 +1711,15 @@ static void coll_key(uint16_t c) {
 static void draw_pview(void) {
     v3 r = V3(camR[0], camR[1], camR[2]), u = V3(camR[3], camR[4], camR[5]), f = V3(camR[6], camR[7], camR[8]);
     for (int i = 0; i < 16 && pview_first + i < (int)lib_nv[pview_type]; i++) {
-        const Model *m = pview_hi && lib_hi_nv[pview_type] ? &lib_hi[pview_type][pview_first + i] : &lib[pview_type][pview_first + i];
-        if (pview_hi && lib_hi_nv[pview_type] && getenv("GR_POSE")) { static Obj fo; fo.id = (uint32_t)i * 97u; fo.type = (uint8_t)pview_type; m = anim_pose(&fo, m, pview_type, pview_first + i); }   // test: posed as in the world
+        static int same = -1; if (same < 0) same = getenv("GR_POSE") && atoi(getenv("GR_POSE")) == 2;   // test: one look at 16 points of its stride
+        int lk = same ? pview_first : pview_first + i;
+        const Model *m = pview_hi && lib_hi_nv[pview_type] ? &lib_hi[pview_type][lk] : &lib[pview_type][pview_first + i];
+        if (pview_hi && lib_hi_nv[pview_type] && getenv("GR_POSE")) { static Obj fo; fo.id = (uint32_t)i; fo.type = (uint8_t)pview_type; m = anim_pose(&fo, m, pview_type, lk, 9); }   // test: posed as in the world
         float sc = 1.1f / fmaxf(0.3f, fmaxf(m->rad, m->hgt * 0.55f));
         v3 pos = vadd(cam_p, vadd(vmul(f, 14), vadd(vmul(r, ((i % 4) - 1.5f) * 3.6f), vmul(u, (1.5f - i / 4) * 2.6f + 0.2f - m->hgt * sc * 0.5f))));
         float W[9];
-        rot_ypr(pview_type == P_PRIZE ? 0.6f : 1.25f, pview_type == P_PRIZE ? 0.25f : 0.1f, 0, W);
-        draw_model(m->p, m->n, W, pos, sc, 9, 0, false, m->n);
+        rot_ypr(pview_type == P_PRIZE ? 0.6f : same ? 1.5f : 1.25f, pview_type == P_PRIZE ? 0.25f : same ? 0 : 0.1f, 0, W);
+        draw_model(m->p, m->n, W, pos, sc, 9, 0, false);
     }
 }
 #include <time.h>
@@ -1806,7 +1825,7 @@ static void draw_preview(void) {
         tx_cls = (ty == P_BLDG || ty == P_GARAGE) ? TC_BLDG : (ty == P_HOUSE || ty == P_BARN) ? TC_HOUSE : (ty == P_ROCK || ty == P_BOULDER) ? TC_ROCK : TC_THING;
         tx_skip = is_animal(ty) || ty == P_PRIZE;
     }
-    draw_model(p, n, W, pos, sc, D, 0, false, n);
+    draw_model(p, n, W, pos, sc, D, 0, false);
     tx_id = kid; pl_txid = kpid; tx_cls = kcls; pl_pat = kpat; pl_patc = kpc; pl_c1 = kc1; pl_c2 = kc2; tx_skip = kskip;
     bias_add = 0;
     lt_r = klr; lt_g = klg; lt_b = klb; neon_f = kne; lamp_f = kla;
@@ -2043,7 +2062,7 @@ static void draw_bundle(void) {
     bool mine = bd_own || bd_sell;
     for (int i = 0; i < ncat; i++) all += bd_in(&cat_it[i]);
     for (int i = 0; i < ncoll; i++) have += bd_in(&coll[i]);
-    for (int i = 0; i < n; i++) tot += buy_at(bi[i], &st_cur, t_day);
+    gs_n = 0; for (int i = 0; i < n && !mine; i++) tot += group_buy(bi[i]);
     char b[64];
     const char *kn = bd_cat < 0 ? "Things" : bd_type < 0 ? CT_NAME[bd_cat] : kind_nm(bd_type);
     int cx = RW * 27 / 100;
@@ -2052,8 +2071,8 @@ static void draw_bundle(void) {
     else snprintf(b, sizeof b, bd_type < 0 ? "All %s" : "Every %s", kn);
     text_c(text_w(F1, b) < cx * 2 - 8 ? F1 : F0, b, cx, 6, GOLD);
     if (mine) {
-        int paid = 0;
-        for (int i = 0; i < n; i++) { paid += bi[i]->paid; now += bd_sell ? sell_now(bi[i]) : sell_at(bi[i], &st_cur, t_day); }
+        int paid = 0; gs_n = 0;
+        for (int i = 0; i < n; i++) { paid += bi[i]->paid; now += bd_sell ? group_sell(bi[i]) : sell_at(bi[i], &st_cur, t_day); }
         tot = paid;
         snprintf(b, sizeof b, "You have %d.", n); text_c(F0, b, cx, 30, DIM);
         snprintf(b, sizeof b, "Paid $%d", paid); text_c(F0, b, cx, 50, WHITE);

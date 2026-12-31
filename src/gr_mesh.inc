@@ -442,8 +442,8 @@ enum { T_NONE, T_BOAT, T_CAMPER, T_UTIL };
 typedef struct { float hl, hw, hh; } Dims;
 // Free model looks for some kinds (gr_hmodel.inc fills these at start). They are whole models of their own and never mix with built parts.
 // veh_look picks one for the next build: 0 the built look, k the free look k-1. A saved or for sale vehicle keeps its own number.
-#define CAR_FREE_MAX 4
-typedef struct { MPart p[10]; uint8_t n, livery; float hl, hw, hh; } CarFree;
+#define CAR_FREE_MAX 14
+typedef struct { MPart p[16]; MPart *fp; uint8_t n, fn, livery; float hl, hw, hh; } CarFree;
 static CarFree car_free[V_KINDS][CAR_FREE_MAX];
 static uint8_t car_free_n[V_KINDS];
 static uint8_t veh_look;

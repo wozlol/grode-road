@@ -1962,7 +1962,48 @@ static float meter_fps, meter_ms;
 static double work_ms, present_ms, swap_ms;
 static int auto_frames = -1;   // test: GR_SHOT=file and GR_FRAMES=n save the screen after n frames and quit
 static bool trig_l, trig_r;
+// Test GR_ECOTEST: a trader's 40 trips at each Economy from $1,000, a sharp one who reads every price nearby, and a casual one who picks a near town and things at random.
+static void eco_test(void) {
+    static Site ss[160]; static Item cat[200];
+    Site home; { int n = store_near(pc.p.x, pc.p.z, 6000, ss, 160); if (!n) return; home = ss[0]; }
+    int day0 = t_day;
+    for (int lv = 0; lv < 6; lv++) for (int who = 0; who < 2; who++) {
+        eco_v = lv; t_day = day0;
+        Site at = home; double cash = 1000, sum_m = 0, gas_all = 0; int trips = 0, lost = 0, stuck = 0; uint32_t r = 77 + (uint32_t)who;
+        double c10 = 0, c20 = 0;
+        for (int tr = 0; tr < 40; tr++) {
+            st_cur = at; chunks_update(at.x, at.z, 1000); store_catalog();
+            int nc = ncat; memcpy(cat, cat_it, sizeof cat);
+            int n = store_near(at.x, at.z, 7000, ss, 160); double best = -1e18, bcost = 0, bgas = 0; int bd = -1, tries = who ? 1 : n;
+            for (int q = 0; q < tries; q++) {
+                int d = q;
+                if (who) { int near[4], nn = 0; for (int k = 0; k < 4; k++) { float bb = 1e18f; int bi = -1; for (int i = 0; i < n; i++) { bool used = ss[i].key == at.key; for (int u = 0; u < nn; u++) used |= near[u] == i; float dd = hypotf(ss[i].x - at.x, ss[i].z - at.z); if (!used && dd < bb) { bb = dd; bi = i; } } if (bi >= 0) near[nn++] = bi; } if (!nn) break; d = near[(r = r * 1664525u + 1013904223u) >> 8 & 0xffff % (unsigned)nn] ; }
+                if (ss[d].key == at.key) continue;
+                double km = hypotf(ss[d].x - at.x, ss[d].z - at.z) / 1000 * 1.3, gas = km / 30 * gas_price(&at) / TANK_X[tank_ix()], left = cash - gas, cost = 0, back = 0;
+                bool taken[200] = {0};
+                gs_n = 0;
+                for (int b = 0; b < 8; b++) {   // up to eight things a trip
+                    double bg = who ? -1e18 : 0; int bi = -1;
+                    if (who) { for (int t = 0; t < 30 && bi < 0; t++) { int i = (int)(((r = r * 1664525u + 1013904223u) >> 8) % (unsigned)(nc ? nc : 1)); if (nc && !taken[i] && buy_at(&cat[i], &at, t_day) <= left && sell_at(&cat[i], &ss[d], t_day + 1) > buy_at(&cat[i], &at, t_day) * 0.95) bi = i; } }
+                    else for (int i = 0; i < nc; i++) if (!taken[i]) { int p = buy_at(&cat[i], &at, t_day); if (p > left) continue; int same = 0; for (int j = 0; j < nc; j++) same += taken[j] && cat[j].type == cat[i].type; double g = sell_at(&cat[i], &ss[d], t_day + 1) / (1 + eco()->down * same) - p * (1 + eco()->up * same); if (g > bg) { bg = g; bi = i; } }
+                    if (bi < 0) break;
+                    int same = 0; for (int j = 0; j < nc; j++) same += taken[j] && cat[j].type == cat[bi].type;
+                    double p = buy_at(&cat[bi], &at, t_day) * (1 + eco()->up * same); taken[bi] = true; left -= p; cost += p; back += sell_at(&cat[bi], &ss[d], t_day + 1) / (1 + eco()->down * same);
+                }
+                double net = back - cost - gas;
+                if (net / (1 + km * 0) > best) { best = net; bd = d; bcost = cost; bgas = gas; }
+            }
+            if (bd < 0) { stuck++; t_day++; continue; }
+            cash += best; trips++; gas_all += bgas; if (bcost > 0) sum_m += (best + bgas) / bcost; lost += best < 0;
+            if (tr == 9) c10 = cash;
+            if (tr == 19) c20 = cash;
+            at = ss[bd]; t_day++;
+        }
+        SDL_Log("eco %-9s %s: $1000 to $%.0f after 10, $%.0f after 20, $%.0f after 40 trips. margin %.0f%% a trip before gas, gas $%.0f a trip, %d trips at a loss, %d stuck", ECO[lv].name, who ? "casual" : "sharp ", c10, c20, cash, trips ? sum_m / trips * 100 : 0, trips ? gas_all / trips : 0, lost, stuck);
+    }
+}
 static void save_shot(const char *path) {
+    if (getenv("GR_ECOTEST")) eco_test();
     if (getenv("GR_COUNT")) {   // test: how many of each kind are in the land made so far
         int n[P_COUNT] = {0};
         for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) n[chunks[i].o[k].type]++;
@@ -2061,7 +2102,8 @@ static void main_step(void) {
         meter_frames = 0; work_ms = 0; present_ms = 0; swap_ms = 0; t_meter = now;
         settings_flush();
     }
-    if (auto_frames > 0 && --auto_frames == 0) { SDL_Log("shot taken, state %d", state); save_shot(getenv("GR_SHOT")); sdl_quit = true; }
+    if (auto_frames == 2 && getenv("GR_FACELOG")) { face_log = true; memset(face_by, 0, sizeof face_by); }
+    if (auto_frames > 0 && --auto_frames == 0) { if (face_log) for (int i = 0; i < P_COUNT; i++) if (face_by[i] > 400) SDL_Log("faces %d %s", face_by[i], TY_NAME[i] ? TY_NAME[i] : "other"); SDL_Log("shot taken, state %d, %d faces, %d dropped", state, last_items, ndrop); save_shot(getenv("GR_SHOT")); sdl_quit = true; }
 }
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
@@ -2131,6 +2173,15 @@ int main(int argc, char **argv) {
         if (getenv("GR_NOHUD")) { gx[GX_HUD] = 0; gx[GX_METER] = 0; }   // test: a clean picture
         bf_all = getenv("GR_BLDGFREE") != NULL;
         if (getenv("GR_FREECOUNT")) { int nf[2] = {0, 0}, na[2] = {0, 0}; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; int w = o->type == P_BLDG ? 0 : o->type == P_HOUSE ? 1 : -1; if (w < 0) continue; na[w]++; if (lib_free0[o->type] && o->var >= lib_free0[o->type]) nf[w]++; } SDL_Log("free buildings: city %d of %d, houses %d of %d, free0 %d %d, nv %d %d, detail %d", nf[0], na[0], nf[1], na[1], lib_free0[P_BLDG], lib_free0[P_HOUSE], lib_nv[P_BLDG], lib_nv[P_HOUSE], gx[GX_DETAIL]); }   // test: how many free model buildings are near
+        if (getenv("GR_PRIZECOUNT")) {   // test: how many prizes each kind of land gets, on roofs and on the ground, over a wide area
+            static Chunk tc; int nc[8] = {0}, nr[8] = {0}, ng[8] = {0};
+            for (int cz = -150; cz < 150; cz += 3) for (int cx = -300; cx < 300; cx += 3) {
+                BMix bm; biome_mix(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2, &bm);
+                gen_chunk(&tc, cx, cz); nc[bm.dom]++;
+                for (int i = 0; i < tc.n; i++) if (tc.o[i].type == P_PRIZE) { if (tc.o[i].y > ground_h(tc.o[i].x, tc.o[i].z) + 2) nr[bm.dom]++; else ng[bm.dom]++; }
+            }
+            for (int b = 0; b < 6; b++) SDL_Log("land %d: %d pieces, %.1f roof and %.1f ground prizes a square km", b, nc[b], nr[b] / (nc[b] * 0.004096f + 1e-6f), ng[b] / (nc[b] * 0.004096f + 1e-6f));
+        }
         if (getenv("GR_UFO")) { ufo.st = UF_CHASE; ufo.var = 0; ufo.p = vadd(pc.p, V3(30, 15, 0)); ufo.t = 0; }   // test: a saucer starts chasing at once
         if (getenv("GR_BIOME")) {   // test: drive in the land given, 0 city to 5 forest
             int want = atoi(getenv("GR_BIOME")), woods = want == 6, sav = want == 7;   // 6: the autumn woods, 7: the savanna
@@ -2299,6 +2350,7 @@ int main(int argc, char **argv) {
                 pc.yaw = a; pc.vel = V3(0, 0, 0); pc.spd = 0;
                 player_W(pc.W);
                 chunks_update(pc.p.x, pc.p.z, 1000);
+                if (getenv("GR_SCARE") && is_animal(bo->type)) animal_flee(bo, vadd(pc.p, V3(-cosf(a) * 30 + sinf(a) * back, 0, sinf(a) * 30 + cosf(a) * back)));   // test: it runs across the view
             }
         }
         if (getenv("GR_PVIEW")) pview_first = atoi(getenv("GR_PVIEW"));

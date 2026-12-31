@@ -738,7 +738,7 @@ static void draw_mesh(const Mesh *m, const float *M, v3 t, rgb_t col, rgb_t col2
     }
 }
 // A whole model: W is its turn in the world (any size folded in by sc), pos its place.
-// Far away only the first nfar parts are drawn, and from 110 m on no small details.
+// Far away a part is left out only when it is too small to see, under about a pixel and a half, so nothing ever stands without what holds it up.
 // Each placed plant or building gets its own color shift from its number, so no two of the same shape match.
 static float vary_k = 1, vary_w = 0;   // brightness, and a shift toward warm (plus) or cool (minus)
 static rgb_t vary(rgb_t c) {
@@ -746,16 +746,15 @@ static rgb_t vary(rgb_t c) {
     int r = (int)(CR(c) * vary_k * (1 + vary_w)), g = (int)(CG(c) * vary_k), b = (int)(CB(c) * vary_k * (1 - vary_w));
     return C3(r > 255 ? 255 : r, g > 255 ? 255 : g, b > 255 ? 255 : b);
 }
-static void draw_model(const MPart *p, int n, const float *W, v3 pos, float sc, float dist, uint8_t need, bool hot, int nfar) {
+static void draw_model(const MPart *p, int n, const float *W, v3 pos, float sc, float dist, uint8_t need, bool hot) {
     float CW[9];
     mat_mul(camR, W, CW);
     v3 tc = to_cam(pos);
     float dm = det_mul();
-    bool far = dist > 110 * dm;
-    if (dist > 90 * dm && nfar < n) n = nfar;
+    float small = dist > 90 * dm ? 1.6f * dist / (foc * sc) : 0;   // this size in the model's own meters is a pixel and a half
     for (int i = 0; i < n; i++) {
         const MPart *q = &p[i];
-        if (far && (q->f & PF_DETAIL)) continue;
+        if (small > 0 && q->m->nv < 60 && (q->s[0] != 1 || q->s[1] != 1 || q->s[2] != 1) && fmaxf(q->s[0], fmaxf(q->s[1], q->s[2])) < small * (q->f & PF_DETAIL ? 2 : 1)) continue;
         if (need && !(q->f & need)) continue;
         float M[9], RS[9];
         for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) RS[r * 3 + c] = q->R[r * 3 + c] * q->s[c] * sc;
@@ -834,46 +833,27 @@ static void draw_photos(const Obj *o, const Model *md, const float *W, v3 p) {
     }
 }
 // The look to draw: the free model up close at Detail Medium and up, the built one far off and at Low.
-// An animal up close, posed for this moment: the head dips and rises now and then as it grazes, the tail swishes, and running
-// off it gallops, the legs swinging in diagonal pairs and the body bobbing. Drawn from a scratch copy, the model itself never changes.
-static int flee_find(const Obj *o);
-#define AN_V 16384
-static const Model *anim_pose(const Obj *o, const Model *dm, int type, int v) {
-    static Model am; static MPart ap[8]; static Mesh ams[8]; static float av[AN_V * 3];
-    if (!lib_hi_an[type] || dm->n > 8) return dm;
-    const HAnim *A = &lib_hi_an[type][v];
-    if (!A->w) return dm;
-    static int t_run = -1; if (t_run < 0) t_run = getenv("GR_RUN") != NULL;   // test: every animal runs
-    bool run = t_run || flee_find(o) >= 0;
-    float t = game_t, ph = (float)(o->id & 1023) * 0.37f, gal = t * 11 + ph;
-    float dip = run ? 0 : 0.45f * fmaxf(0, sinf(t * 0.31f + ph)) * fmaxf(0, sinf(t * 0.13f + ph * 1.7f) + 0.3f);   // head down now and then
-    float cs = cosf(dip), sn = sinf(dip), tail = sinf(t * (run ? 9.0f : 2.4f) + ph) * (run ? 0.5f : 0.35f), bob = run ? fabsf(sinf(gal)) * 0.04f * A->H : 0;
-    int off = 0;
-    am = *dm; am.p = ap;
-    for (int i = 0; i < dm->n; i++) {
-        const Mesh *ms = dm->p[i].m;
-        if (off + ms->nv > AN_V) return dm;
-        ap[i] = dm->p[i]; ams[i] = *ms; ams[i].v = &av[off * 3]; ap[i].m = &ams[i];
-        const uint8_t *w = A->w[i];
-        for (int k = 0; k < ms->nv; k++) {
-            float x = ms->v[k * 3], y = ms->v[k * 3 + 1], z = ms->v[k * 3 + 2];
-            if (run && w[k * 4]) { float lw = w[k * 4] / 255.0f, sw = sinf(gal + ((w[k * 4 + 1] == 0 || w[k * 4 + 1] == 3) ? 0 : PI_F)); z += sw * 0.45f * (A->hipY - y) * lw; y += fmaxf(0, cosf(gal + ((w[k * 4 + 1] == 0 || w[k * 4 + 1] == 3) ? 0 : PI_F))) * 0.05f * A->H * lw; }
-            if (w[k * 4 + 2] && dip > 0) { float hw = w[k * 4 + 2] / 255.0f, dy = y - A->neckY, dz = z - A->neckZ, ny2 = A->neckY + dy * cs - dz * sn, nz2 = A->neckZ + dy * sn + dz * cs; y += (ny2 - y) * hw; z += (nz2 - z) * hw; }
-            if (w[k * 4 + 3]) x += tail * (A->tailZ - z) * (w[k * 4 + 3] / 255.0f);
-            av[(off + k) * 3] = x; av[(off + k) * 3 + 1] = y + bob; av[(off + k) * 3 + 2] = z;
-        }
-        off += ms->nv;
-    }
-    return &am;
+static float gait_of(const Obj *o, float *phase);
+static const Model *anim_pose(const Obj *o, const Model *dm, int type, int v, float z) {
+    if (!lib_hi_an[type]) return dm;
+    static int t_run = -1; static float t_ph = -1;
+    if (t_run < 0) { t_run = getenv("GR_RUN") != NULL; if (getenv("GR_PHASE")) t_ph = (float)atof(getenv("GR_PHASE")); }   // test: every animal runs, or is held at this point of its stride
+    float ph = (float)(o->id & 1023) * 0.37f, phase = 0;
+    float run = gait_of(o, &phase);
+    if (t_run) { run = 1; phase = t_ph >= 0 ? t_ph + (o->id % 97) / 16.0f : game_t * 2 + ph; }
+    if (z > (run > 0 ? 150 : 45) * fmaxf(1, o->sc * 0.6f)) return dm;
+    return rig_pose(dm, &lib_hi_an[type][v], run, phase, ph, game_t);
 }
 static const float HI_DIST[5] = {0, 90, 200, 400, 700};   // the free models up to this far, by Detail
 static inline const Model *model_near(const Obj *o, float dist) {
     static float hd = -1; if (hd < 0) hd = getenv("GR_HIDIST") ? (float)atof(getenv("GR_HIDIST")) : 0;   // test: a set distance
     float lim = hd > 0 ? hd : HI_DIST[gx[GX_DETAIL]];
-    if (gx[GX_DETAIL] == 0 || !lib_hi_nv[o->type] || dist > lim * (o->sc > 2 ? o->sc * 0.6f : 1)) return &lib[o->type][o->var];
+    if (gx[GX_DETAIL] == 0 || !lib_hi_nv[o->type] || dist > lim * (o->sc > 2 ? o->sc * 0.6f : 1)) { if (gx[GX_DETAIL] > 0 && lib_hi_nv[o->type]) { const Model *h = &lib_hi[o->type][o->var % lib_hi_nv[o->type]]; if (h->fp) return h; } return &lib[o->type][o->var]; }   // one with a light version of its own keeps its look at any distance
     return &lib_hi[o->type][o->var % lib_hi_nv[o->type]];
 }
 static float lod_mul = 1;
+static bool face_log; static int face_by[P_COUNT];   // test GR_FACELOG: faces drawn by kind of thing
+static inline bool far_look(const Model *m, float sc, float z) { return m->fp && z > (45 + 4.5f * m->rad * sc) * det_mul(); }   // the light version, from where its lost detail is not seen
 static void draw_objects(void) {
     lod_mul = fmaxf(1, dist_mul());
     int ccx = (int)floorf(cam_p.x / CHUNK), ccz = (int)floorf(cam_p.z / CHUNK);
@@ -925,6 +905,7 @@ static void draw_objects(void) {
             tx_id = o->id;
             tx_cls = pl ? TC_PLANT : (o->type == P_BLDG || o->type == P_GARAGE) ? TC_BLDG : (o->type == P_HOUSE || o->type == P_BARN) ? TC_HOUSE : (o->type == P_ROCK || o->type == P_BOULDER) ? TC_ROCK : TC_THING;
             tx_skip = is_animal(o->type) || o->type == P_PRIZE;
+            int tc0 = tri_count;
             if (o->type == P_TLIGHT) {   // the lamp for the light's state is lit, the others dark
                 static MPart tl[16];
                 int n = md->n < 16 ? md->n : 16;
@@ -932,11 +913,12 @@ static void draw_objects(void) {
                 int st = tl_state((int)floorf(o->x / NS_SP + 0.5f), (int)floorf(o->z / EW_SP + 0.5f), o->var & 1);
                 rgb_t on = st == 0 ? TL_G : st == 1 ? TL_Y : TL_R;
                 for (int q = 0; q < n; q++) if ((tl[q].col == TL_R || tl[q].col == TL_Y || tl[q].col == TL_G) && tl[q].col != on) { tl[q].col = TL_OFF; tl[q].f &= (uint8_t)~PF_GLOW; }
-                draw_model(tl, n, W, p, o->sc, z, 0, o->flash > 0, 1);
+                draw_model(tl, n, W, p, o->sc, z, 0, o->flash > 0);
             } else
-            { const Model *dm = model_near(o, z); if (dm != md && is_animal(o->type) && z < 45) dm = anim_pose(o, dm, o->type, o->var % lib_hi_nv[o->type]); draw_model(dm->p, dm->n, W, p, o->sc, z, 0, o->flash > 0, dm == md && md->rad * o->sc > 6 ? 3 : dm->n); }
+            { const Model *dm = model_near(o, z); if (dm != md && is_animal(o->type)) dm = anim_pose(o, dm, o->type, o->var % lib_hi_nv[o->type], z); bool lf = far_look(dm, o->sc, z); draw_model(lf ? dm->fp : dm->p, lf ? dm->fn : dm->n, W, p, o->sc, z, 0, o->flash > 0); }
             tx_skip = false;
-            if (md->nph && z < 260) draw_photos(o, md, W, p);
+            if (face_log) face_by[o->type] += tri_count - tc0;
+            if (md->nph && z < 260 && model_near(o, z)->p == md->p) draw_photos(o, md, W, p);
             paint_id = 0; vary_k = 1; vary_w = 0; tx_cls = TC_THING;
         }
     }
@@ -950,11 +932,22 @@ static void draw_vehicles(void) {
             float W[9];
             veh_W(v, W);
             tx_id = veh_tex(v->uid); tx_cls = TC_VEH;   // the same textures it shows for sale in a store
-            draw_model(v->parts, v->np, W, vadd(v->p, V3(0, v->bz, 0)), 1, z, 0, false, 3);
+            {
+                const CarFree *cf = v->look && car_free_n[v->kind] ? &car_free[v->kind][(v->look - 1) % car_free_n[v->kind]] : NULL;
+                static MPart fc[24];
+                if (cf && cf->fp && cf->fn <= 16 && z > 70 * det_mul() && v->np >= cf->n) {   // the light version in this car's paint, then its light bar
+                    int n = 0;
+                    rgb_t bc = 0; bool own = false;
+                    for (int q = 0; q < cf->n; q++) if (cf->p[q].role == 1) { bc = v->parts[q].col; own = bc != cf->p[q].col; break; }
+                    for (int q = 0; q < cf->fn; q++) { fc[n] = cf->fp[q]; if (own && fc[n].role == 1) fc[n].col = fc[n].col2 = bc; n++; }
+                    for (int q = cf->n; q < v->np && n < 24; q++) fc[n++] = v->parts[q];
+                    draw_model(fc, n, W, vadd(v->p, V3(0, v->bz, 0)), 1, z, 0, false);
+                } else draw_model(v->parts, v->np, W, vadd(v->p, V3(0, v->bz, 0)), 1, z, 0, false);
+            }
             if (v->trailer) {   // tipped so its wheels meet the ground under the axle, on hills and dips too
                 v3 hp = veh_hitch(v);
                 float gy = floor_at(v->tax.x, v->tax.z, hp.y + 2), k = (hp.y - gy) / fmaxf(v->taxle, 0.5f);
-                float TW[9]; rot_ypr(v->tyaw, asinf(fmaxf(-0.6f, fminf(0.6f, k))), 0, TW); draw_model(v->tparts, v->ntp, TW, hp, 1, z, 0, false, 3);
+                float TW[9]; rot_ypr(v->tyaw, asinf(fmaxf(-0.6f, fminf(0.6f, k))), 0, TW); draw_model(v->tparts, v->ntp, TW, hp, 1, z, 0, false);
             }
             tx_cls = TC_THING;
         }
@@ -1072,13 +1065,13 @@ static void draw_chest(void) {
         if (d < 1400 && sphere_visible(sp, 4, &sz)) {
             float S[9];
             rot_ypr(game_t * 1.1f, 0.3f * sinf(game_t * 0.7f), 0, S);
-            draw_model(star_parts, star_n, S, sp, fmaxf(1.0f, d * 0.006f), sz, 0, false, star_n);
+            draw_model(star_parts, star_n, S, sp, fmaxf(1.0f, d * 0.006f), sz, 0, false);
         }
     }
     if (!sphere_visible(chest.p, 2, &z)) return;
     float W[9];
     rot_ypr(game_t * 0.8f, 0, 0, W);
-    draw_model(chest_model.p, chest_model.n, W, V3(chest.p.x, chest.p.y + 0.3f + 0.25f * sinf(game_t * 3), chest.p.z), 1.4f, z, 0, false, 3);
+    draw_model(chest_model.p, chest_model.n, W, V3(chest.p.x, chest.p.y + 0.3f + 0.25f * sinf(game_t * 3), chest.p.z), 1.4f, z, 0, false);
 }
 
 // ---------- one frame of the world, seen from where the camera is
@@ -1105,7 +1098,7 @@ static void render_world(int own_car) {   // own_car: 0 not drawn, 1 the parts s
     // the nearest things go in the list first, so when it is full the far ones are what is left out
     tx_day = clampf(sunW.y * 4, 0, 1) * (1 - neon_f) * (1 - lamp_f * 0.8f);
     tx_id = pl_txid; tx_cls = TC_VEH;
-    if (own_car && !pc.dead) draw_model(pcar, pcn, pc.W, pc.p, 1, own_car == 1 ? 0 : vlen(vsub(pc.p, cam_p)), own_car == 1 ? PF_FP : 0, false, 99);
+    if (own_car && !pc.dead) draw_model(pcar, pcn, pc.W, pc.p, 1, own_car == 1 ? 0 : vlen(vsub(pc.p, cam_p)), own_car == 1 ? PF_FP : 0, false);
     tx_cls = TC_THING; tx_id = 3;
     birds_draw();
     draw_particles();
@@ -1117,7 +1110,7 @@ static void render_world(int own_car) {   // own_car: 0 not drawn, 1 the parts s
     if (ufo.st != UF_OFF) {   // the saucer that woke up
         float z, W[9];
         const Model *md = &lib[P_SAUCER][ufo.var];
-        if (sphere_visible(ufo.p, md->rad + 2, &z)) { rot_ypr(game_t * 0.7f, 0, 0, W); draw_model(md->p, md->n, W, ufo.p, 1, z, 0, false, 3); }
+        if (sphere_visible(ufo.p, md->rad + 2, &z)) { rot_ypr(game_t * 0.7f, 0, 0, W); draw_model(md->p, md->n, W, ufo.p, 1, z, 0, false); }
     }
     int n1 = nitem;
     draw_objects();

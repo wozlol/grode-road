@@ -18,7 +18,11 @@ The guide at the top of the screen points to the four nearest stores, nearest fi
 
 The bar at the bottom left is your car's health. It refills slowly when you stay out of trouble. A badly beaten car smokes, and the screen edges flash red on a hard hit. If the car is wrecked you are back on the road in a few seconds.
 
-Prizes sit on top of parking garages and on some flat roofs: a rubber duck, a donut, a trophy, a jukebox, a teddy bear and many more. Drive or fly into one to collect it. The first prize pays $500 and each one after pays $250 more than the one before. Settings has Prize Glow: Off, On for a glow around each prize, or Glow and Beam for a column of light above each one, seen from across a city. There are 256 prizes in all, from fruit and sweets to toys, instruments, space things, sea things, garden things, kitchen things, sports gear, tools, gadgets, hats, little rides and tiny landmarks. Each prize is checked off the Found List, in the main menu and the pause menu, the first time you find it. Find all 256 and the Found List says so.
+Prizes wait all over the world: on the ground near the roads in every kind of land, a few far out in the open, on some parking garages and now and then on a flat roof: a rubber duck, a donut, a trophy, a jukebox, a teddy bear and many more. Drive or fly into one to collect it. Each prize pays more than the one before, how much depends on Economy in Settings. On Normal the first pays $400 and each one after $100 more. Settings has Prize Glow: Off, On for a glow around each prize, or Glow and Beam for a column of light above each one, seen from across a city. There are 256 prizes in all, from fruit and sweets to toys, instruments, space things, sea things, garden things, kitchen things, sports gear, tools, gadgets, hats, little rides and tiny landmarks. Each prize is checked off the Found List, in the main menu and the pause menu, the first time you find it. Find all 256 and the Found List says so.
+
+Buildings, houses, barns, silos, windmills, water towers, cabins, parked cars, boats and traffic come in hundreds of looks, the built ones and free models in several paints. A thing far away is drawn whole in a simpler version, never in pieces.
+
+Scare an animal and it runs for real: hooves plant and push, knees fold, the body rocks with the stride. Horses, cows and deer gallop, camels pace, cats bound, dogs gallop, elephants stride, ostriches sprint on two legs and rabbits hop. They get away every time, no animal is ever hurt.
 
 The farms have fenced fields, barns, silos and grain bins, water towers and windmills, herds of cows, sheep, horses and goats, and pens of pigs. Deer, bears and rabbits live in the woods and mountains, with llamas up high. Dogs and big cats roam the city streets, yards and farms. The desert has camels, ostriches and big lizards, and parts of it are golden savanna with acacia trees, zebra herds, giraffes and elephants. Now and then, far out in the open fields, stands a giant animal as tall as a building. Get close and it runs off and keeps running until it is far out of sight. Ravens, rooks, jackdaws, magpies, jays and nutcrackers walk and peck, sit on poles and roofs, take off when you come near, and now and then mob a saucer that shows up, and if it is carrying you, they drive it off and you drop free. Animals are never hurt. Bump one and it runs away from you with little hops and dust, and keeps running until it is far out of sight.
 
@@ -36,11 +40,22 @@ A thing you blew up shows as Blown Up in its store, and an animal you scared off
 
 ## Gas, Repairs and the Market
 
-The car burns gas as it drives, about 30 km to a tank, shown by the Gas gauge beside the health bar. Every store sells a fill-up from its front page. A tank costs about $40, more the farther the store is from where the roads begin. With too little money it buys what you can pay for. An empty tank stops the car. Back on the Road, or R on a keyboard, then brings roadside gas at double the price of a nearby store.
+The car burns gas as it drives, about 30 km to a standard tank, shown by the Gas gauge beside the health bar. Every store sells a fill-up from its front page. Flying burns more gas for each km than driving, from one and a half times as much at 70 mph to twice as much in the fastest jet, and an empty tank in the air sets the car down. Gas Tank on the Car Tuning page fits a bigger tank for free: Standard 30 km, Large 60 km, Huge 120 km or Giant 240 km. A bigger tank costs more to fill. On Normal a standard tank costs about $120, more the farther the store is from where the roads begin. With too little money it buys what you can pay for. An empty tank stops the car. Back on the Road, or R on a keyboard, then brings one standard tank of roadside gas at double the price of a nearby store.
 
-Stores notice what you trade. Each thing of a kind you buy at a store puts the price of that kind up 6% there, and each one you sell puts what it pays down 8%. Both fade by a third each day, and the store's front page says which kind you moved the most. Spread your buying and selling around for the best prices.
+Stores notice what you trade. Each thing of a kind you buy at a store puts the price of that kind up there, 7% on Normal, and each one you sell puts what it pays down, 9% on Normal. Selling or buying a whole group moves the price the same way, one thing at a time. Both fade by a third each day, and the store's front page says which kind you moved the most. Spread your buying and selling around for the best prices.
 
-Damage stays on the car between drives until you pay to fix it at a store, about $2 for each point of damage. Wrecking the car costs $200 plus a twentieth of your cash, up to $1,500, to tow and repair it. Roadside gas and a wreck are paid even when you are broke, so money can go below zero. Selling brings it back up.
+Damage stays on the car between drives until you pay to fix it at a store, about $3 for each point of damage on Normal. Wrecking the car costs $350 on Normal plus a twentieth of your cash, up to seven and a half times that, to tow and repair it. Roadside gas and a wreck are paid even when you are broke, so money can go below zero. Selling brings it back up.
+
+Economy in Settings sets how hard money is to make. It can be changed at any time.
+
+| Economy | What It Is Like |
+|---|---|
+| Very Easy | Free and loose. Big gaps between towns, cheap gas, almost any far trip pays |
+| Easy | Good profits with a little care |
+| Normal | The default. Pick what you haul and where, mix your cargo and watch your gas |
+| Hard | Thin gaps. Rumors, shows and trends matter |
+| Very Hard | Thin margins, costly gas and costly mistakes |
+| Brutal | Every dollar is a fight. A tank costs about $500 and a careless trip loses money |
 
 Settings has a Costs switch. Costs Off turns off gas, repairs and the wreck cost for free play, and the car mends itself.
 

@@ -218,17 +218,38 @@ static void cover(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t 
 static int costs_v = -1;
 static bool costs_on(void) { if (costs_v < 0) costs_v = settings_get("gr_costs", 1) ? 1 : 0; return costs_v; }
 static void costs_set(bool on) { costs_v = on; settings_set("gr_costs", on); }
+// Economy in Settings: how hard money is to make. Very Easy is free and loose. Each step up closes the gaps between towns, makes
+// shows, sales and rumors move prices less, makes a store tire of one kind of thing sooner, and raises gas, repairs and towing.
+typedef struct { const char *name; float pay, km, km_max, zone, spec, up, down; int gas; float fix; int tow, find0, find1, chest; } Eco;
+static const Eco ECO[6] = {   // pay: share of the home price a store pays. km, km_max: more for each km a thing came, and the most of it. zone: from another kind of town. spec: size of shows, sales, trends
+    {"Very Easy", 0.60f, 0.300f, 3.00f, 1.50f, 1.00f, 0.06f, 0.08f,  40, 2.0f,  200, 500, 250, 1000},   // up, down: each buy raises the price here, each sale lowers it
+    {"Easy",      0.68f, 0.080f, 0.80f, 1.25f, 0.80f, 0.06f, 0.08f,  70, 2.5f,  250, 500, 150,  800},   // gas: a standard tank. fix: a point of damage. tow: getting a wreck back
+    {"Normal",    0.76f, 0.045f, 0.45f, 1.14f, 0.65f, 0.07f, 0.09f, 120, 3.0f,  350, 400, 100,  600},   // find0, find1: the first prize, and how much more each one after pays. chest: a treasure
+    {"Hard",      0.80f, 0.030f, 0.30f, 1.08f, 0.52f, 0.08f, 0.11f, 200, 4.0f,  500, 300,  50,  450},
+    {"Very Hard", 0.82f, 0.022f, 0.22f, 1.05f, 0.44f, 0.09f, 0.13f, 320, 5.0f,  750, 250,  25,  300},
+    {"Brutal",    0.84f, 0.016f, 0.16f, 1.03f, 0.38f, 0.10f, 0.15f, 500, 7.0f, 1000, 200,  10,  200},
+};
+static int eco_v = -1;
+static int eco_lv(void) { if (eco_v < 0) { eco_v = settings_get("gr_eco", 2); if (eco_v < 0 || eco_v > 5) eco_v = 2; } return eco_v; }
+static const Eco *eco(void) { return &ECO[eco_lv()]; }
+static void eco_set(int v) { eco_v = v; settings_set("gr_eco", v); }
+static int eco_pct(int p) { return (int)(p * eco()->spec + 0.5f); }   // a show, sale or rumor's percent at this Economy
 // Prize Glow in Settings: 0 off, 1 a glow around each prize, 2 the glow and a beam of light above it, seen from far off.
 static int prize_lv = -1;
 static int prize_light(void) { if (prize_lv < 0) { prize_lv = settings_get("gr_pglow", 1); if (prize_lv < 0 || prize_lv > 2) prize_lv = 1; } return prize_lv; }
 static void prize_light_set(int v) { prize_lv = v; settings_set("gr_pglow", v); }
-// Gas: a full tank goes 30 km. Stores sell a fill-up. An empty tank stops the car, and roadside gas costs double.
+// Gas: a standard tank goes 30 km on the road, and Gas Tank on Car Tuning fits a bigger one, free. Stores sell a fill-up. An empty
+// tank stops the car, or sets it down when flying, and roadside gas costs double. Flying burns more for each km, faster jets most.
 #define TANK_M 30000.0f
+#define NTANK 4
+static const int TANK_X[NTANK] = {1, 2, 4, 8};   // how many standard tanks it holds
+static int tank_i = -1;
+static int tank_ix(void) { if (tank_i < 0) { tank_i = settings_get("gr_tank", 0); if (tank_i < 0 || tank_i >= NTANK) tank_i = 0; } return tank_i; }
 static float fuel = -1, fuel_saved;
 static float fuel_lvl(void) { if (fuel < 0) { fuel = settings_get("gr_fuel", 1000) / 1000.0f; fuel_saved = fuel; } return fuel; }
 static void fuel_put(float f) { fuel = fminf(1, fmaxf(0, f)); if (fabsf(fuel - fuel_saved) >= 0.01f || fuel <= 0 || fuel >= 1) { fuel_saved = fuel; settings_set("gr_fuel", (int32_t)(fuel * 1000 + 0.5f)); } }
-// Getting a wrecked car back: $200 plus a twentieth of the cash on hand, up to $1,500. It is paid even when broke, so money can go below zero.
-static int recover_cost(void) { int d = 200 + (coins > 0 ? coins / 20 : 0); return d > 1500 ? 1500 : d; }
+// Getting a wrecked car back: a tow by Economy, $200 on Very Easy, plus a twentieth of the cash on hand, up to 7.5 tows. It is paid even when broke, so money can go below zero.
+static int recover_cost(void) { int d = eco()->tow + (coins > 0 ? coins / 20 : 0); int most = eco()->tow * 15 / 2; return d > most ? most : d; }
 // Money as shown: -$200 below zero, $200 above.
 static const char *cash_s(int v) { static char b[4][16]; static int k; k = (k + 1) & 3; if (v < 0) snprintf(b[k], 16, "-$%d", -v); else snprintf(b[k], 16, "$%d", v); return b[k]; }
 // Damage stays until it is paid for at a store while Costs are on. It is kept between drives.
@@ -253,7 +274,7 @@ static bool is_unlocked(int cat, int val) {
     static const int BASE[4] = {8, 2, 2, 1};
     if (val < BASE[cat]) return true;
     for (int i = 0; i < unlocked && i < NUNL; i++) if (UNL[i].cat == cat && UNL[i].val == val) return true;
-    return false;
+    return 0;
 }
 
 // ---------- pieces
@@ -509,10 +530,11 @@ static void obj_world(const Obj *o, float *W, v3 *p) {
 static void loot_take(Obj *o) {
     o->alive = 0;
     mark_dead(o->id);
-    coins += 250;
+    int pay = eco()->chest / 4;
+    coins += pay;
     settings_set("gr_coins", coins);
     for (int i = 0; i < 24; i++) prt_add(PK_GLINT, V3(o->x, o->y + 1, o->z), vadd(vmul(rnd_dir(), frange(2, 6)), V3(0, 5, 0)), 0.3f, frange(0.6f, 1.4f));
-    say("Coins +250");
+    { char b[24]; snprintf(b, sizeof b, "Coins +%d", pay); say(b); }
 }
 static uint32_t found_mask[8];   // which prizes are on the Found list, one bit each for 256
 static inline bool found_has(int k) { return found_mask[k >> 5] >> (k & 31) & 1; }
@@ -521,7 +543,7 @@ static void found_save(void) { settings_set("gr_found", (int32_t)found_mask[0]);
 static void prize_take(Obj *o) {
     o->alive = 0;
     mark_dead(o->id);
-    int np = settings_get("gr_przn", 0), pay = 500 + 250 * (np < 100000 ? np : 100000);   // each prize pays $250 more than the one before
+    int np = settings_get("gr_przn", 0), pay = eco()->find0 + eco()->find1 * (np < 100000 ? np : 100000);   // each prize pays more than the one before, how much is by Economy
     settings_set("gr_przn", np + 1);
     coins += pay;
     settings_set("gr_coins", coins);
@@ -538,7 +560,7 @@ static void prize_take(Obj *o) {
 // Animals that are hit run off: away from what hit them, faster and faster with little hops and dust, and keep going until they
 // are far out of sight, then they are gone for good. Never hurt.
 #define NFLEE 24
-static struct { Obj *o; uint32_t id; float t, dx, dz, top; } flee[NFLEE];
+static struct { Obj *o; uint32_t id; float t, dx, dz, top, gait, t0; } flee[NFLEE];   // gait: strides run so far, it moves the legs
 static int flee_find(const Obj *o) { for (int g = 0; g < NFLEE; g++) if (flee[g].o == o && flee[g].id == o->id) return g; return -1; }
 static void flee_drop(int g) { if (flee[g].o) mark_dead_why(flee[g].id, 1); flee[g].o = NULL; }   // out of sight: not back in its old spot later
 static void animal_flee(Obj *o, v3 from) {
@@ -547,7 +569,7 @@ static void animal_flee(Obj *o, v3 from) {
         float best = -1;
         for (int k = 0; k < NFLEE; k++) { if (!flee[k].o) { g = k; break; } if (flee[k].t > best) { best = flee[k].t; g = k; } }   // all busy: the one running longest goes
         if (flee[g].o) { flee[g].o->alive = 0; flee_drop(g); }
-        flee[g].o = o; flee[g].id = o->id; flee[g].t = 0;
+        flee[g].o = o; flee[g].id = o->id; flee[g].t = 0; flee[g].t0 = 0; flee[g].gait = (o->id & 255) / 256.0f;
         flee[g].top = (9 + frand() * 5) * fminf(2.5f, 0.6f + o->sc * 0.4f);   // bigger ones run faster
         for (int i = 0; i < 10; i++) prt_add(PK_DUST, V3(o->x + frange(-1, 1), o->y + 0.5f, o->z + frange(-1, 1)), V3(frange(-2, 2), frange(1, 3), frange(-2, 2)), frange(1, 2), frange(0.8f, 1.5f));
     }
@@ -565,8 +587,10 @@ static void flee_update(float dt) {
         float sp = fminf(flee[g].top, 3 + flee[g].t * 14);
         o->yaw += wrap_pi(atan2f(flee[g].dx, flee[g].dz) - o->yaw) * fminf(1, dt * 6);   // turns away, then runs
         o->x += flee[g].dx * sp * dt; o->z += flee[g].dz * sp * dt;
-        o->y = ground_h(o->x, o->z) + fabsf(sinf(flee[g].t * 11)) * 0.25f * o->sc;   // little hops as it runs
-        if (frand() < dt * 8) prt_add(PK_DUST, V3(o->x + frange(-0.5f, 0.5f) * o->sc, o->y + 0.2f, o->z + frange(-0.5f, 0.5f) * o->sc), V3(frange(-1, 1), frange(0.5f, 1.5f), frange(-1, 1)), o->sc * frange(0.4f, 0.7f), frange(0.8f, 1.4f));
+        float sl = anim_stride(o->type, o->var);
+        if (sl > 0) flee[g].gait += fminf(sp / (sl * o->sc), 5.5f) * dt;   // the legs go exactly as fast as the ground passes, tiny ones only as fast as the eye can follow
+        o->y = ground_h(o->x, o->z) + (sl > 0 && detail_level() > 0 ? 0 : fabsf(sinf(flee[g].t * 11)) * 0.25f * o->sc);   // the built looks have no moving legs and hop
+        if (frand() < dt * 6) prt_add(PK_DUST, V3(o->x - flee[g].dx * o->sc * 1.1f + frange(-0.3f, 0.3f) * o->sc, o->y + 0.12f, o->z - flee[g].dz * o->sc * 1.1f + frange(-0.3f, 0.3f) * o->sc), V3(frange(-0.6f, 0.6f), frange(0.3f, 0.9f), frange(-0.6f, 0.6f)), o->sc * frange(0.18f, 0.36f), frange(0.6f, 1.0f));   // kicked up behind the back feet, never over the legs
         float cx = o->x - pc.p.x, cz = o->z - pc.p.z;
         if (getenv("GR_FLEELOG") && (int)(flee[g].t * 60) % 60 == 0) SDL_Log("flee %d: %.0f s, %.0f m from the car, %.1f m/s", g, flee[g].t, sqrtf(cx * cx + cz * cz), sp);
         if (cx * cx + cz * cz > 260.0f * 260.0f || flee[g].t > 90) { o->alive = 0; flee_drop(g); }   // far out of sight
@@ -757,7 +781,7 @@ static void new_map(void) {
 }
 static void open_chest(void) {
     chests++;
-    coins += 1000;
+    coins += eco()->chest;
     for (int i = 0; i < 50; i++) prt_add(PK_GLINT, vadd(chest.p, V3(0, 1, 0)), vadd(vmul(rnd_dir(), frange(3, 9)), V3(0, 7, 0)), 0.35f, frange(0.8f, 2.0f));
     if (unlocked < NUNL) {
         const Unlock *u = &UNL[unlocked++];
@@ -876,7 +900,7 @@ static void veh_spawn(void) {
         v->var = (uint8_t)(rnd32() & 255);
         uint32_t keep = rng;
         rng = hash3((uint32_t)kind, v->var, 7771u) | 1u;
-        { uint32_t hl = hash3(v->uid, (uint32_t)kind, 0x100Cu); v->look = car_free_n[kind] && (hl % 4 == 0 || getenv("GR_CARLOOK")) ? (uint8_t)(1 + (hl >> 8) % car_free_n[kind]) : 0; }   // one in four of a kind with free looks
+        { uint32_t hl = hash3(v->uid, (uint32_t)kind, 0x100Cu); v->look = car_free_n[kind] && (hl % 5 < 2 || getenv("GR_CARLOOK")) ? (uint8_t)(1 + (hl >> 8) % car_free_n[kind]) : 0; }   // two in five of a kind with free looks
         veh_look = v->look;
         build_vehicle(kind, &v->d);
         veh_look = 0;
@@ -1321,7 +1345,7 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     bool no_gas = false;
     if (costs_on()) {   // gas burns with the distance driven, and an empty tank stops the car
         float f = fuel_lvl();
-        if (f > 0) fuel_put(f - sqrtf(pc.vel.x * pc.vel.x + pc.vel.z * pc.vel.z) * dt / TANK_M);
+        if (f > 0) fuel_put(f - sqrtf(pc.vel.x * pc.vel.x + pc.vel.z * pc.vel.z) * dt / (TANK_M * TANK_X[tank_ix()]));
         no_gas = fuel <= 0;
         static int warned;   // 1 low, 2 empty
         int w = fuel <= 0 ? 2 : fuel < 0.15f ? 1 : 0;
@@ -1605,6 +1629,7 @@ static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt
 // Let go and it levels itself and slows to a hover. It never goes below 2 m over the ground. Fly again to land, softly.
 static void fly_toggle(void) {
     if (pc.dead) return;
+    if (!fly.on && costs_on() && fuel_lvl() <= 0) { pop("No Gas to Fly"); return; }
     if (ufo_holds() || ufo.st == UF_BEAM) { ufo.st = UF_LEAVE; ufo.t = 0; fly.on = false; }   // Fly breaks free of a saucer and flies off
     fly.on = !fly.on;
     if (fly.on) {
@@ -1621,7 +1646,14 @@ static void fly_toggle(void) {
 static const float FLY_MPH[NFLYSP] = {70, 440, 690, 1200, 1650, 2200};
 static const char *const FLY_NAME[NFLYSP] = {"Hover", "A-10 Thunderbolt II", "F-86 Sabre", "F-35 Lightning II", "F-15 Eagle", "SR-71 Blackbird"};
 static int fly_sp;
+static const float FLY_BURN[NFLYSP] = {1.5f, 1.6f, 1.7f, 1.8f, 1.9f, 2.0f};   // gas for each km in the air, against 1 on the road
 static void fly_update(float dt, float pitch_in, float roll_in, float climb, float sink) {
+    if (costs_on()) {   // hovering still burns like slow driving, and an empty tank sets the car down softly
+        float was = fuel_lvl(), m = fmaxf(8, sqrtf(fly.vf * fly.vf + fly.vs * fly.vs)) * FLY_BURN[fly_sp] * dt;
+        fuel_put(was - m / (TANK_M * TANK_X[tank_ix()]));
+        if (was >= 0.15f && fuel < 0.15f) cover("Gas Low, Fill Up at a Store");
+        if (fuel <= 0) { cover("Out of Gas, Setting Down"); fly_toggle(); return; }
+    }
     float fs = FLY_MPH[fly_sp] / 70.0f;   // 70 mph is the first, the others are this many times faster
     float k = fminf(1, dt * 3);
     if (pc.cruise && pitch_in == 0) pitch_in = clampf(pc.cruise_v / (31.5f * fs), -1, 1);   // cruise tips the nose just enough to hold its speed, Up and Down still take over
@@ -1668,7 +1700,13 @@ static void fly_update(float dt, float pitch_in, float roll_in, float climb, flo
 }
 // Giants: a really big animal out in the fields. When the car comes near it turns and runs off, then is gone in a cloud of dust.
 #define NGIANT 4
-static struct { Obj *o; uint32_t id; float t, dx, dz; } giant[NGIANT];
+static struct { Obj *o; uint32_t id; float t, dx, dz, gait; } giant[NGIANT];
+static float gait_of(const Obj *o, float *phase) {   // how much this animal is running, 0 to 1, and how far through its stride it is
+    int g = flee_find(o);
+    if (g >= 0) { *phase = flee[g].gait; return fminf(1, flee[g].t0 + flee[g].t * 3 + 0.02f); }
+    if (o->sc >= 3) for (g = 0; g < NGIANT; g++) if (giant[g].o == o && giant[g].id == o->id) { *phase = giant[g].gait; return fminf(1, giant[g].t * 2 + 0.02f); }
+    return false;
+}
 static void giant_update(float dt) {
     int ccx = (int)floorf(pc.p.x / CHUNK), ccz = (int)floorf(pc.p.z / CHUNK);
     for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
@@ -1682,7 +1720,7 @@ static void giant_update(float dt) {
             bool have = false;
             for (int g = 0; g < NGIANT; g++) if (giant[g].o == o && giant[g].id == o->id) have = true;
             if (have) continue;
-            for (int g = 0; g < NGIANT; g++) if (!giant[g].o) { giant[g].o = o; giant[g].id = o->id; giant[g].t = 0; giant[g].dx = ex / d; giant[g].dz = ez / d; break; }
+            for (int g = 0; g < NGIANT; g++) if (!giant[g].o) { giant[g].o = o; giant[g].id = o->id; giant[g].t = 0; giant[g].gait = 0; giant[g].dx = ex / d; giant[g].dz = ez / d; break; }
         }
     }
     for (int g = 0; g < NGIANT; g++) {
@@ -1692,10 +1730,11 @@ static void giant_update(float dt) {
         giant[g].t += dt;
         float sp = (4 + giant[g].t * 10) * o->sc * 0.5f;
         o->yaw += wrap_pi(atan2f(giant[g].dx, giant[g].dz) - o->yaw) * fminf(1, dt * 3);   // turns away, then runs
+        { float sl = anim_stride(o->type, o->var); if (sl > 0) giant[g].gait += sp / (sl * o->sc) * dt; }
         o->x += giant[g].dx * sp * dt; o->z += giant[g].dz * sp * dt;
         o->y = ground_h(o->x, o->z);
         if (frand() < dt * 20) prt_add(PK_DUST, V3(o->x + frange(-1, 1) * o->sc, o->y + 0.3f * o->sc, o->z + frange(-1, 1) * o->sc), V3(frange(-2, 2), frange(1, 3), frange(-2, 2)), o->sc * frange(0.5f, 0.9f), frange(1.2f, 2.2f));
-        if (giant[g].t > 1.8f) { animal_flee(o, pc.p); giant[g].o = NULL; }   // keeps running until it is far out of sight
+        if (giant[g].t > 1.8f) { float gt = giant[g].gait; animal_flee(o, pc.p); int f = flee_find(o); if (f >= 0) { flee[f].gait = gt; flee[f].t0 = 1; } giant[g].o = NULL; }   // keeps running until it is far out of sight
     }
 }
 static void world_update(float dt) {

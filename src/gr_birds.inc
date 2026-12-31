@@ -178,7 +178,7 @@ static void birds_draw(void) {
         const Model *md = &lib[P_BIRD][b->sp * 4 + pose];
         float W[9];
         rot_ypr(b->yaw, b->pitch, b->bank, W);
-        draw_model(md->p, md->n, W, vadd(b->p, V3(0, 0.12f, 0)), BK_SIZE[b->sp] * 1.3f, z, 0, false, 1);
+        draw_model(md->p, md->n, W, vadd(b->p, V3(0, 0.12f, 0)), BK_SIZE[b->sp] * 1.3f, z, 0, false);
     }
     tx_skip = false;
 }

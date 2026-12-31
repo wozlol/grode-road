@@ -393,7 +393,8 @@ static const PType PT[P_COUNT] = {
 #define GA_H 3.4f
 #define GA_RW 5.0f
 static uint8_t garage_n[8];
-typedef struct { MPart *p; uint8_t n, nph; float rad, hgt, roof, rx, rz, rox, roz; float ph[2][6]; } Model;   // ph: photo panels, middle x y z, half width and height, the way it faces   // roof: the top of its widest high part, which a car can land on, rx rz its half sizes, rox roz where it sits
+typedef struct { MPart *p; uint8_t n, nph, fn; MPart *fp; float rad, hgt, roof, rx, rz, rox, roz; float ph[2][6]; } Model;   // fp, fn: the light version for far off, when it has one: the same whole thing in fewer faces
+//   // ph: photo panels, middle x y z, half width and height, the way it faces   // roof: the top of its widest high part, which a car can land on, rx rz its half sizes, rox roz where it sits
 #ifdef SDLGL
 #define NVAR 32   // every plant and building drawn from 32 random shapes, then stretched and tinted for each one placed
 #else
@@ -403,7 +404,9 @@ typedef struct { MPart *p; uint8_t n, nph; float rad, hgt, roof, rx, rz, rox, ro
 static Model *lib[P_COUNT];
 static uint16_t lib_nv[P_COUNT];   // looks made of each kind, 256 for prizes
 static uint16_t lib_free0[P_COUNT];   // where the free model looks start for a kind that has them, after every built look, else 0
-#define LIB_FREE_MAX 80
+static inline bool free_kind(int t) { return t == P_PARKED || t == P_PARKBOAT || t == P_CABIN || t == P_SHACK || t == P_LIFEG || t == P_PLANTER; }   // small things with free looks after the built ones
+#define LIB_FREE_MAX 80   // for the first set of free buildings, whose numbers are kept in saved games
+#define LIB_FREE_ALL 150   // with the second set after them
 #ifdef SDLGL
 #define LIB_CAP 44000
 #else
@@ -609,7 +612,7 @@ static void build_stores(void);
 static void build_gantries(void);
 static void build_animals2(void);
 static void build_props(void) {
-    for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * ((t == P_PRIZE ? NPRIZE_ALL : t == P_BLDG ? NVAR * 2 : NVAR) + (t == P_BLDG || t == P_HOUSE ? LIB_FREE_MAX : 0)));
+    for (int t = 0; t < P_COUNT; t++) if (!lib[t]) lib[t] = xalloc(sizeof(Model) * ((t == P_PRIZE ? NPRIZE_ALL : t == P_BLDG ? NVAR * 2 : NVAR) + (t == P_BLDG || t == P_HOUSE ? LIB_FREE_ALL : free_kind(t) ? LIB_FREE_MAX : 0)));
     rgb_t trunk = C3(100, 70, 45), glass = C3(40, 56, 76);
     // Every model is drawn from random sizes, counts and colors, so no two look alike. Every trunk goes 1.2 m into the ground.
     for (int v = 0; v < NVAR; v++) {   // pines: spruce, fir, sparse, lopsided, from blue to yellow greens
@@ -1157,7 +1160,7 @@ static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc,
     uint32_t id = hash3((uint32_t)c->cx, (uint32_t)c->cz, (uint32_t)c->n * 977u + 13u);
     int nv = type == P_BLDG && lib_nv[type] > NVAR ? NVAR : lib_nv[type];   // the upscale and run-down buildings only where they are asked for
     int var = fv >= 0 && fv < lib_nv[type] ? fv : (int)(g32() % (uint32_t)nv);
-    if (fv < 0 && lib_free0[type] && lib_nv[type] > lib_free0[type] && detail_level() > 0) { uint32_t hf = hash3(id, (uint32_t)type, 0xB1D6u); if (hf % 5 == 0 || bf_all) var = lib_free0[type] + (int)((hf >> 8) % (uint32_t)(lib_nv[type] - lib_free0[type])); }   // one in five a free model building, picked from its spot alone so every other spot stays as it was
+    if (fv < 0 && lib_free0[type] && lib_nv[type] > lib_free0[type] && detail_level() > 0) { uint32_t hf = hash3(id, (uint32_t)type, 0xB1D6u); if (hf % 5 < (free_kind(type) ? 3u : 2u) || bf_all) var = lib_free0[type] + (int)((hf >> 8) % (uint32_t)(lib_nv[type] - lib_free0[type])); }   // two in five a free model building, three in five a free model of a small thing, picked from its spot alone so every other spot stays as it was
     const Model *md = &lib[type][var];
     float rad = md->rad * sc;
     if (type != P_STORE) for (int i = 0; i < ch_ns; i++) { float dx = ch_st[i].x - x, dz = ch_st[i].z - z; if (dx * dx + dz * dz < (rad + 15) * (rad + 15)) return NULL; }
@@ -1391,6 +1394,7 @@ no_obst:;
         float x = x0 + gf() * CHUNK, z = z0 + gf() * CHUNK;
         if (road_dist(x, z, NULL) > 25 && ground_h(x, z) > 0.5f) chunk_add(c, P_LOOT, x, z, gf() * 6.28f, 1, 0);
     }
+    prize_ground(c, x0, z0, rd);
     ch_ns = 0;
 }
 

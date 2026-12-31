@@ -20,6 +20,7 @@ static const struct { const char *k; uint8_t t, graze; float leg, neck; } HKIND[
     {"lamp", P_LAMP, 0, 0.08f, 0.04f}, {"hydrant", P_HYDRANT, 0, 0.08f, 0.06f}, {"mailbox", P_MAILBOX, 0, 0.12f, 0.06f}, {"cone", P_CONE, 0, 0.08f, 0.06f},
     {"barrel", P_BARREL, 0, 0.06f, 0.06f}, {"dumpster", P_DUMPSTER, 0, 0.06f, 0.06f}, {"umbr", P_UMBR, 0, 0.12f, 0.12f}, {"tumble", P_TUMBLE, 0, 0.15f, 0.15f},
     {"fuel", P_FUEL, 0, 0.06f, 0.04f}, {"logs", P_LOGS, 0, 0.1f, 0.1f},
+    {"barn", P_BARN, 0, 0.02f, 0.02f}, {"silo", P_SILO, 0, 0.08f, 0.04f}, {"wtower", P_WTOWER, 0, 0.08f, 0.04f},  {"windmill", P_WINDMILL, 0, 0.08f, 0.02f},
 };
 static inline float hsmooth(float a, float b, float x) { float t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 typedef struct { float kl, kb, kg, kn, kh, graze, H, leg, hz, hy; } HMorph;
@@ -162,32 +163,27 @@ static int coat_slot(int pat, v3 p, float H, float ny, uint32_t s) {
     }
     return 0;
 }
-// Moving animals up close: each corner of a standing animal's model carries 4 weights, how much it is leg and which leg,
-// how much head and how much tail, with the hip, neck and tail places, so the draw can swing the legs, dip the head and swish the tail.
-typedef struct { float hipY, neckY, neckZ, tailZ, H, L; uint8_t **w; } HAnim;
-static HAnim *lib_hi_an[P_COUNT];
-static void hi_anim_prep(HAnim *A, const Model *M) {
-    float zmin = 1e9f, zmax = -1e9f, ymax = 0;
-    for (int i = 0; i < M->n; i++) { const Mesh *m = M->p[i].m; for (int k = 0; k < m->nv; k++) { float y = m->v[k * 3 + 1], z = m->v[k * 3 + 2]; zmin = fminf(zmin, z); zmax = fmaxf(zmax, z); ymax = fmaxf(ymax, y); } }
-    A->H = ymax; A->L = zmax - zmin; A->hipY = 0.45f * ymax; A->neckY = 0.55f * ymax; A->neckZ = zmax - 0.3f * A->L; A->tailZ = zmin + 0.2f * A->L;
-    float mid = (zmin + zmax) / 2;
-    A->w = xalloc(sizeof(uint8_t *) * (size_t)M->n);
-    for (int i = 0; i < M->n; i++) {
-        const Mesh *m = M->p[i].m;
-        uint8_t *w = A->w[i] = xalloc((size_t)m->nv * 4);
-        for (int k = 0; k < m->nv; k++) {
-            float x = m->v[k * 3], y = m->v[k * 3 + 1], z = m->v[k * 3 + 2];
-            float lw = y < A->hipY && z < zmax - 0.12f * A->L && z > zmin + 0.08f * A->L ? (A->hipY - y) / A->hipY : 0;
-            float hw = lw == 0 && z > A->neckZ ? fminf(1, (z - A->neckZ) / (0.12f * A->L)) : 0;
-            float tw = z < A->tailZ && y > 0.3f * ymax ? fminf(1, (A->tailZ - z) / (0.2f * A->L)) : 0;
-            w[k * 4] = (uint8_t)(lw * 255); w[k * 4 + 1] = (uint8_t)((z > mid ? 2 : 0) | (x > 0 ? 1 : 0)); w[k * 4 + 2] = (uint8_t)(hw * 255); w[k * 4 + 3] = (uint8_t)(tw * 255);
-        }
+#include "gr_rig.inc"
+static MPart *hm_parts(const HPart *h, int n, float sx, float sy, float sz) {   // a free model's parts at a size
+    MPart *out = xalloc(sizeof(MPart) * (size_t)n);
+    for (int j = 0; j < n; j++) {
+        const HPart *hp = &h[j];
+        Mesh *ms = xalloc(sizeof *ms);
+        ms->nv = hp->nv; ms->nt = hp->nt; ms->box = false; ms->t = (uint16_t *)hp->t; ms->tf = (uint8_t *)hp->tf;
+        ms->v = xalloc((size_t)hp->nv * 12);
+        for (int k = 0; k < hp->nv; k++) { ms->v[k * 3] = hp->v[k * 3] / 16384.0f * sx; ms->v[k * 3 + 1] = hp->v[k * 3 + 1] / 16384.0f * sy; ms->v[k * 3 + 2] = hp->v[k * 3 + 2] / 16384.0f * sz; }
+        MPart *q = &out[j];
+        q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
+        q->col = q->col2 = C3(hp->r, hp->g, hp->b); q->role = hp->role == 1 ? 1 : 0;
     }
+    return out;
 }
+// Kinds whose built looks are kept too: this many in ten of their looks stay as built.
+static int hk_keep(int t) { return t == P_BARN || t == P_SILO || t == P_WTOWER || t == P_WINDMILL ? 3 : 0; }
 static void build_hi(void) {
     for (unsigned ki = 0; ki < sizeof HKIND / sizeof HKIND[0]; ki++) {
-        int type = HKIND[ki].t, ids[24], n = 0;
-        for (int i = 0; i < NHMODEL && n < 24; i++) if (!strcmp(HMODELS[i].kind, HKIND[ki].k)) ids[n++] = i;
+        int type = HKIND[ki].t, ids[64], n = 0;
+        for (int i = 0; i < NHMODEL && n < 64; i++) if (!strcmp(HMODELS[i].kind, HKIND[ki].k)) ids[n++] = i;
         if (!n || !lib_nv[type]) continue;
         int nv = lib_nv[type];
         lib_hi[type] = xalloc(sizeof(Model) * (size_t)nv);
@@ -195,6 +191,7 @@ static void build_hi(void) {
         if (is_animal(type)) lib_hi_an[type] = xalloc(sizeof(HAnim) * (size_t)nv);
         for (int v = 0; v < nv; v++) {
             uint32_t h = hash3((uint32_t)type, (uint32_t)v, 0x4D0Du);
+            if (h % 10 < (uint32_t)hk_keep(type)) { lib_hi[type][v] = lib[type][v]; continue; }
             const HModel *hm = &HMODELS[ids[(v + (h >> 20)) % (uint32_t)n]];
             HMorph mo;
             float r[6];
@@ -204,6 +201,7 @@ static void build_hi(void) {
             mo.graze = HKIND[ki].graze && v % 3 == 0 ? 0.55f + 0.25f * fabsf(r[5]) : 0;
             float hH = 0, hz = 0, hy = 0; int hn = 0;   // its height, and the middle of its head
             for (int i = 0; i < hm->np; i++) for (int k = 0; k < hm->p[i].nv; k++) { float y = hm->p[i].v[k * 3 + 1] / 16384.0f; if (y > hH) hH = y; }
+            if (type == P_GOAT && hH > 1.25f) { hH *= 0.6f; mo.graze = 0; mo.kn = mo.kh = 1; }   // most of its height is horns, it is sized and shaped by its body
             for (int i = 0; i < hm->np; i++) for (int k = 0; k < hm->p[i].nv; k++) {
                 float y = hm->p[i].v[k * 3 + 1] / 16384.0f, z = hm->p[i].v[k * 3 + 2] / 16384.0f;
                 if (z > 0.3f && y > 0.55f * hH) { hz += z; hy += y; hn++; }
@@ -253,6 +251,7 @@ static void build_hi(void) {
             Model *M = &lib_hi[type][v];
             *M = lib[type][v];   // the same reach and height for hits and shadows
             M->p = xalloc(sizeof(MPart) * hm->np); M->n = hm->np; M->nph = 0;
+            uint8_t painted[64] = {0};   // the parts that wear the coat pattern
             for (int i = 0; i < hm->np; i++) {
                 const HPart *hp = &hm->p[i];
                 Mesh *ms = xalloc(sizeof *ms);
@@ -271,9 +270,10 @@ static void build_hi(void) {
                 float j = 0.9f + 0.2f * ((hash3(h, (uint32_t)i, 11u) & 255) / 255.0f);
                 int role = hp->role;
                 if (role == 0 && coat0 && c1 != coat && hp->nt * 10 > tot && abs(CR(c) - CR(coat0)) + abs(CG(c) - CG(coat0)) + abs(CB(c) - CB(coat0)) < 60) role = 1;   // a big part near the coat's own color is coat too
-                if (pat >= 0 && role) {   // each face painted by the pattern. Where a pattern edge crosses a face, it is split in four for a finer edge
+                if (pat >= 0 && role) {   if (i < 64) painted[i] = 1;   // each face painted by the pattern. Where a pattern edge crosses a face, it is split in four for a finer edge
                     int cap_v = hp->nv + hp->nt * 3, cap_t = hp->nt * 4, nv2 = hp->nv, nt2 = 0;
                     float *vv = xalloc((size_t)cap_v * 12); uint16_t *t2 = xalloc((size_t)cap_t * 6); uint8_t *tf = xalloc((size_t)cap_t);
+                    uint16_t *md = xalloc((size_t)hp->nt * 12);   // the two corners each halfway corner sits between
                     v3 *P0 = xalloc(sizeof(v3) * (size_t)cap_v);   // the corners before bending
                     for (int k = 0; k < hp->nv; k++) P0[k] = V3(hp->v[k * 3] / 16384.0f, hp->v[k * 3 + 1] / 16384.0f, hp->v[k * 3 + 2] / 16384.0f);
                     for (int k = 0; k < hp->nt; k++) {
@@ -286,6 +286,7 @@ static void build_hi(void) {
                         uint8_t e = hp->tf[k] & 7;
                         if (same || nv2 + 3 > 4096) { t2[nt2 * 3] = tt[0]; t2[nt2 * 3 + 1] = tt[1]; t2[nt2 * 3 + 2] = tt[2]; tf[nt2++] = (uint8_t)(e | sm << 4); continue; }
                         uint16_t ab = (uint16_t)nv2, bc = (uint16_t)(nv2 + 1), ca = (uint16_t)(nv2 + 2);
+                        md[(nv2 - hp->nv) * 2] = tt[0]; md[(nv2 - hp->nv) * 2 + 1] = tt[1]; md[(nv2 - hp->nv) * 2 + 2] = tt[1]; md[(nv2 - hp->nv) * 2 + 3] = tt[2]; md[(nv2 - hp->nv) * 2 + 4] = tt[2]; md[(nv2 - hp->nv) * 2 + 5] = tt[0];
                         P0[ab] = vmul(vadd(a, b), 0.5f); P0[bc] = vmul(vadd(b, cc), 0.5f); P0[ca] = vmul(vadd(cc, a), 0.5f); nv2 += 3;
                         const uint16_t T4[4][3] = {{tt[0], ab, ca}, {ab, tt[1], bc}, {ca, bc, tt[2]}, {ab, bc, ca}};
                         const uint8_t E4[4] = {(uint8_t)((e & 1) | (e & 4)), (uint8_t)(e & 3), (uint8_t)(e & 6), 0};
@@ -294,7 +295,13 @@ static void build_hi(void) {
                             memcpy(&t2[nt2 * 3], T4[q4], 6); tf[nt2++] = (uint8_t)(E4[q4] | coat_slot(pat, m4, hH, ny, h) << 4);
                         }
                     }
-                    for (int k = 0; k < nv2; k++) { v3 pb = hm_bend(&mo, P0[k]); vv[k * 3] = pb.x * sc; vv[k * 3 + 1] = pb.y * sc; vv[k * 3 + 2] = pb.z * sc; }
+                    for (int k = 0; k < hp->nv; k++) { v3 pb = hm_bend(&mo, P0[k]); vv[k * 3] = pb.x * sc; vv[k * 3 + 1] = pb.y * sc; vv[k * 3 + 2] = pb.z * sc; }
+                    for (int k = hp->nv; k < nv2; k++) for (int e = 0; e < 3; e++) vv[k * 3 + e] = 0.5f * (vv[md[(k - hp->nv) * 2] * 3 + e] + vv[md[(k - hp->nv) * 2 + 1] * 3 + e]);   // on the line between its two, so no crack opens
+                    if (lib_hi_an[type]) {
+                        HAnim *An = &lib_hi_an[type][v];
+                        if (!An->mid) { An->mid = xalloc(sizeof(uint16_t *) * hm->np); An->nv0 = xalloc(sizeof(uint16_t) * hm->np); }
+                        An->mid[i] = md; An->nv0[i] = hp->nv;
+                    }
                     ms->nv = (uint16_t)nv2; ms->nt = (uint16_t)nt2; ms->v = vv; ms->t = t2; ms->tf = tf;
                     q->col = cscale(c1, j); q->col2 = c2;
                     continue;
@@ -311,7 +318,28 @@ static void build_hi(void) {
                 else if (patch && hp->nt * 8 > tot && (CR(c) + CG(c) + CB(c)) > 120) q->col = q->col2 = cmix(c, c2, 0.8f);   // a big part in the second color: patches, socks or a pale belly
                 else q->col = q->col2 = cscale(c, j);
             }
-            if (lib_hi_an[type] && hm->obj == 0) hi_anim_prep(&lib_hi_an[type][v], M);
+            if (hm->fnp) {   // its light version: bent and painted the same way
+                M->fp = hm_parts(hm->fp, hm->fnp, 1, 1, 1); M->fn = hm->fnp;
+                for (int i = 0; i < M->fn; i++) {
+                    Mesh *fm = (Mesh *)M->fp[i].m; float *fv = fm->v;
+                    for (int k = 0; k < M->fp[i].m->nv; k++) { v3 q3 = (hm->obj == 1 ? hm_bend_obj : hm_bend)(&mo, V3(fv[k * 3], fv[k * 3 + 1], fv[k * 3 + 2])); fv[k * 3] = q3.x * sc; fv[k * 3 + 1] = q3.y * sc; fv[k * 3 + 2] = q3.z * sc; }
+                    const HPart *a = &hm->fp[i];
+                    for (int j = 0; j < hm->np; j++) if (hm->p[j].r == a->r && hm->p[j].g == a->g && hm->p[j].b == a->b) {
+                        M->fp[i].col = M->p[j].col; M->fp[i].col2 = M->p[j].col2;
+                        if (j < 64 && painted[j]) {   // its pattern, a face at a time
+                            uint8_t *tf = xalloc(a->nt);
+                            for (int k = 0; k < a->nt; k++) {
+                                v3 c3[3]; for (int e = 0; e < 3; e++) { const int16_t *r3 = &a->v[a->t[k * 3 + e] * 3]; c3[e] = V3(r3[0] / 16384.0f, r3[1] / 16384.0f, r3[2] / 16384.0f); }
+                                v3 nn = vcross(vsub(c3[1], c3[0]), vsub(c3[2], c3[0])); float nl = vlen(nn);
+                                tf[k] = (uint8_t)((a->tf[k] & 7) | coat_slot(pat, vmul(vadd(vadd(c3[0], c3[1]), c3[2]), 1.0f / 3), hH, nl > 1e-9f ? nn.y / nl : 0, h) << 4);
+                            }
+                            fm->tf = tf;
+                        }
+                        break;
+                    }
+                }
+            } else { M->fp = NULL; M->fn = 0; }
+            if (lib_hi_an[type] && hm->obj == 0) hi_anim_prep(&lib_hi_an[type][v], M, type);
             if (getenv("GR_FITLOG") && v < 4) {   // test: the free model's size against the built look
                 float z0 = 1e9f, z1 = -1e9f, y1 = 0; for (int i = 0; i < M->n; i++) { const Mesh *m = M->p[i].m; for (int k = 0; k < m->nv; k++) { z0 = fminf(z0, m->v[k * 3 + 2]); z1 = fmaxf(z1, m->v[k * 3 + 2]); y1 = fmaxf(y1, m->v[k * 3 + 1]); } }
                 SDL_Log("fit %-22s %-9s built L %.2f H %.2f  free L %.2f H %.2f  ratio L %.2f H %.2f", hm->name, HKIND[ki].k, oL, oH, z1 - z0, y1, (z1 - z0) / oL, y1 / oH);
@@ -324,7 +352,8 @@ static void build_hi(void) {
 // fits the roads, the hits and the handling of that kind. Built once at start. The built looks are never changed.
 static void build_car_free(void) {
     static const struct { const char *k; int kind; } CK[] = {{"car_sedan", V_SEDAN}, {"car_hatch", V_HATCH}, {"car_suv", V_SUV}, {"car_sport", V_SPORT},
-                                                            {"car_police", V_POLICE}, {"car_ambul", V_AMBUL}, {"car_bus", V_BUS}};
+                                                            {"car_police", V_POLICE}, {"car_ambul", V_AMBUL}, {"car_bus", V_BUS}, {"car_wagon", V_WAGON}, {"car_pickup", V_PICKUP},
+                                                            {"car_van", V_VAN}, {"car_box", V_BOXTRUCK}, {"car_rv", V_RV}, {"car_coupe", V_COUPE}, {"car_jeep", V_JEEP}, {"car_mini", V_MINI}, {"car_fire", V_FIRE}};
     static MPart tmp[48];
     MPart *c0 = cm; int n0 = cmn, cap0 = cmcap; uint32_t keep = rng; uint8_t lk = veh_look; veh_look = 0;
     for (unsigned ki = 0; ki < sizeof CK / sizeof CK[0]; ki++) {
@@ -340,17 +369,9 @@ static void build_car_free(void) {
             CarFree *cf = &car_free[kind][car_free_n[kind]++];
             memset(cf, 0, sizeof *cf);
             cf->livery = strstr(hm->name, "taxi") || strstr(hm->name, "cop") || strstr(hm->name, "ambul") || strstr(hm->name, "school");
-            for (int j = 0; j < hm->np && cf->n < 10; j++) {
-                const HPart *hp = &hm->p[j];
-                Mesh *ms = xalloc(sizeof *ms);
-                ms->nv = hp->nv; ms->nt = hp->nt; ms->box = false; ms->t = (uint16_t *)hp->t; ms->tf = (uint8_t *)hp->tf;
-                ms->v = xalloc((size_t)hp->nv * 12);
-                for (int k = 0; k < hp->nv; k++) { ms->v[k * 3] = hp->v[k * 3] / 16384.0f * sx; ms->v[k * 3 + 1] = hp->v[k * 3 + 1] / 16384.0f * sy; ms->v[k * 3 + 2] = hp->v[k * 3 + 2] / 16384.0f * u; }
-                MPart *q = &cf->p[cf->n++];
-                memset(q, 0, sizeof *q);
-                q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
-                q->col = C3(hp->r, hp->g, hp->b); q->role = hp->role == 1 ? 1 : 0;
-            }
+            if (hm->np > 16) { SDL_Log("car model %s has %d parts, over 16", hm->name, hm->np); car_free_n[kind]--; continue; }   // a whole car or none
+            { MPart *t = hm_parts(hm->p, hm->np, sx, sy, u); memcpy(cf->p, t, sizeof(MPart) * hm->np); cf->n = hm->np; free(t); }
+            if (hm->fnp) { cf->fp = hm_parts(hm->fp, hm->fnp, sx, sy, u); cf->fn = hm->fnp; }
             cf->hl = u * 0.5f; cf->hw = (w1 - w0) * sx * 0.5f; cf->hh = h1 * sy;
         }
     }
@@ -360,16 +381,49 @@ static void build_car_free(void) {
 // Free model buildings: added after every built look of city buildings and houses, never in place of one. Each is sized so its
 // footprint matches the built ones on average, no taller than the tallest built one. Hits use its own reach and height, and a
 // flat top wide enough to park on is its roof.
-static int bf_cmp_nt(const void *a, const void *b) { return (int)((const MPart *)b)->m->nt - (int)((const MPart *)a)->m->nt; }
+static void free_fit(Model *M, const HModel *hm, float u) {   // one free model as a thing in the world, u meters for each of its units
+    memset(M, 0, sizeof *M);
+    M->p = hm_parts(hm->p, hm->np, u, u, u); M->n = hm->np;
+    if (hm->fnp) { M->fp = hm_parts(hm->fp, hm->fnp, u, u, u); M->fn = hm->fnp; }
+    for (int j = 0; j < M->n; j++) for (int k = 0; k < M->p[j].m->nv; k++) { const float *v = &M->p[j].m->v[k * 3]; M->rad = fmaxf(M->rad, sqrtf(v[0] * v[0] + v[2] * v[2]) * 0.85f); M->hgt = fmaxf(M->hgt, v[1]); }
+    M->roof = -1;
+}
+static void free_roof(Model *M) {   // the highest flat level wide enough to park on, from its upward faces
+    for (float lv = M->hgt; lv > M->hgt * 0.5f && M->roof < 0; lv -= 0.25f) {
+        float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+        for (int j = 0; j < M->n; j++) {
+            const Mesh *ms = M->p[j].m;
+            for (int k = 0; k < ms->nt; k++) {
+                const float *a = &ms->v[ms->t[k * 3] * 3], *b = &ms->v[ms->t[k * 3 + 1] * 3], *c = &ms->v[ms->t[k * 3 + 2] * 3];
+                if (fabsf(a[1] - lv) > 0.13f || fabsf(b[1] - lv) > 0.13f || fabsf(c[1] - lv) > 0.13f) continue;
+                x0 = fminf(x0, fminf(a[0], fminf(b[0], c[0]))); x1 = fmaxf(x1, fmaxf(a[0], fmaxf(b[0], c[0])));
+                z0 = fminf(z0, fminf(a[2], fminf(b[2], c[2]))); z1 = fmaxf(z1, fmaxf(a[2], fmaxf(b[2], c[2])));
+            }
+        }
+        if (x1 - x0 >= 5 && z1 - z0 >= 5) { M->roof = lv; M->rx = (x1 - x0) * 0.5f - 0.3f; M->rz = (z1 - z0) * 0.5f - 0.3f; M->rox = (x0 + x1) * 0.5f; M->roz = (z0 + z1) * 0.5f; }
+    }
+}
+static MPart *paint_copy(const MPart *p, int n, rgb_t wc, bool wall) {   // the same parts, the white ones or the main wall in another color
+    MPart *q = xalloc(sizeof(MPart) * (size_t)n);
+    memcpy(q, p, sizeof(MPart) * (size_t)n);
+    for (int j = 0; j < n; j++) { rgb_t c = q[j].col; if (wall ? q[j].role == 1 : CR(c) > 200 && CG(c) > 200 && CB(c) > 200) q[j].col = q[j].col2 = wall ? wc : cscale(wc, (CR(c) + CG(c) + CB(c)) / 765.0f); }
+    return q;
+}
 static void build_bldg_free(void) {
-    static const struct { const char *k; int t; } BK[] = {{"bldg_city", P_BLDG}, {"bldg_house", P_HOUSE}};
+    static const struct { const char *k; int t; } BK[] = {{"bldg_city", P_BLDG}, {"bldg_house", P_HOUSE}, {"bldg_city2", P_BLDG}, {"bldg_house2", P_HOUSE}};
+    // Many free buildings are mostly white, as their makers drew them. Each also comes in two painted copies after all of its set,
+    // the same shape with its white walls in a warm color, so most stand out. In the second set the main wall is painted.
+    // Earlier looks keep their numbers.
+    static const rgb_t WALL[12] = {C3(196, 104, 84), C3(232, 176, 128), C3(244, 210, 172), C3(160, 186, 150), C3(238, 216, 150), C3(176, 150, 196),
+                                   C3(150, 178, 204), C3(206, 196, 180), C3(178, 92, 74), C3(222, 170, 150), C3(132, 168, 160), C3(228, 224, 214)};
     for (unsigned bi = 0; bi < sizeof BK / sizeof BK[0]; bi++) {
-        int t = BK[bi].t, nb = t == P_BLDG ? (lib_nv[t] < NVAR ? lib_nv[t] : NVAR) : lib_nv[t];
-        if (!nb || lib_free0[t]) continue;
+        int t = BK[bi].t, nb = lib_free0[t] ? lib_free0[t] : lib_nv[t];
+        if (t == P_BLDG && nb > NVAR) nb = NVAR;
+        if (!nb) continue;
         float ar = 0, mh = 0;
         for (int v = 0; v < nb; v++) { ar += lib[t][v].rad / nb; mh = fmaxf(mh, lib[t][v].hgt); }
-        int f0 = lib_nv[t];
-        for (int i = 0; i < NHMODEL && lib_nv[t] < f0 + LIB_FREE_MAX; i++) {
+        int f0 = lib_nv[t], base = lib_free0[t] ? lib_free0[t] : f0, top = bi < 2 ? base + LIB_FREE_MAX : base + LIB_FREE_ALL;
+        for (int i = 0; i < NHMODEL && lib_nv[t] < top; i++) {
             const HModel *hm = &HMODELS[i];
             if (strcmp(hm->kind, BK[bi].k)) continue;
             float r0 = 0;
@@ -377,56 +431,55 @@ static void build_bldg_free(void) {
             float u = ar / fmaxf(r0 * 0.85f, 0.01f);
             if (u > mh * 1.2f) u = mh * 1.2f;
             Model *M = &lib[t][lib_nv[t]++];
-            memset(M, 0, sizeof *M);
-            M->p = xalloc(sizeof(MPart) * hm->np); M->n = (uint8_t)hm->np;
-            float rad = 0, top = 0;
-            for (int j = 0; j < hm->np; j++) {
-                const HPart *hp = &hm->p[j];
-                Mesh *ms = xalloc(sizeof *ms);
-                ms->nv = hp->nv; ms->nt = hp->nt; ms->box = false; ms->t = (uint16_t *)hp->t; ms->tf = (uint8_t *)hp->tf;
-                ms->v = xalloc((size_t)hp->nv * 12);
-                for (int k = 0; k < hp->nv; k++) {
-                    float x = hp->v[k * 3] / 16384.0f * u, y = hp->v[k * 3 + 1] / 16384.0f * u, z = hp->v[k * 3 + 2] / 16384.0f * u;
-                    ms->v[k * 3] = x; ms->v[k * 3 + 1] = y; ms->v[k * 3 + 2] = z;
-                    rad = fmaxf(rad, sqrtf(x * x + z * z) * 0.85f); top = fmaxf(top, y);
-                }
-                MPart *q = &M->p[j];
-                memset(q, 0, sizeof *q);
-                q->m = ms; q->R[0] = q->R[4] = q->R[8] = 1; q->s[0] = q->s[1] = q->s[2] = 1;
-                q->col = C3(hp->r, hp->g, hp->b); q->role = hp->role == 1 ? 1 : 0;
-            }
-            qsort(M->p, M->n, sizeof(MPart), bf_cmp_nt);   // the biggest parts first, they are the ones drawn far away
-            M->rad = rad; M->hgt = top; M->roof = -1;
-            if (t == P_BLDG) {   // the highest flat level wide enough to park on, from its upward faces
-                for (float lv = top; lv > top * 0.5f && M->roof < 0; lv -= 0.25f) {
-                    float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
-                    for (int j = 0; j < M->n; j++) {
-                        const Mesh *ms = M->p[j].m;
-                        for (int k = 0; k < ms->nt; k++) {
-                            const float *a = &ms->v[ms->t[k * 3] * 3], *b = &ms->v[ms->t[k * 3 + 1] * 3], *c = &ms->v[ms->t[k * 3 + 2] * 3];
-                            if (fabsf(a[1] - lv) > 0.13f || fabsf(b[1] - lv) > 0.13f || fabsf(c[1] - lv) > 0.13f) continue;
-                            x0 = fminf(x0, fminf(a[0], fminf(b[0], c[0]))); x1 = fmaxf(x1, fmaxf(a[0], fmaxf(b[0], c[0])));
-                            z0 = fminf(z0, fminf(a[2], fminf(b[2], c[2]))); z1 = fmaxf(z1, fmaxf(a[2], fmaxf(b[2], c[2])));
-                        }
-                    }
-                    if (x1 - x0 >= 5 && z1 - z0 >= 5) { M->roof = lv; M->rx = (x1 - x0) * 0.5f - 0.3f; M->rz = (z1 - z0) * 0.5f - 0.3f; M->rox = (x0 + x1) * 0.5f; M->roz = (z0 + z1) * 0.5f; }
-                }
-            }
+            free_fit(M, hm, u);
+            if (t == P_BLDG) free_roof(M);
         }
-        // The free buildings are mostly white, as their makers drew them. Each also comes in two painted copies after all of them,
-        // the same shape with its white walls in a warm color, so most free buildings stand out. Earlier looks keep their numbers.
-        static const rgb_t WALL[6] = {C3(196, 104, 84), C3(232, 176, 128), C3(244, 210, 172), C3(160, 186, 150), C3(238, 216, 150), C3(176, 150, 196)};
         int nf = lib_nv[t] - f0;
-        for (int vi = 0; vi < 2; vi++) for (int i = 0; i < nf && lib_nv[t] < f0 + LIB_FREE_MAX; i++) {
+        for (int vi = 0; vi < 2; vi++) for (int i = 0; i < nf && lib_nv[t] < top; i++) {
             const Model *M0 = &lib[t][f0 + i];
             Model *M2 = &lib[t][lib_nv[t]++];
+            rgb_t wc = bi < 2 ? WALL[(i * 2 + vi * 3) % 6] : WALL[(i * 5 + vi * 7 + 6) % 12];
             *M2 = *M0;
-            M2->p = xalloc(sizeof(MPart) * M0->n);
-            memcpy(M2->p, M0->p, sizeof(MPart) * M0->n);
-            rgb_t wc = WALL[(i * 2 + vi * 3) % 6];
-            for (int j = 0; j < M2->n; j++) { rgb_t c = M2->p[j].col; if (CR(c) > 200 && CG(c) > 200 && CB(c) > 200) M2->p[j].col = M2->p[j].col2 = cscale(wc, (CR(c) + CG(c) + CB(c)) / 765.0f); }
+            M2->p = paint_copy(M0->p, M0->n, wc, bi >= 2);
+            if (M0->fp) M2->fp = paint_copy(M0->fp, M0->fn, wc, bi >= 2);
         }
-        if (lib_nv[t] > f0) lib_free0[t] = (uint16_t)f0;
+        if (lib_nv[t] > base) lib_free0[t] = (uint16_t)base;
     }
+    // Small buildings and planters: as tall as the built ones, in their own colors and two more
+    static const struct { const char *k; int t; } SK[] = {{"cabin", P_CABIN}, {"shack", P_SHACK}, {"lifeg", P_LIFEG}, {"planter", P_PLANTER}};
+    for (unsigned si = 0; si < sizeof SK / sizeof SK[0]; si++) {
+        int t = SK[si].t, b0 = lib_nv[t];
+        if (!b0) continue;
+        float ah = 0, ar = 0;
+        for (int v = 0; v < b0; v++) { ah += lib[t][v].hgt / b0; ar += lib[t][v].rad / b0; }
+        for (int vi = 0; vi < 3; vi++) for (int i = 0; i < NHMODEL && lib_nv[t] < b0 + LIB_FREE_MAX; i++) if (!strcmp(HMODELS[i].kind, SK[si].k)) {
+            Model *M = &lib[t][lib_nv[t]++];
+            free_fit(M, &HMODELS[i], 1);
+            float u = 0.5f * (ah / M->hgt + ar / M->rad);
+            free_fit(M, &HMODELS[i], u * (0.92f + 0.08f * vi));
+            if (vi) { rgb_t wc = WALL[(i * 5 + vi * 7) % 12]; M->p = paint_copy(M->p, M->n, wc, true); if (M->fp) M->fp = paint_copy(M->fp, M->fn, wc, true); }
+        }
+        if (lib_nv[t] > b0) lib_free0[t] = (uint16_t)b0;
+    }
+    // Parked cars from the free vehicle looks, in the paint they came with and in two more, and boats pulled up on the sand
+    static const uint8_t PK[] = {V_SEDAN, V_HATCH, V_WAGON, V_PICKUP, V_VAN, V_SPORT, V_SUV, V_COUPE, V_JEEP, V_RV};
+    int f0 = lib_nv[P_PARKED];
+    for (int vi = 0; vi < 3; vi++) for (unsigned k = 0; k < sizeof PK && f0; k++) for (int i = 0; i < car_free_n[PK[k]] && lib_nv[P_PARKED] < f0 + LIB_FREE_MAX; i++) {
+        const CarFree *cf = &car_free[PK[k]][i];
+        if (vi && cf->livery) continue;
+        Model *M = &lib[P_PARKED][lib_nv[P_PARKED]++];
+        memset(M, 0, sizeof *M);
+        rgb_t wc = WALL[(i * 5 + vi * 7 + k) % 12];
+        M->p = paint_copy(cf->p, cf->n, wc, vi > 0); M->n = cf->n;
+        if (cf->fp) { M->fp = paint_copy(cf->fp, cf->fn, wc, vi > 0); M->fn = cf->fn; }
+        M->rad = sqrtf(cf->hl * cf->hl + cf->hw * cf->hw) * 0.85f; M->hgt = cf->hh; M->roof = -1;
+    }
+    if (lib_nv[P_PARKED] > f0) lib_free0[P_PARKED] = (uint16_t)f0;
+    f0 = lib_nv[P_PARKBOAT];
+    for (int vi = 0; vi < 2 && f0; vi++) for (int i = 0; i < NHMODEL && lib_nv[P_PARKBOAT] < f0 + LIB_FREE_MAX; i++) if (!strcmp(HMODELS[i].kind, "parkboat")) {
+        Model *M = &lib[P_PARKBOAT][lib_nv[P_PARKBOAT]++];
+        free_fit(M, &HMODELS[i], vi ? 6.8f : 5.6f);
+        if (vi) { rgb_t wc = WALL[(i * 5) % 12]; M->p = paint_copy(M->p, M->n, wc, true); if (M->fp) M->fp = paint_copy(M->fp, M->fn, wc, true); }
+    }
+    if (lib_nv[P_PARKBOAT] > f0) lib_free0[P_PARKBOAT] = (uint16_t)f0;
 }
-

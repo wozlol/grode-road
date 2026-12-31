@@ -272,7 +272,7 @@ static int view_idx(void);
 // Navigator, the treasure and getting unstuck), then your things, your car, saved games and the world, settings, help, exit.
 // My Stuff, Car and Settings each open their own short list with Back at the end.
 enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_STUFF, MI_CARS, MI_WORLD, MI_SETTINGS, MI_HELP, MI_EXIT,
-       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_PRIZE, MI_BACK, MI_N };
+       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_ECO, MI_PRIZE, MI_BACK, MI_N };
 static int m_sel;
 static int m_sub;   // 0 the main rows, or the short list showing in their place: 1 My Stuff, 2 Car, 3 Settings
 static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SHOP ? 2 : 3; }
@@ -312,7 +312,7 @@ static void draw_menu(void) {
 // The one menu, on the start screen and when paused: the same rows, names and short lists in both
 static void menu_rows(int y0) {
     static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Inventory", "Car", "Saved Games and World", "Settings", "Help and Tips", "Exit",
-                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Prize Glow", "Back"};
+                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Economy", "Prize Glow", "Back"};
     static const char *const SUBN[4] = {"", "Inventory", "Car", "Settings"};
     if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
@@ -320,6 +320,7 @@ static void menu_rows(int y0) {
         int i = mi[r];
         char b[40];
         if (i == MI_COSTS) snprintf(b, sizeof b, costs_on() ? "Costs On" : "Costs Off");
+        else if (i == MI_ECO) snprintf(b, sizeof b, "Economy %s", eco()->name);
         else if (i == MI_PRIZE) { static const char *const PN[3] = {"Prize Glow Off", "Prize Glow On", "Prize Glow and Beam"}; snprintf(b, sizeof b, "%s", PN[prize_light()]); }
         else if (i == MI_VIEW) { static const char *const VN[7] = {"Bumper", "Hood", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
         else if (i == MI_NAV && nav_on) snprintf(b, sizeof b, "Navigator, On");
@@ -546,8 +547,9 @@ static const char *const TOUGH_NAME[5] = {"Fragile", "Normal", "Tough", "Tank", 
 static const char *const AIR_NAME[3] = {"Off", "Some", "Full"};
 static const char *const ROCKET_NAME[4] = {"Slow", "Normal", "Fast", "Rapid"};
 static const char *const TIRE_NAME[2] = {"Road", "Off Road"};
-#define SROW_N (TU_N + 2)   // Preset, one row for each number, then Fly Speed
+#define SROW_N (TU_N + 3)   // Preset, one row for each number, then Fly Speed and Gas Tank, which no preset changes
 #define SROW_FLY (TU_N + 1)
+#define SROW_TANK (TU_N + 2)
 static void tune_save(void) {
     settings_set("gr_tp", tune_preset);
     for (int i = 0; i < TU_N; i++) { char k[8]; snprintf(k, sizeof k, "gr_t%d", i); settings_set(k, tune[i]); }
@@ -561,6 +563,12 @@ static void tune_load(void) {
 }
 static void shop_step(int dir) {
     if (s_row == SROW_FLY) { fly_sp = (fly_sp + dir + NFLYSP) % NFLYSP; settings_set("gr_flysp", fly_sp); return; }
+    if (s_row == SROW_TANK) {   // the gas in it stays the same, up to what the new tank holds
+        float gas = fuel_lvl() * TANK_X[tank_ix()];
+        tank_i = (tank_ix() + dir + NTANK) % NTANK; settings_set("gr_tank", tank_i);
+        if (costs_on()) fuel_put(gas / TANK_X[tank_i]);
+        return;
+    }
     if (s_row == 0) {
         int p = tune_preset >= NPRESET ? (dir > 0 ? 0 : NPRESET - 1) : (tune_preset + dir + NPRESET) % NPRESET;
         tune_preset = p;
@@ -575,7 +583,7 @@ static void shop_step(int dir) {
 static void draw_shop(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Car Tuning", RW / 2, 4, GOLD);
-    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Tires", "Fly Speed"};
+    static const char *const RN[SROW_N] = {"Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Tires", "Fly Speed", "Gas Tank"};
     for (int r = 0; r < SROW_N; r++) {
         char v[32], b[40];
         int i = r - 1;
@@ -589,6 +597,7 @@ static void draw_shop(void) {
         else if (i == TU_AIR) snprintf(v, sizeof v, "%s", AIR_NAME[tune[i]]);
         else if (i == TU_ROCKET) snprintf(v, sizeof v, "%s", ROCKET_NAME[tune[i]]);
         else if (i == TU_TIRES) snprintf(v, sizeof v, "%s", TIRE_NAME[tune[i]]);
+        else if (r == SROW_TANK) { static const char *const TKN[NTANK] = {"Standard", "Large", "Huge", "Giant"}; snprintf(v, sizeof v, "%s, %d km", TKN[tank_ix()], 30 * TANK_X[tank_ix()]); }
         else if (fly_sp == 0) snprintf(v, sizeof v, "70 mph");
         else snprintf(v, sizeof v, "%s, %d mph", FLY_NAME[fly_sp], (int)FLY_MPH[fly_sp]);
         int y = 24 + r * 12;

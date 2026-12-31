@@ -4,789 +4,954 @@
   {
    "name": "q_cow",
    "kind": "cow",
-   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Cow.obj"
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Cow.obj",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "q_sheep",
    "kind": "sheep",
-   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Sheep.obj"
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Sheep.obj",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "q_horse",
    "kind": "horse",
-   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Horse.obj"
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Horse.obj",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "q_llama",
    "kind": "llama",
-   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Llama.obj"
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Llama.obj",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "q_pig",
    "kind": "pig",
-   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Pig.obj"
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Pig.obj",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "q_zebra",
    "kind": "zebra",
-   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Zebra.obj"
+   "file": "x/farm/Farm Animals by @Quaternius/OBJ/Zebra.obj",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "q_pug",
    "kind": "dog",
    "file": "x/farm/Farm Animals by @Quaternius/OBJ/Pug.obj",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "giraffe_80w8kwQU0QH",
    "kind": "giraffe",
-   "file": "pp/giraffe_80w8kwQU0QH.glb"
+   "file": "pp/giraffe_80w8kwQU0QH.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "giraffe_0VkNrGSGXOO",
    "kind": "giraffe",
-   "file": "pp/giraffe_0VkNrGSGXOO.glb"
+   "file": "pp/giraffe_0VkNrGSGXOO.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "giraffe_gTFDiaGp8D",
    "kind": "giraffe",
    "file": "pp/giraffe_gTFDiaGp8D.glb",
-   "yaw": -90
+   "yaw": -90,
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "elephant_a27MA0rXyyj",
    "kind": "elephant",
-   "file": "pp/elephant_a27MA0rXyyj.glb"
+   "file": "pp/elephant_a27MA0rXyyj.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "elephant_cx0_TiCjDOx",
    "kind": "elephant",
-   "file": "pp/elephant_cx0-TiCjDOx.glb"
+   "file": "pp/elephant_cx0-TiCjDOx.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "elephant_9J_cG39KYFC",
    "kind": "elephant",
    "file": "pp/elephant_9J-cG39KYFC.glb",
-   "yaw": 90
+   "yaw": 90,
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "elephant_3AfO8NwcxD",
    "kind": "elephant",
    "file": "pp/elephant_3AfO8NwcxD.glb",
-   "yaw": -90
+   "yaw": -90,
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "camel_7XeLogrxLad",
    "kind": "camel",
-   "file": "pp/camel_7XeLogrxLad.glb"
+   "file": "pp/camel_7XeLogrxLad.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "camel_cyuwV4fg0B1",
    "kind": "camel",
-   "file": "pp/camel_cyuwV4fg0B1.glb"
+   "file": "pp/camel_cyuwV4fg0B1.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "camel_dDiBJRKP5ux",
    "kind": "camel",
-   "file": "pp/camel_dDiBJRKP5ux.glb"
+   "file": "pp/camel_dDiBJRKP5ux.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "camel_57i2bNkXblU",
    "kind": "camel",
-   "file": "pp/camel_57i2bNkXblU.glb"
+   "file": "pp/camel_57i2bNkXblU.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "bear_56ym_pyVnel",
    "kind": "bear",
-   "file": "pp/bear_56ym_pyVnel.glb"
+   "file": "pp/bear_56ym_pyVnel.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "bear_0PXWfxfb0Hu",
    "kind": "bear",
-   "file": "pp/bear_0PXWfxfb0Hu.glb"
+   "file": "pp/bear_0PXWfxfb0Hu.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "bear_a4hZyH8vVph",
    "kind": "bear",
    "file": "pp/bear_a4hZyH8vVph.glb",
-   "yaw": -90
+   "yaw": -90,
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "deer_fUo4AIcd8XR",
    "kind": "deer",
-   "file": "pp/deer_fUo4AIcd8XR.glb"
+   "file": "pp/deer_fUo4AIcd8XR.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "deer_tQdzbZ1Cmw",
    "kind": "deer",
-   "file": "pp/deer_tQdzbZ1Cmw.glb"
+   "file": "pp/deer_tQdzbZ1Cmw.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "deer_T6Cs7tmMHJ",
    "kind": "deer",
-   "file": "pp/deer_T6Cs7tmMHJ.glb"
+   "file": "pp/deer_T6Cs7tmMHJ.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "deer_gSnNhVBbwg",
    "kind": "deer",
-   "file": "pp/deer_gSnNhVBbwg.glb"
+   "file": "pp/deer_gSnNhVBbwg.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "goat_d7dImmjtF8E",
    "kind": "goat",
-   "file": "pp/goat_d7dImmjtF8E.glb"
+   "file": "pp/goat_d7dImmjtF8E.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "goat_bSetPnvQB5G",
    "kind": "goat",
-   "file": "pp/goat_bSetPnvQB5G.glb"
+   "file": "pp/goat_bSetPnvQB5G.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "goat_fm86jjk4m7D",
    "kind": "goat",
-   "file": "pp/goat_fm86jjk4m7D.glb"
+   "file": "pp/goat_fm86jjk4m7D.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "rabbit_3vvONbRCuEF",
    "kind": "rabbit",
-   "file": "pp/rabbit_3vvONbRCuEF.glb"
+   "file": "pp/rabbit_3vvONbRCuEF.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "rabbit_9OBTRVYUSmt",
    "kind": "rabbit",
-   "file": "pp/rabbit_9OBTRVYUSmt.glb"
+   "file": "pp/rabbit_9OBTRVYUSmt.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "rabbit_8_ZF1ZGRpk5",
    "kind": "rabbit",
-   "file": "pp/rabbit_8_ZF1ZGRpk5.glb"
+   "file": "pp/rabbit_8_ZF1ZGRpk5.glb",
+   "budget": 520,
+   "most": 800,
+   "yaw": 180
   },
   {
    "name": "rabbit_Km89u3twcR",
    "kind": "rabbit",
-   "file": "pp/rabbit_Km89u3twcR.glb"
+   "file": "pp/rabbit_Km89u3twcR.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "ostrich_1LtIviy4khn",
    "kind": "ostrich",
-   "file": "pp/ostrich_1LtIviy4khn.glb"
+   "file": "pp/ostrich_1LtIviy4khn.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "ostrich_dVhJSddeK67",
    "kind": "ostrich",
-   "file": "pp/ostrich_dVhJSddeK67.glb"
+   "file": "pp/ostrich_dVhJSddeK67.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "lizard_eqjMAgmr_pM",
    "kind": "lizard",
-   "file": "pp/lizard_eqjMAgmr-pM.glb"
+   "file": "pp/lizard_eqjMAgmr-pM.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "lizard_0z3NJc5zAE",
    "kind": "lizard",
-   "file": "pp/lizard_0z3NJc5zAE.glb"
+   "file": "pp/lizard_0z3NJc5zAE.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "cow_0OToIgkcVM7",
    "kind": "cow",
-   "file": "pp/cow_0OToIgkcVM7.glb"
+   "file": "pp/cow_0OToIgkcVM7.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "cow_26zM1outCr",
    "kind": "cow",
-   "file": "pp/cow_26zM1outCr.glb"
+   "file": "pp/cow_26zM1outCr.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "cow_4w__VbcSECP",
    "kind": "cow",
-   "file": "pp/cow_4w-_VbcSECP.glb"
+   "file": "pp/cow_4w-_VbcSECP.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "sheep_dXBMV4AY2DL",
    "kind": "sheep",
-   "file": "pp/sheep_dXBMV4AY2DL.glb"
+   "file": "pp/sheep_dXBMV4AY2DL.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "sheep_49Y7E6vhRxL",
    "kind": "sheep",
-   "file": "pp/sheep_49Y7E6vhRxL.glb"
+   "file": "pp/sheep_49Y7E6vhRxL.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "sheep_8jHkcfv4tH",
    "kind": "sheep",
-   "file": "pp/sheep_8jHkcfv4tH.glb"
+   "file": "pp/sheep_8jHkcfv4tH.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "horse_5ocnVSh_ZF_",
    "kind": "horse",
-   "file": "pp/horse_5ocnVSh_ZF-.glb"
+   "file": "pp/horse_5ocnVSh_ZF-.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "horse_qvTrSG9pZF",
    "kind": "horse",
-   "file": "pp/horse_qvTrSG9pZF.glb"
+   "file": "pp/horse_qvTrSG9pZF.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "horse_f0_m8hH9BI9",
    "kind": "horse",
-   "file": "pp/horse_f0_m8hH9BI9.glb"
+   "file": "pp/horse_f0_m8hH9BI9.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "horse_2csviMCmO46",
    "kind": "horse",
-   "file": "pp/horse_2csviMCmO46.glb"
+   "file": "pp/horse_2csviMCmO46.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "pig_6XC3XssJIU_",
    "kind": "pig",
-   "file": "pp/pig_6XC3XssJIU_.glb"
+   "file": "pp/pig_6XC3XssJIU_.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "pig_brcb6xLELnz",
    "kind": "pig",
-   "file": "pp/pig_brcb6xLELnz.glb"
+   "file": "pp/pig_brcb6xLELnz.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "pig_57fSWum6F1P",
    "kind": "pig",
-   "file": "pp/pig_57fSWum6F1P.glb"
+   "file": "pp/pig_57fSWum6F1P.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_0BnDT3T1wTE",
    "kind": "dog",
    "file": "pp/dog_0BnDT3T1wTE.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_y4wdQpg767",
    "kind": "dog",
    "file": "pp/dog_y4wdQpg767.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_wcWiuEqwzq",
    "kind": "dog",
    "file": "pp/dog_wcWiuEqwzq.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "cat_6dM1J6f6pm9",
    "kind": "cat",
    "file": "pp/cat_6dM1J6f6pm9.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "cat_dBJgGEu5bHW",
    "kind": "cat",
    "file": "pp/cat_dBJgGEu5bHW.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "zebra_8Ut7mhb_aqK",
    "kind": "zebra",
-   "file": "pp/zebra_8Ut7mhb-aqK.glb"
+   "file": "pp/zebra_8Ut7mhb-aqK.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "llama_bCVFD48i2l",
    "kind": "llama",
-   "file": "pp/llama_bCVFD48i2l.glb"
+   "file": "pp/llama_bCVFD48i2l.glb",
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "o_tree_tree1",
    "kind": "tree",
    "file": "x/nature3/Nature pack vol.3/OBJ/Tree1.obj",
    "obj": 1,
-   "budget": 140
+   "budget": 140,
+   "most": 224
   },
   {
    "name": "o_tree_tree3",
    "kind": "tree",
    "file": "x/nature3/Nature pack vol.3/OBJ/Tree3.obj",
    "obj": 1,
-   "budget": 140
+   "budget": 140,
+   "most": 224
   },
   {
    "name": "o_tree_tree4",
    "kind": "tree",
    "file": "x/nature3/Nature pack vol.3/OBJ/Tree4.obj",
    "obj": 1,
-   "budget": 140
+   "budget": 140,
+   "most": 224
   },
   {
    "name": "o_palm_bigpalmtree",
    "kind": "palm",
    "file": "x/desert/DesertPack/OBJ/BigPalmTree.obj",
    "obj": 1,
-   "budget": 120
+   "budget": 120,
+   "most": 192
   },
   {
    "name": "o_palm_smallpalmtree",
    "kind": "palm",
    "file": "x/desert/DesertPack/OBJ/SmallPalmTree.obj",
    "obj": 1,
-   "budget": 120
+   "budget": 120,
+   "most": 192
   },
   {
    "name": "o_cactus_cactus",
    "kind": "cactus",
    "file": "x/desert/DesertPack/OBJ/Cactus.obj",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "o_cactus_cactus2",
    "kind": "cactus",
    "file": "x/desert/DesertPack/OBJ/Cactus2.obj",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "o_cactus_cactus3",
    "kind": "cactus",
    "file": "x/desert/DesertPack/OBJ/Cactus3.obj",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "o_rock_rock1",
    "kind": "rock",
    "file": "x/nature3/Nature pack vol.3/OBJ/Rock1.obj",
    "obj": 1,
-   "budget": 50
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_boulder_rock1",
    "kind": "boulder",
    "file": "x/nature3/Nature pack vol.3/OBJ/Rock1.obj",
    "obj": 1,
-   "budget": 50
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_rock_rock2",
    "kind": "rock",
    "file": "x/nature3/Nature pack vol.3/OBJ/Rock2.obj",
    "obj": 1,
-   "budget": 50
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_boulder_rock2",
    "kind": "boulder",
    "file": "x/nature3/Nature pack vol.3/OBJ/Rock2.obj",
    "obj": 1,
-   "budget": 50
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_rock_rock3",
    "kind": "rock",
    "file": "x/nature3/Nature pack vol.3/OBJ/Rock3.obj",
    "obj": 1,
-   "budget": 50
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_boulder_rock3",
    "kind": "boulder",
    "file": "x/nature3/Nature pack vol.3/OBJ/Rock3.obj",
    "obj": 1,
-   "budget": 50
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_cone_trafficcone",
    "kind": "cone",
    "file": "x/transport/Public Transport/OBJ/TrafficCone.obj",
    "obj": 1,
-   "budget": 40
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_pine_2Qo_fmVKuSG",
    "kind": "pine",
    "file": "ppo/pine%20tree_2Qo-fmVKuSG.glb",
    "obj": 1,
-   "budget": 100
+   "budget": 100,
+   "most": 160
   },
   {
    "name": "o_autumn_2lRubrT6Na",
    "kind": "autumn",
    "file": "ppo/autumn%20tree_2lRubrT6Na.glb",
    "obj": 1,
-   "budget": 140
+   "budget": 140,
+   "most": 224
   },
   {
    "name": "o_autumn_0rx_H4qbwBp",
    "kind": "autumn",
    "file": "ppo/autumn%20tree_0rx_H4qbwBp.glb",
    "obj": 1,
-   "budget": 140
+   "budget": 140,
+   "most": 224
   },
   {
    "name": "o_acacia_0j86RMO4kQC",
    "kind": "acacia",
    "file": "ppo/acacia_0j86RMO4kQC.glb",
    "obj": 1,
-   "budget": 140
+   "budget": 140,
+   "most": 224
   },
   {
    "name": "o_acacia_uLxXsCfYb7",
    "kind": "acacia",
    "file": "ppo/acacia_uLxXsCfYb7.glb",
    "obj": 1,
-   "budget": 140
+   "budget": 140,
+   "most": 224
   },
   {
    "name": "o_joshua_1_3Ur2_LAs8",
    "kind": "cactus",
    "file": "ppo/joshua%20tree_1_3Ur2-LAs8.glb",
    "obj": 1,
-   "budget": 100
-  },
-  {
-   "name": "o_yucca_e0AbYA90ux5",
-   "kind": "yucca",
-   "file": "ppo/yucca_e0AbYA90ux5.glb",
-   "obj": 1,
-   "budget": 100
+   "budget": 100,
+   "most": 160
   },
   {
    "name": "o_hydrant_2VLGEGO1HFI",
    "kind": "hydrant",
    "file": "ppo/fire%20hydrant_2VLGEGO1HFI.glb",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "o_hydrant_DKkMQbEklp",
    "kind": "hydrant",
    "file": "ppo/fire%20hydrant_DKkMQbEklp.glb",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "o_mailbox_5S86YsVBun8",
    "kind": "mailbox",
    "file": "ppo/mailbox_5S86YsVBun8.glb",
    "obj": 1,
-   "budget": 60
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_barrel_ONdghDBByN",
    "kind": "barrel",
    "file": "ppo/barrel_ONdghDBByN.glb",
    "obj": 1,
-   "budget": 60
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_barrel_zjCQP1TAci",
    "kind": "barrel",
    "file": "ppo/barrel_zjCQP1TAci.glb",
    "obj": 1,
-   "budget": 60
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_barrel_1orHe0kCc1",
    "kind": "barrel",
    "file": "ppo/barrel_1orHe0kCc1.glb",
    "obj": 1,
-   "budget": 60
+   "budget": 60,
+   "most": 96
   },
   {
    "name": "o_dumpster_ASkP8wjEGs",
    "kind": "dumpster",
    "file": "ppo/dumpster_ASkP8wjEGs.glb",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "o_dumpster_8s2mfCSvF6t",
    "kind": "dumpster",
    "file": "ppo/dumpster_8s2mfCSvF6t.glb",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "o_tumble_0ySmwTitJrP",
    "kind": "tumble",
    "file": "ppo/tumbleweed_0ySmwTitJrP.glb",
    "obj": 1,
-   "budget": 80
+   "budget": 80,
+   "most": 128
   },
   {
    "name": "q_cat",
    "kind": "cat",
    "file": "x/animals2/Animal Pack Vol.2 by @Quaternius/OBJ/Cat.obj",
-   "budget": 700,
-   "yaw": -90
+   "budget": 520,
+   "yaw": -90,
+   "most": 800
   },
   {
    "name": "q_dog",
    "kind": "dog",
    "file": "x/animals2/Animal Pack Vol.2 by @Quaternius/OBJ/Dog.obj",
-   "budget": 700,
-   "yaw": -90
+   "budget": 520,
+   "yaw": -90,
+   "most": 800
   },
   {
    "name": "q_wolf_dog",
    "kind": "dog",
    "file": "x/animals2/Animal Pack Vol.2 by @Quaternius/OBJ/Wolf.obj",
-   "budget": 700,
-   "yaw": -90
+   "budget": 520,
+   "yaw": -90,
+   "most": 800
   },
   {
    "name": "cat_4dXgbKLHD9",
    "kind": "cat",
    "file": "pp/cat_4dXgbKLHD9.glb",
-   "budget": 700,
-   "lie": 1
+   "budget": 520,
+   "lie": 1,
+   "most": 800
   },
   {
    "name": "dog_2neHxHTY3t",
    "kind": "dog",
    "file": "ppd/corgi_2neHxHTY3t.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_bKiASi6XMsR",
    "kind": "dog",
    "file": "ppd/corgi_bKiASi6XMsR.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_83Ha6EKTaOv",
    "kind": "dog",
    "file": "ppd/dachshund_83Ha6EKTaOv.glb",
-   "budget": 700,
-   "yaw": -90
+   "budget": 520,
+   "yaw": -90,
+   "most": 800
   },
   {
    "name": "dog_3nFZQW8yojl",
    "kind": "dog",
    "file": "ppd/dachshund_3nFZQW8yojl.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_8xnrovrzfAe",
    "kind": "dog",
    "file": "ppd/dachshund_8xnrovrzfAe.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_eQmBaLcGbbE",
    "kind": "dog",
    "file": "ppd/poodle_eQmBaLcGbbE.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_2ig2NlSneau",
    "kind": "dog",
    "file": "ppd/poodle_2ig2NlSneau.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_3nFLBC3aXen",
    "kind": "dog",
    "file": "ppd/poodle_3nFLBC3aXen.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_45wMLZn4kj1",
    "kind": "dog",
    "file": "ppd/husky_45wMLZn4kj1.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_2PDe5PSncTC",
    "kind": "dog",
    "file": "ppd/husky_2PDe5PSncTC.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_cx7dMDUDzhG",
    "kind": "dog",
    "file": "ppd/husky_cx7dMDUDzhG.glb",
-   "budget": 700,
-   "yaw": -90
+   "budget": 520,
+   "yaw": -90,
+   "most": 800
   },
   {
    "name": "dog_1gXKv15ik8",
    "kind": "dog",
    "file": "ppd/bulldog_1gXKv15ik8.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_a8PIIYwF7r",
    "kind": "dog",
    "file": "ppd/bulldog_a8PIIYwF7r.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_bDun17PdS_0",
    "kind": "dog",
    "file": "ppd/bulldog_bDun17PdS_0.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_AT956DeiRX",
    "kind": "dog",
    "file": "ppd/beagle_AT956DeiRX.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_1sr1MDt9db5",
    "kind": "dog",
    "file": "ppd/shiba_1sr1MDt9db5.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_Hssa6NPc6W",
    "kind": "dog",
    "file": "ppd/german%20shepherd_Hssa6NPc6W.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_PRUAHHSh9w",
    "kind": "dog",
    "file": "ppd/dalmatian_PRUAHHSh9w.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_bIG-wEodRRS",
    "kind": "dog",
    "file": "ppd/dalmatian_bIG-wEodRRS.glb",
-   "budget": 700,
-   "yaw": 90
+   "budget": 520,
+   "yaw": 90,
+   "most": 800
   },
   {
    "name": "dog_uagQuq53NB",
    "kind": "dog",
    "file": "ppd/golden%20retriever_uagQuq53NB.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_eDmSVe4TKwF",
    "kind": "dog",
    "file": "ppd/terrier_eDmSVe4TKwF.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_eO3-2e_AkxH",
    "kind": "dog",
    "file": "ppd/greyhound_eO3-2e_AkxH.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_fOTaXMg2WXE",
    "kind": "dog",
    "file": "ppd/greyhound_fOTaXMg2WXE.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "dog_4ioK8LxVtuP",
    "kind": "dog",
    "file": "ppd/greyhound_4ioK8LxVtuP.glb",
-   "budget": 700
+   "budget": 520,
+   "most": 800
   },
   {
    "name": "car_basic",
    "kind": "car_sedan",
    "file": "x/cars1/Car Pack/OBJ/BasicCar.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "tex": "x/cars1/Car Pack/Blends/CarTexture.png",
    "body": [
     94,
     160,
     242
-   ]
+   ],
+   "most": 1100
   },
   {
    "name": "car_taxi1",
    "kind": "car_sedan",
    "file": "x/cars1/Car Pack/OBJ/Taxi.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "tex": "x/cars1/Car Pack/Blends/TaxiTexture.png",
    "body": [
     232,
     223,
     115
-   ]
+   ],
+   "most": 1100
   },
   {
    "name": "car_taxi2",
    "kind": "car_sedan",
    "file": "x/transport/Public Transport/OBJ/Taxi.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "tex": "x/transport/Public Transport/Blends/TaxiTexture.png",
    "body": [
     232,
     223,
     115
-   ]
+   ],
+   "most": 1100
   },
   {
    "name": "car_short",
    "kind": "car_hatch",
    "file": "x/cars1/Car Pack/OBJ/SimpleCarShort.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "tex": "x/cars1/Car Pack/Blends/CarTexture.png",
    "body": [
     94,
     160,
     242
-   ]
+   ],
+   "most": 1100
   },
   {
    "name": "car_high",
    "kind": "car_suv",
    "file": "x/cars1/Car Pack/OBJ/SimpleCarHigh.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "tex": "x/cars1/Car Pack/Blends/CarTexture.png",
    "body": [
     94,
     160,
     242
-   ]
+   ],
+   "most": 1100
   },
   {
    "name": "car_race",
    "kind": "car_sport",
    "file": "x/cars1/Car Pack/OBJ/RaceCar.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "tex": "x/cars1/Car Pack/Blends/RaceCarTexture.png",
    "body": [
     254,
     241,
     243
-   ]
+   ],
+   "most": 1100
   },
   {
    "name": "car_cop",
    "kind": "car_police",
    "file": "x/cars1/Car Pack/OBJ/CopCar.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "tex": "x/cars1/Car Pack/Blends/CopTexture.png",
    "body": [
     255,
     255,
     255
-   ]
+   ],
+   "most": 1100
   },
   {
    "name": "car_ambul",
    "kind": "car_ambul",
    "file": "x/transport/Public Transport/OBJ/Ambulance.obj",
    "yaw": 0,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "names": {
     "Bumper": [
@@ -849,14 +1014,15 @@
      236,
      232
     ]
-   }
+   },
+   "most": 1100
   },
   {
    "name": "car_bus",
    "kind": "car_bus",
    "file": "x/transport/Public Transport/OBJ/Bus.obj",
    "yaw": 90,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "names": {
     "Bumper": [
@@ -919,14 +1085,15 @@
      236,
      232
     ]
-   }
+   },
+   "most": 1100
   },
   {
    "name": "car_school",
    "kind": "car_bus",
    "file": "x/transport/Public Transport/OBJ/SchoolBus.obj",
    "yaw": 90,
-   "budget": 600,
+   "budget": 700,
    "colors": 8,
    "names": {
     "Bumper": [
@@ -989,7 +1156,8 @@
      236,
      232
     ]
-   }
+   },
+   "most": 1100
   },
   {
    "name": "b_com_a",
@@ -998,9 +1166,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_b",
@@ -1009,9 +1178,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_c",
@@ -1020,9 +1190,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_d",
@@ -1031,9 +1202,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_e",
@@ -1042,9 +1214,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_f",
@@ -1053,9 +1226,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_g",
@@ -1064,9 +1238,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_h",
@@ -1075,9 +1250,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_i",
@@ -1086,9 +1262,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_j",
@@ -1097,9 +1274,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_k",
@@ -1108,9 +1286,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_l",
@@ -1119,9 +1298,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_m",
@@ -1130,9 +1310,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_com_n",
@@ -1141,9 +1322,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sky_a",
@@ -1152,9 +1334,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sky_b",
@@ -1163,9 +1346,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sky_c",
@@ -1174,9 +1358,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sky_d",
@@ -1185,9 +1370,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sky_e",
@@ -1196,9 +1382,10 @@
    "tex": "x/commercial/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_a",
@@ -1207,9 +1394,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_b",
@@ -1218,9 +1406,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_c",
@@ -1229,9 +1418,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_d",
@@ -1240,9 +1430,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_e",
@@ -1251,9 +1442,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_f",
@@ -1262,9 +1454,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_g",
@@ -1273,9 +1466,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_h",
@@ -1284,9 +1478,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_i",
@@ -1295,9 +1490,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_j",
@@ -1306,9 +1502,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_k",
@@ -1317,9 +1514,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_l",
@@ -1328,9 +1526,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_m",
@@ -1339,9 +1538,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_n",
@@ -1350,9 +1550,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_o",
@@ -1361,9 +1562,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_p",
@@ -1372,9 +1574,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_q",
@@ -1383,9 +1586,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_r",
@@ -1394,9 +1598,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_s",
@@ -1405,9 +1610,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_t",
@@ -1416,9 +1622,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_sub_u",
@@ -1427,9 +1634,10 @@
    "tex": "x/suburban/Models/OBJ format/Textures/colormap.png",
    "obj": 1,
    "yaw": 0,
-   "budget": 2700,
+   "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_q_house",
@@ -1440,7 +1648,8 @@
    "yaw": 0,
    "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_q_house2",
@@ -1451,7 +1660,8 @@
    "yaw": 0,
    "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_q_house3",
@@ -1462,7 +1672,8 @@
    "yaw": 0,
    "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_q_house4",
@@ -1473,7 +1684,8 @@
    "yaw": 0,
    "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
   },
   {
    "name": "b_q_shop",
@@ -1484,7 +1696,1644 @@
    "yaw": 0,
    "budget": 1500,
    "colors": 8,
-   "drop_ground": 0.04
+   "drop_ground": 0.04,
+   "most": 2600
+  },
+  {
+   "name": "n_car_sedan_dVLJ5CjB0h",
+   "kind": "car_sedan",
+   "file": "ppn/car_dVLJ5CjB0h.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_car_sedan_taxi_x43lOScTpN",
+   "kind": "car_sedan",
+   "file": "ppn/taxi_x43lOScTpN.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_sedan_taxi_fet47VieV0L",
+   "kind": "car_sedan",
+   "file": "ppn/taxi_fet47VieV0L.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_sedan_taxi_coQbjlCqWY9",
+   "kind": "car_sedan",
+   "file": "ppn/taxi_coQbjlCqWY9.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_sedan_taxi_u5PhZQ35XG",
+   "kind": "car_sedan",
+   "file": "ppn/taxi_u5PhZQ35XG.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_hatch_75h3mi6uHuC",
+   "kind": "car_hatch",
+   "file": "ppn/car_75h3mi6uHuC.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_hatch_BG0KAhmGDt",
+   "kind": "car_hatch",
+   "file": "ppn/car_BG0KAhmGDt.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_hatch_unqqkULtRU",
+   "kind": "car_hatch",
+   "file": "ppn/car_unqqkULtRU.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_wagon_vTTTjDoxhV",
+   "kind": "car_wagon",
+   "file": "ppn/pickup%20truck_vTTTjDoxhV.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_suv_xsMtZhBkxL",
+   "kind": "car_suv",
+   "file": "ppn/pickup%20truck_xsMtZhBkxL.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_jeep_36sY8cTSgKL",
+   "kind": "car_jeep",
+   "file": "ppn/van_36sY8cTSgKL.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_sport_OyqKvX9xNh",
+   "kind": "car_sport",
+   "file": "ppn/car_OyqKvX9xNh.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_sport_1mkmFkAz5v",
+   "kind": "car_sport",
+   "file": "ppn/sports%20car_1mkmFkAz5v.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_sport_Gzj704DXdr",
+   "kind": "car_sport",
+   "file": "ppn/sports%20car_Gzj704DXdr.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_coupe_dggOiBLYyuR",
+   "kind": "car_coupe",
+   "file": "ppn/sports%20car_dggOiBLYyuR.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_mini_1RjuCX8gI9w",
+   "kind": "car_mini",
+   "file": "ppn/car_1RjuCX8gI9w.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_pickup_qn4grQgHm8",
+   "kind": "car_pickup",
+   "file": "ppn/pickup%20truck_qn4grQgHm8.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_pickup_cPVFA5uTr9l",
+   "kind": "car_pickup",
+   "file": "ppn/pickup%20truck_cPVFA5uTr9l.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_van_aT_24cDaW1a",
+   "kind": "car_van",
+   "file": "ppn/van_aT_24cDaW1a.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_van_9hUUD2DWk1v",
+   "kind": "car_van",
+   "file": "ppn/van_9hUUD2DWk1v.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_car_van_BbRojf2v3H",
+   "kind": "car_van",
+   "file": "ppn/van_BbRojf2v3H.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_van_akcsFuPMt3b",
+   "kind": "car_van",
+   "file": "ppn/van_akcsFuPMt3b.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_box_41Rsh7ds1om",
+   "kind": "car_box",
+   "file": "ppn/van_41Rsh7ds1om.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_box_cXw6oiFtZ8",
+   "kind": "car_box",
+   "file": "ppn/truck_cXw6oiFtZ8.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_box_Fy3WI3uXNQ",
+   "kind": "car_box",
+   "file": "ppn/truck_Fy3WI3uXNQ.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_rv_zrqfTP5xNh",
+   "kind": "car_rv",
+   "file": "ppn/van_zrqfTP5xNh.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_bus_4CPpvEmrMoF",
+   "kind": "car_bus",
+   "file": "ppn/bus_4CPpvEmrMoF.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_bus_bsvS0E1eo4R",
+   "kind": "car_bus",
+   "file": "ppn/bus_bsvS0E1eo4R.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_bus_fFCCghvRImG",
+   "kind": "car_bus",
+   "file": "ppn/bus_fFCCghvRImG.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_bus_school_8xacyNqdJ3t",
+   "kind": "car_bus",
+   "file": "ppn/bus_8xacyNqdJ3t.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_bus_school_9Rj7a89ypPQ",
+   "kind": "car_bus",
+   "file": "ppn/bus_9Rj7a89ypPQ.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_car_police_0_j0ksmXXtz",
+   "kind": "car_police",
+   "file": "ppn/police%20car_0-j0ksmXXtz.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_police_Uj7i2vlmir",
+   "kind": "car_police",
+   "file": "ppn/police%20car_Uj7i2vlmir.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_police_BwwnUrWGmV",
+   "kind": "car_police",
+   "file": "ppn/sports%20car_BwwnUrWGmV.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_police_3oBDp9Z3OFH",
+   "kind": "car_police",
+   "file": "ppn/police%20car_3oBDp9Z3OFH.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_car_ambul_beDwEv9UB7x",
+   "kind": "car_ambul",
+   "file": "ppn/fire%20truck_beDwEv9UB7x.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_ambul_8NOFImgkI5N",
+   "kind": "car_ambul",
+   "file": "ppn/fire%20truck_8NOFImgkI5N.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_car_fire_7iHJ519SwxG",
+   "kind": "car_fire",
+   "file": "ppn/truck_7iHJ519SwxG.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_car_fire_P4XkeNmBLj",
+   "kind": "car_fire",
+   "file": "ppn/fire%20truck_P4XkeNmBLj.glb",
+   "budget": 700,
+   "most": 1100,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_ppwtREejXg",
+   "kind": "bldg_city2",
+   "file": "ppn/building_ppwtREejXg.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_yKo7F36Qk2",
+   "kind": "bldg_city2",
+   "file": "ppn/building_yKo7F36Qk2.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_7zyZfQrt3ZP",
+   "kind": "bldg_city2",
+   "file": "ppn/building_7zyZfQrt3ZP.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_qOhhGLftam",
+   "kind": "bldg_city2",
+   "file": "ppn/building_qOhhGLftam.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_sxXonOmtct",
+   "kind": "bldg_city2",
+   "file": "ppn/building_sxXonOmtct.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_AVCS8jUd2l",
+   "kind": "bldg_city2",
+   "file": "ppn/building_AVCS8jUd2l.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_gyjF60t7CG",
+   "kind": "bldg_city2",
+   "file": "ppn/building_gyjF60t7CG.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_xa9HeFAahI",
+   "kind": "bldg_city2",
+   "file": "ppn/building_xa9HeFAahI.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_ZSYgIuHfYb",
+   "kind": "bldg_city2",
+   "file": "ppn/building_ZSYgIuHfYb.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_XST1j6kYsL",
+   "kind": "bldg_city2",
+   "file": "ppn/building_XST1j6kYsL.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_c_5balfj4bu",
+   "kind": "bldg_city2",
+   "file": "ppn/building_c-5balfj4bu.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_7WF09z31G_v",
+   "kind": "bldg_city2",
+   "file": "ppn/skyscraper_7WF09z31G_v.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_obYD8hWLTZ",
+   "kind": "bldg_city2",
+   "file": "ppn/skyscraper_obYD8hWLTZ.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_fuAgJluDLwx",
+   "kind": "bldg_city2",
+   "file": "ppn/skyscraper_fuAgJluDLwx.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_5mOW8KZSHtU",
+   "kind": "bldg_city2",
+   "file": "ppn/skyscraper_5mOW8KZSHtU.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_PsPe0MzK0E",
+   "kind": "bldg_city2",
+   "file": "ppn/skyscraper_PsPe0MzK0E.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_6BGhNQlUzRR",
+   "kind": "bldg_city2",
+   "file": "ppn/shop_6BGhNQlUzRR.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_5w9AIhTCLMS",
+   "kind": "bldg_city2",
+   "file": "ppn/shop_5w9AIhTCLMS.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_city2_otRsYa6pan",
+   "kind": "bldg_city2",
+   "file": "ppn/apartment_otRsYa6pan.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_T3oyvK6VEU",
+   "kind": "bldg_city2",
+   "file": "ppn/apartment_T3oyvK6VEU.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_dtVrmnnCZn",
+   "kind": "bldg_city2",
+   "file": "ppn/apartment_dtVrmnnCZn.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_bbH2Bg73qM",
+   "kind": "bldg_city2",
+   "file": "ppn/apartment_bbH2Bg73qM.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_city2_dIsZyy2FUY_",
+   "kind": "bldg_city2",
+   "file": "ppn/building_dIsZyy2FUY-.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_house2_bHyQe5jzdiQ",
+   "kind": "bldg_house2",
+   "file": "ppn/house_bHyQe5jzdiQ.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_house2_75V_MLvKMqM",
+   "kind": "bldg_house2",
+   "file": "ppn/house_75V_MLvKMqM.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_house2_bnZkUs4qEdG",
+   "kind": "bldg_house2",
+   "file": "ppn/house_bnZkUs4qEdG.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "drop_ground": 0.03
+  },
+  {
+   "name": "n_bldg_house2_BH2XHWUNmF",
+   "kind": "bldg_house2",
+   "file": "ppn/house_BH2XHWUNmF.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_house2_YDGLLT0emC",
+   "kind": "bldg_house2",
+   "file": "ppn/house_YDGLLT0emC.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_house2_RSwoYSLblu",
+   "kind": "bldg_house2",
+   "file": "ppn/house_RSwoYSLblu.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_house2_053kskrV4U_",
+   "kind": "bldg_house2",
+   "file": "ppn/house_053kskrV4U_.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_bldg_house2_fdaqERLQCc",
+   "kind": "bldg_house2",
+   "file": "ppn/shack_fdaqERLQCc.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_bldg_house2_6ufSK2nQBc6",
+   "kind": "bldg_house2",
+   "file": "ppn/cabin_6ufSK2nQBc6.glb",
+   "obj": 1,
+   "budget": 1500,
+   "most": 2600,
+   "colors": 8
+  },
+  {
+   "name": "n_cabin_f7uccD5iyz0",
+   "kind": "cabin",
+   "file": "ppn/log%20cabin_f7uccD5iyz0.glb",
+   "obj": 1,
+   "budget": 700,
+   "most": 1200,
+   "colors": 8
+  },
+  {
+   "name": "n_cabin_et0OmFeZVkb",
+   "kind": "cabin",
+   "file": "ppn/log%20cabin_et0OmFeZVkb.glb",
+   "obj": 1,
+   "budget": 700,
+   "most": 1200,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_cabin_HTx7PZt6Zm",
+   "kind": "cabin",
+   "file": "ppn/log%20cabin_HTx7PZt6Zm.glb",
+   "obj": 1,
+   "budget": 700,
+   "most": 1200,
+   "colors": 8
+  },
+  {
+   "name": "n_cabin_5xli1AZx7tL",
+   "kind": "cabin",
+   "file": "ppn/log%20cabin_5xli1AZx7tL.glb",
+   "obj": 1,
+   "budget": 700,
+   "most": 1200,
+   "colors": 8,
+   "yaw": 180
+  },
+  {
+   "name": "n_cabin_dTSrDa0oz0a",
+   "kind": "cabin",
+   "file": "ppn/log%20cabin_dTSrDa0oz0a.glb",
+   "obj": 1,
+   "budget": 700,
+   "most": 1200,
+   "colors": 8
+  },
+  {
+   "name": "n_cabin_1GpgtI_C05M",
+   "kind": "cabin",
+   "file": "ppn/log%20cabin_1GpgtI-C05M.glb",
+   "obj": 1,
+   "budget": 700,
+   "most": 1200,
+   "colors": 8
+  },
+  {
+   "name": "n_shack_3OlnbRfwPLc",
+   "kind": "shack",
+   "file": "ppn/shack_3OlnbRfwPLc.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6,
+   "yaw": 180
+  },
+  {
+   "name": "n_shack_oZDPz5saXE",
+   "kind": "shack",
+   "file": "ppn/shack_oZDPz5saXE.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6
+  },
+  {
+   "name": "n_shack_5KNeQg_znOu",
+   "kind": "shack",
+   "file": "ppn/hay%20bale_5KNeQg_znOu.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6,
+   "yaw": 180
+  },
+  {
+   "name": "n_barn_vSqQNA7ez6",
+   "kind": "barn",
+   "file": "ppn/barn_vSqQNA7ez6.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_barn_q1N3xn2SpC",
+   "kind": "barn",
+   "file": "ppn/barn_q1N3xn2SpC.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_barn_5GDbUJV2vQb",
+   "kind": "barn",
+   "file": "ppn/barn_5GDbUJV2vQb.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_barn_ZIdWHxYsUv",
+   "kind": "barn",
+   "file": "ppn/barn_ZIdWHxYsUv.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_barn_0QTh_KUZRYE",
+   "kind": "barn",
+   "file": "ppn/barn_0QTh_KUZRYE.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_barn_aTcDP7UERC",
+   "kind": "barn",
+   "file": "ppn/barn_aTcDP7UERC.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_barn_9QaU_A9Ac88",
+   "kind": "barn",
+   "file": "ppn/hay%20bale_9QaU_A9Ac88.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_barn_8n7KSxtET9J",
+   "kind": "barn",
+   "file": "ppn/barn_8n7KSxtET9J.glb",
+   "obj": 1,
+   "budget": 900,
+   "most": 1500,
+   "colors": 6
+  },
+  {
+   "name": "n_silo_5GhLrv5Ce3",
+   "kind": "silo",
+   "file": "ppn/silo_5GhLrv5Ce3.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6
+  },
+  {
+   "name": "n_silo_ZgstejsAcN",
+   "kind": "silo",
+   "file": "ppn/silo_ZgstejsAcN.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6
+  },
+  {
+   "name": "n_silo_3MY8xY_m2Yz",
+   "kind": "silo",
+   "file": "ppn/silo_3MY8xY_m2Yz.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6
+  },
+  {
+   "name": "n_silo_8UPiiP129yz",
+   "kind": "silo",
+   "file": "ppn/silo_8UPiiP129yz.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6
+  },
+  {
+   "name": "n_silo_eJMQ9JILdN6",
+   "kind": "silo",
+   "file": "ppn/silo_eJMQ9JILdN6.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6
+  },
+  {
+   "name": "n_silo_9ula4286qq1",
+   "kind": "silo",
+   "file": "ppn/water%20tower_9ula4286qq1.glb",
+   "obj": 1,
+   "budget": 400,
+   "most": 700,
+   "colors": 6
+  },
+  {
+   "name": "n_wtower_tMK8bhapAK",
+   "kind": "wtower",
+   "file": "ppn/water%20tower_tMK8bhapAK.glb",
+   "obj": 1,
+   "budget": 450,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_wtower_3YJwqg2HC6k",
+   "kind": "wtower",
+   "file": "ppn/water%20tower_3YJwqg2HC6k.glb",
+   "obj": 1,
+   "budget": 450,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_wtower_XVB8vUbnZb",
+   "kind": "wtower",
+   "file": "ppn/water%20tower_XVB8vUbnZb.glb",
+   "obj": 1,
+   "budget": 450,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_parkboat_9WWwpqIkuc_",
+   "kind": "parkboat",
+   "file": "ppn/motorboat_9WWwpqIkuc-.glb",
+   "lie": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_parkboat_Bkd4KKQA4O",
+   "kind": "parkboat",
+   "file": "ppn/motorboat_Bkd4KKQA4O.glb",
+   "lie": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_parkboat_e02dSDtIoo1",
+   "kind": "parkboat",
+   "file": "ppn/motorboat_e02dSDtIoo1.glb",
+   "lie": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_parkboat_7AOnch2wREC",
+   "kind": "parkboat",
+   "file": "ppn/sailboat_7AOnch2wREC.glb",
+   "lie": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_parkboat_5u49Hzbo5WH",
+   "kind": "parkboat",
+   "file": "ppn/sailboat_5u49Hzbo5WH.glb",
+   "lie": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_parkboat_6okvxHsSdzO",
+   "kind": "parkboat",
+   "file": "ppn/sailboat_6okvxHsSdzO.glb",
+   "lie": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_parkboat_BgSZXwmm7k",
+   "kind": "parkboat",
+   "file": "ppn/sailboat_BgSZXwmm7k.glb",
+   "lie": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_ctIRaIM3zXu",
+   "kind": "windmill",
+   "file": "ppn/windmill_ctIRaIM3zXu.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_9BIMVqxyHV",
+   "kind": "windmill",
+   "file": "ppn/windmill_9BIMVqxyHV.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_8Tke6WIyZtg",
+   "kind": "windmill",
+   "file": "ppn/windmill_8Tke6WIyZtg.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_6I2DF2AZDgB",
+   "kind": "windmill",
+   "file": "ppn/windmill_6I2DF2AZDgB.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_WUbU1Nct2W",
+   "kind": "windmill",
+   "file": "ppn/windmill_WUbU1Nct2W.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_4Y4tjjVXFFD",
+   "kind": "windmill",
+   "file": "ppn/windmill_4Y4tjjVXFFD.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_b7ELlnwTfKn",
+   "kind": "windmill",
+   "file": "ppn/windmill_b7ELlnwTfKn.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_windmill_3JKnKecvdMI",
+   "kind": "windmill",
+   "file": "ppn/windmill_3JKnKecvdMI.glb",
+   "obj": 1,
+   "budget": 350,
+   "most": 600,
+   "colors": 6
+  },
+  {
+   "name": "n_lifeg_eTXK45QuLQT",
+   "kind": "lifeg",
+   "file": "ppn/lifeguard_eTXK45QuLQT.glb",
+   "obj": 1,
+   "budget": 500,
+   "most": 800,
+   "colors": 6
+  },
+  {
+   "name": "n_planter_wn85Xr9lM3",
+   "kind": "planter",
+   "file": "ppn/planter_wn85Xr9lM3.glb",
+   "obj": 1,
+   "budget": 160,
+   "most": 256,
+   "colors": 6
+  },
+  {
+   "name": "n_planter_PbjJ35eNTs",
+   "kind": "planter",
+   "file": "ppn/planter_PbjJ35eNTs.glb",
+   "obj": 1,
+   "budget": 160,
+   "most": 256,
+   "colors": 6
+  },
+  {
+   "name": "n_planter_7ig0HcyfT93",
+   "kind": "planter",
+   "file": "ppn/planter_7ig0HcyfT93.glb",
+   "obj": 1,
+   "budget": 160,
+   "most": 256,
+   "colors": 6
+  },
+  {
+   "name": "n_logs_8K4i_xjd8Ep",
+   "kind": "logs",
+   "file": "ppn/log%20pile_8K4i-xjd8Ep.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_barrel_orjMeJQfFD",
+   "kind": "barrel",
+   "file": "ppn/barrel_orjMeJQfFD.glb",
+   "obj": 1,
+   "budget": 100,
+   "most": 160,
+   "colors": 6
+  },
+  {
+   "name": "n_barrel_22QmtJi62zQ",
+   "kind": "barrel",
+   "file": "ppn/barrel_22QmtJi62zQ.glb",
+   "obj": 1,
+   "budget": 100,
+   "most": 160,
+   "colors": 6
+  },
+  {
+   "name": "n_barrel_TLsXd9efLC",
+   "kind": "barrel",
+   "file": "ppn/oil%20pump_TLsXd9efLC.glb",
+   "obj": 1,
+   "budget": 100,
+   "most": 160,
+   "colors": 6
+  },
+  {
+   "name": "n_cone_eFQ60hneKwL",
+   "kind": "cone",
+   "file": "ppn/traffic%20cone_eFQ60hneKwL.glb",
+   "obj": 1,
+   "budget": 90,
+   "most": 144,
+   "colors": 6
+  },
+  {
+   "name": "n_cone_lAx8JytxGD",
+   "kind": "cone",
+   "file": "ppn/traffic%20cone_lAx8JytxGD.glb",
+   "obj": 1,
+   "budget": 90,
+   "most": 144,
+   "colors": 6
+  },
+  {
+   "name": "n_cone_aDIrUbMbW3",
+   "kind": "cone",
+   "file": "ppn/traffic%20cone_aDIrUbMbW3.glb",
+   "obj": 1,
+   "budget": 90,
+   "most": 144,
+   "colors": 6
+  },
+  {
+   "name": "n_cone_WoXpAJT0oD",
+   "kind": "cone",
+   "file": "ppn/traffic%20cone_WoXpAJT0oD.glb",
+   "obj": 1,
+   "budget": 90,
+   "most": 144,
+   "colors": 6
+  },
+  {
+   "name": "n_cone_ZPhinXAGtY",
+   "kind": "cone",
+   "file": "ppn/traffic%20cone_ZPhinXAGtY.glb",
+   "obj": 1,
+   "budget": 90,
+   "most": 144,
+   "colors": 6
+  },
+  {
+   "name": "n_hydrant_thffn9bO75",
+   "kind": "hydrant",
+   "file": "ppn/fire%20hydrant_thffn9bO75.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_hydrant_0unWL7hBRn9",
+   "kind": "hydrant",
+   "file": "ppn/fire%20hydrant_0unWL7hBRn9.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_hydrant_EzcO4t5S6O",
+   "kind": "hydrant",
+   "file": "ppn/fire%20hydrant_EzcO4t5S6O.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_dumpster_PKsbolkZSr",
+   "kind": "dumpster",
+   "file": "ppn/dumpster_PKsbolkZSr.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_dumpster_3F0yCeWeTZP",
+   "kind": "dumpster",
+   "file": "ppn/dumpster_3F0yCeWeTZP.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_mailbox_9XFgEPWpVFC",
+   "kind": "mailbox",
+   "file": "ppn/mailbox_9XFgEPWpVFC.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_mailbox_VlxwPqpKSZ",
+   "kind": "mailbox",
+   "file": "ppn/mailbox_VlxwPqpKSZ.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_mailbox_9gbHlg1IlY",
+   "kind": "mailbox",
+   "file": "ppn/mailbox_9gbHlg1IlY.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_mailbox_FCuds5nBko",
+   "kind": "mailbox",
+   "file": "ppn/mailbox_FCuds5nBko.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_umbr_1BLLDjRdxoa",
+   "kind": "umbr",
+   "file": "ppn/beach%20umbrella_1BLLDjRdxoa.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_umbr_FLEbO2jluO",
+   "kind": "umbr",
+   "file": "ppn/beach%20umbrella_FLEbO2jluO.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_umbr_6x1EOUoapv3",
+   "kind": "umbr",
+   "file": "ppn/beach%20umbrella_6x1EOUoapv3.glb",
+   "obj": 1,
+   "budget": 120,
+   "most": 192,
+   "colors": 6
+  },
+  {
+   "name": "n_tree_MSuchZNT2G",
+   "kind": "tree",
+   "file": "ppn/tree_MSuchZNT2G.glb",
+   "obj": 1,
+   "budget": 180,
+   "most": 288,
+   "colors": 6
+  },
+  {
+   "name": "n_tree_cRipmFHCEVU",
+   "kind": "tree",
+   "file": "ppn/tree_cRipmFHCEVU.glb",
+   "obj": 1,
+   "budget": 180,
+   "most": 288,
+   "colors": 6
+  },
+  {
+   "name": "n_tree_6pwiq7hSrHr",
+   "kind": "tree",
+   "file": "ppn/tree_6pwiq7hSrHr.glb",
+   "obj": 1,
+   "budget": 180,
+   "most": 288,
+   "colors": 6
+  },
+  {
+   "name": "n_tree_0bUFnd68NWH",
+   "kind": "tree",
+   "file": "ppn/tree_0bUFnd68NWH.glb",
+   "obj": 1,
+   "budget": 180,
+   "most": 288,
+   "colors": 6
+  },
+  {
+   "name": "n_tree_2paAm1ja4w",
+   "kind": "tree",
+   "file": "ppn/tree_2paAm1ja4w.glb",
+   "obj": 1,
+   "budget": 180,
+   "most": 288,
+   "colors": 6
+  },
+  {
+   "name": "n_tree_9nvGuZlbpE",
+   "kind": "tree",
+   "file": "ppn/tree_9nvGuZlbpE.glb",
+   "obj": 1,
+   "budget": 180,
+   "most": 288,
+   "colors": 6
+  },
+  {
+   "name": "n_tree_68OOL4zL6Co",
+   "kind": "tree",
+   "file": "ppn/oak%20tree_68OOL4zL6Co.glb",
+   "obj": 1,
+   "budget": 180,
+   "most": 288,
+   "colors": 6
+  },
+  {
+   "name": "n_pine_BiWaLAItBx",
+   "kind": "pine",
+   "file": "ppn/pine%20tree_BiWaLAItBx.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_pine_fCT73jIf5jN",
+   "kind": "pine",
+   "file": "ppn/pine%20tree_fCT73jIf5jN.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_pine_3pWKPFASEn_",
+   "kind": "pine",
+   "file": "ppn/pine%20tree_3pWKPFASEn-.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_pine_7y_42gTB94n",
+   "kind": "pine",
+   "file": "ppn/pine%20tree_7y-42gTB94n.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_pine_fRcggI3_3Rn",
+   "kind": "pine",
+   "file": "ppn/pine%20tree_fRcggI3-3Rn.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_pine_7rTNpk6j01O",
+   "kind": "pine",
+   "file": "ppn/pine%20tree_7rTNpk6j01O.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_A6cKJYFsIb",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_A6cKJYFsIb.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_DsrrAYmucG",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_DsrrAYmucG.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_2RUnO1Yi99P",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_2RUnO1Yi99P.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_bjGeBbKhAVN",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_bjGeBbKhAVN.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_P0tgwyXBgr",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_P0tgwyXBgr.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_bXUTyfiwqBb",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_bXUTyfiwqBb.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_3vvQFrjtYWb",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_3vvQFrjtYWb.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_palm_nr1B5DbICA",
+   "kind": "palm",
+   "file": "ppn/palm%20tree_nr1B5DbICA.glb",
+   "obj": 1,
+   "budget": 200,
+   "most": 320,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_9UCcl_W0Xq3",
+   "kind": "cactus",
+   "file": "ppn/cactus_9UCcl_W0Xq3.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_2Kng1KnfMEc",
+   "kind": "cactus",
+   "file": "ppn/cactus_2Kng1KnfMEc.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_HsEJgRLQWX",
+   "kind": "cactus",
+   "file": "ppn/cactus_HsEJgRLQWX.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_5_hrumGDq1K",
+   "kind": "cactus",
+   "file": "ppn/cactus_5-hrumGDq1K.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_47Af27jQemx",
+   "kind": "cactus",
+   "file": "ppn/cactus_47Af27jQemx.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_fu1amh1xdGK",
+   "kind": "cactus",
+   "file": "ppn/cactus_fu1amh1xdGK.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_8rSaubjT4uM",
+   "kind": "cactus",
+   "file": "ppn/cactus_8rSaubjT4uM.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_Da39rzd54k",
+   "kind": "cactus",
+   "file": "ppn/cactus_Da39rzd54k.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_6qrk3l7aXC7",
+   "kind": "cactus",
+   "file": "ppn/cactus_6qrk3l7aXC7.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_cactus_fr1vXosiRgr",
+   "kind": "cactus",
+   "file": "ppn/cactus_fr1vXosiRgr.glb",
+   "obj": 1,
+   "budget": 140,
+   "most": 224,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_4MUaQTcDdc",
+   "kind": "rock",
+   "file": "ppn/rock_4MUaQTcDdc.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_3a0ubCurnwU",
+   "kind": "rock",
+   "file": "ppn/rock_3a0ubCurnwU.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_54jZKTAt5p",
+   "kind": "rock",
+   "file": "ppn/rock_54jZKTAt5p.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_dmRuyy1VXEv",
+   "kind": "rock",
+   "file": "ppn/rock_dmRuyy1VXEv.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_Z6M4GNkgWt",
+   "kind": "rock",
+   "file": "ppn/rock_Z6M4GNkgWt.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_s1OJ3bBzqc",
+   "kind": "rock",
+   "file": "ppn/rock_s1OJ3bBzqc.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_94w1VXmnB6",
+   "kind": "rock",
+   "file": "ppn/rock_94w1VXmnB6.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_50q_bJkLcuq",
+   "kind": "rock",
+   "file": "ppn/rock_50q_bJkLcuq.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_rock_R2UjZAX3By",
+   "kind": "rock",
+   "file": "ppn/rock_R2UjZAX3By.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_boulder_V7cYy0T56b",
+   "kind": "boulder",
+   "file": "ppn/rock_V7cYy0T56b.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_boulder_6cytS1cPiL",
+   "kind": "boulder",
+   "file": "ppn/boulder_6cytS1cPiL.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_boulder_KZdEP3uUpa",
+   "kind": "boulder",
+   "file": "ppn/boulder_KZdEP3uUpa.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_boulder_4FHNRpc8qH",
+   "kind": "boulder",
+   "file": "ppn/boulder_4FHNRpc8qH.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_boulder_dJvxGOx16m0",
+   "kind": "boulder",
+   "file": "ppn/boulder_dJvxGOx16m0.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_boulder_3jql0qtape_",
+   "kind": "boulder",
+   "file": "ppn/rock_3jql0qtape-.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
+  },
+  {
+   "name": "n_boulder_pRY9BCFbmQ",
+   "kind": "boulder",
+   "file": "ppn/rock_pRY9BCFbmQ.glb",
+   "obj": 1,
+   "budget": 70,
+   "most": 112,
+   "colors": 6
   }
  ]
 }

@@ -375,6 +375,7 @@ static void build_farm(void) {
         }
         lib_end(P_WTOWER);
     }
+#define WM_TURN(a) (a)   // a blade points straight out from the hub
     for (int v = 0; v < NVAR; v++) {   // windmills: farm windpumps, old sail windmills and tall white turbines
         lib_begin();
         int k = v % 3;
@@ -382,19 +383,19 @@ static void build_farm(void) {
             float h = frange(8, 12);
             int nb = 12 + (v % 4) * 2;
             for (int i = 0; i < 4; i++) PR(M_BOX, 0.15f, h, 0.15f, i & 1 ? 0.8f : -0.8f, h * 0.5f, i & 2 ? 0.8f : -0.8f, 0, i & 2 ? -0.06f : 0.06f, i & 1 ? -0.06f : 0.06f, C3(150, 150, 154));
-            for (int i = 0; i < nb; i++) { float a = i * 6.2832f / nb; PR(M_BOX, 0.25f, 1.4f, 0.04f, sinf(a) * 1.1f, h + cosf(a) * 1.1f, 0.6f, 0, 0, -a, C3(230, 230, 226)); }
+            for (int i = 0; i < nb; i++) { float a = i * 6.2832f / nb; PR(M_BOX, 0.25f, 1.4f, 0.04f, sinf(a) * 1.1f, h + cosf(a) * 1.1f, 0.6f, 0, 0, WM_TURN(a), C3(230, 230, 226)); }
             P(M_BOX, 0.1f, 0.6f, 2.4f, 0, h, -1.2f, frand() < 0.5f ? C3(200, 60, 50) : C3(230, 230, 226));
         } else if (k == 1) {
             rgb_t c = frand() < 0.5f ? C3(236, 232, 222) : C3(150, 110, 80);
             P(M_CONE6, 6, 10, 6, 0, 5, 0, c)->role = 1;
             P(M_PYR, 3.6f, 2.2f, 3.6f, 0, 10.4f, 0, C3(70, 60, 54));
-            for (int i = 0; i < 4; i++) { float a = i * 1.5708f + 0.4f; PR(M_BOX, 1.4f, 7, 0.08f, sinf(a) * 3.6f, 10 + cosf(a) * 3.6f, 2.2f, 0, 0, -a, C3(210, 200, 180)); }
+            for (int i = 0; i < 4; i++) { float a = i * 1.5708f + 0.4f; PR(M_BOX, 1.4f, 7, 0.08f, sinf(a) * 3.6f, 10 + cosf(a) * 3.6f, 2.2f, 0, 0, WM_TURN(a), C3(210, 200, 180)); }
             PD(M_BOX, 1.1f, 2, 0.1f, 0, 1, 2.6f, C3(80, 50, 30));
         } else {
             float h = frange(30, 42);
             P(M_CONE6, 2.2f, h, 2.2f, 0, h * 0.5f, 0, C3(240, 242, 244));
             P(M_BOX, 1.6f, 1.6f, 4, 0, h, 0.6f, C3(236, 238, 240));
-            for (int i = 0; i < 3; i++) { float a = i * 2.0944f + v * 0.3f; PR(M_BOX, 1.0f, 15, 0.15f, sinf(a) * 7.5f, h + cosf(a) * 7.5f, 2.7f, 0, 0, -a, C3(244, 244, 246)); }
+            for (int i = 0; i < 3; i++) { float a = i * 2.0944f + v * 0.3f; PR(M_BOX, 1.0f, 15, 0.15f, sinf(a) * 7.5f, h + cosf(a) * 7.5f, 2.7f, 0, 0, WM_TURN(a), C3(244, 244, 246)); }
         }
         lib_end(P_WINDMILL);
     }
@@ -612,14 +613,14 @@ static void life_spawn(Chunk *c, int dom, float x0, float z0, bool woods, float 
         }
     }
 }
-// Prizes on garage top decks and on some flat roofs, after the rest of the piece is made.
+// Prizes on some garage top decks and now and then on a flat roof, after the rest of the piece is made.
 static void prize_spawn(Chunk *c) {
     int n = c->n;
     for (int i = 0; i < n; i++) {
         Obj *o = &c->o[i];
         float cy = cosf(o->yaw), sy = sinf(o->yaw), lx = 0, lz = 0, top = 0;
-        if (o->type == P_GARAGE) { if (gf() > 0.75f) continue; lx = (gf() - 0.5f) * 16; lz = GA_RW * 0.5f + (gf() - 0.5f) * 6; top = o->y + GA_H * garage_n[o->var & 7]; }
-        else if (o->type == P_BLDG && lib[o->type][o->var].roof > 0 && gf() < 0.12f) {
+        if (o->type == P_GARAGE) { if (gf() > 0.32f) continue; lx = (gf() - 0.5f) * 16; lz = GA_RW * 0.5f + (gf() - 0.5f) * 6; top = o->y + GA_H * garage_n[o->var & 7]; }
+        else if (o->type == P_BLDG && lib[o->type][o->var].roof > 0 && gf() < 0.03f) {
             const Model *md = &lib[o->type][o->var];
             float sx, s2; obj_stretch(o, &sx, &s2);
             lx = md->rox * o->sc * sx; lz = md->roz * o->sc * sx; top = o->y + md->roof * o->sc * s2;
@@ -632,6 +633,23 @@ static void prize_spawn(Chunk *c) {
         Obj *p = chunk_add(c, P_PRIZE, x, z, gf() * 6.28f, 1, 0);
         force_var = -1; add_free = false;
         if (p) p->y = top;
+    }
+}
+
+// Prizes on the ground in every kind of land: most a little way off a road where a driver can spot them, some far out in the open.
+// Made last of all, so everything else in the piece stays as it was.
+static void prize_ground(Chunk *c, float x0, float z0, float rd) {
+    bool road = rd < 40;
+    if (gf() > (road ? 0.075f : 0.03f)) return;
+    for (int a = 0; a < 6; a++) {
+        float x = x0 + 5 + gf() * (CHUNK - 10), z = z0 + 5 + gf() * (CHUNK - 10), d = road_dist(x, z, NULL);
+        if (road ? d < 8 || d > 26 : d < 8) continue;
+        float h = ground_h(x, z);
+        if (h < 0.6f || deck_h(x, z) > -1e8f || fabsf(ground_h(x + 2, z) - h) > 1.2f || fabsf(ground_h(x, z + 2) - h) > 1.2f) continue;   // not in water, under a bridge or on a steep side
+        force_var = (int)(g32() % NPRIZE);
+        Obj *p = chunk_add(c, P_PRIZE, x, z, gf() * 6.28f, 1, 0);
+        force_var = -1;
+        if (p) return;
     }
 }
 

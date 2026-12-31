@@ -3,7 +3,7 @@ import json, os, sys
 root = os.path.dirname(os.path.abspath(__file__)) + "/.."
 cfg = json.load(open(f"{root}/tools/models.json"))
 idx = {}
-for d in ("pp", "ppo", "ppd"):
+for d in ("pp", "ppo", "ppd", "ppn"):
     p = f"{root}/assets_src/{d}/index.json"
     if os.path.exists(p):
         for k, v in json.load(open(p)).items(): idx[f"{d}/{v['file']}"] = v
@@ -30,7 +30,7 @@ for m in cfg["models"]:
         t, u = QP[pack]
         cc0.append(f"- {os.path.splitext(os.path.basename(f))[0].replace('_', ' ')} from the {t}, CC0, {u}")
 with open(f"{root}/MODEL_CREDITS.md", "w") as o:
-    o.write("# Model Credits\n\nThe animals, objects, some cars and some buildings at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.\n\n")
+    o.write("# Model Credits\n\nThe animals, objects and many of the cars and buildings at Detail Medium and higher are made from these free models, reshaped and recolored for the game. Thanks to everyone who shared them.\n\n")
     o.write("## Creative Commons Attribution 3.0\n\nThese are used under CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Each was simplified, reshaped and recolored.\n\n" + "\n".join(sorted(set(by))) + "\n\n")
     o.write("## Public Domain (CC0)\n\nNo attribution is required for these. They are listed with thanks.\n\n" + "\n".join(sorted(set(cc0))) + "\n")
 print(len(by), len(cc0))
