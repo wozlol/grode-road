@@ -1725,7 +1725,8 @@ static void draw_preview(void) {
     else {   // the free model above Detail Low, the same look as in the world
         int t = prev_it->type;
         real = (gx[GX_DETAIL] && lib_hi_nv[t]) || (lib_free0[t] && prev_it->var >= lib_free0[t]);
-        const Model *m = real ? &lib_hi[t][prev_it->var % lib_hi_nv[t]] : &lib[t][prev_it->var % (lib_nv[t] ? lib_nv[t] : 1)];
+        bool hi = gx[GX_DETAIL] && lib_hi_nv[t] && !(lib_free0[t] && prev_it->var >= lib_free0[t]);   // a free model building is in the plain list, never the detailed one
+        const Model *m = hi ? &lib_hi[t][prev_it->var % lib_hi_nv[t]] : &lib[t][prev_it->var % (lib_nv[t] ? lib_nv[t] : 1)];
         p = m->p; n = m->n;
     }
     // its own clock: the game stands still in a store
