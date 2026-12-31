@@ -57,11 +57,11 @@ static void seg_digit(int x, int y, int d, uint16_t on, uint16_t off) {   // one
     static const int8_t B[7][4] = {{2, 0, 9, 2}, {9, 1, 11, 9}, {9, 10, 11, 18}, {2, 17, 9, 19}, {0, 10, 2, 18}, {0, 1, 2, 9}, {2, 8, 9, 10}};
     for (int k = 0; k < 7; k++) { bool lit = d >= 0 && (S[d] >> k & 1); fill_rect(x + B[k][0], y + B[k][1], x + B[k][2], y + B[k][3], lit ? on : off); }
 }
-static void dash_bar(const DashStyle *D, int x, int y, float v, const char *name, rgb_t c) {   // ten small blocks and the name under them
+static void dash_bar(const DashStyle *D, int x, int y, float v, const char *name, int side, rgb_t c) {   // ten small blocks and the name under them, at the left end, the middle or the right end
     int on = (int)ceilf(clampf(v, 0, 1) * 10 - 0.01f);
     bool blink = v <= 0.15f && ((int)(game_t * 3) & 1);
     for (int i = 0; i < 10; i++) fill_rect(x + i * 5, y, x + i * 5 + 4, y + 5, d565(i < on ? (v <= 0.25f ? D->warn : c) : D->ghost));
-    text(F0, name, x + 25 - text_w(F0, name) / 2, y + 5, blink ? d565(D->warn) : rgb565(170, 178, 186));
+    text(F0, name, x + (49 - text_w(F0, name)) * (side + 1) / 2, y + 5, blink ? d565(D->warn) : rgb565(170, 178, 186));
 }
 static void gauges_digital(const DashStyle *D, DBox b) {   // lit numbers under an arc of lights, then the car's health and its gas
     int cx = b.x + b.w / 2, mph = (int)(fabsf(pc.spd) * 2.237f + 0.5f);
@@ -74,10 +74,10 @@ static void gauges_digital(const DashStyle *D, DBox b) {   // lit numbers under 
     int nd = mph > 999 ? 4 : 3, x = cx - (nd * 14 - 3 + 20) / 2, v = mph > 9999 ? 9999 : mph, y = b.y + 15;
     for (int k = nd - 1, p = v; k >= 0; k--, p /= 10) seg_digit(x + k * 14, y, p || k == nd - 1 ? p % 10 : -1, d565(D->ink), d565(D->ghost));
     text(F0, "MPH", x + nd * 14, y + 8, rgb565(170, 178, 186));
-    const char *lamp = ufo_holds() ? "Saucer" : hand_on ? "Brake" : pc.cruise ? "Cruise" : NULL;   // one lamp over the numbers
-    if (lamp) text(F0, lamp, cx - text_w(F0, lamp) / 2, y - 12, d565(hand_on && !ufo_holds() ? D->warn : D->ink2));
-    if (costs_on()) { dash_bar(D, cx - 54, b.y + b.h - 19, fuel_lvl(), "Gas", D->ink2); dash_bar(D, cx + 5, b.y + b.h - 19, pc.hp / 100, "Car", D->ink); }
-    else dash_bar(D, cx - 25, b.y + b.h - 19, pc.hp / 100, "Car", D->ink);
+    const char *lamp = ufo_holds() ? "Saucer" : hand_on ? "Brake" : pc.cruise ? "Cruise" : NULL;   // one lamp on the bottom row: between Gas and Car, or right of Car when gas is free
+    if (lamp) text(F0, lamp, costs_on() ? cx - text_w(F0, lamp) / 2 + 1 : cx + 22, b.y + b.h - 14, d565(hand_on && !ufo_holds() ? D->warn : D->ink2));
+    if (costs_on()) { dash_bar(D, cx - 54, b.y + b.h - 19, fuel_lvl(), "Gas", -1, D->ink2); dash_bar(D, cx + 5, b.y + b.h - 19, pc.hp / 100, "Car", 1, D->ink); }
+    else dash_bar(D, cx - 25, b.y + b.h - 19, pc.hp / 100, "Car", 0, D->ink);
 }
 static void screen_nav(const DashStyle *D, DBox b) {   // directions while the Navigator is on, else the four nearest stores and the road
     char s[48];
