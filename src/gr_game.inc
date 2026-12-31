@@ -238,12 +238,7 @@ static int near_n;
 static bool nav_on;   // the Navigator is taking the car to one store
 static Site nav_st;
 static void pop(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t = 1.2f; msg3[0] = 0; }
-static void add_mayhem(int pts) {
-    mayhem += pts;
-    char b[24];
-    snprintf(b, sizeof b, "+%d", pts);
-    pop(b);
-}
+static void add_mayhem(int pts) { mayhem += pts; }   // kept for the saved spot only, never shown: money is the one score
 
 // ---------- unlocks from treasure: paints 8 to 23, rims 2 to 5, the big wing, stripes 1 to 5
 typedef struct { uint8_t cat, val; } Unlock;   // cat 0 paint, 1 rim, 2 wing, 3 stripe

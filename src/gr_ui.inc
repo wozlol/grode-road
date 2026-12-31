@@ -59,7 +59,7 @@ static void gloss_rect(int x0, int y0, int x1, int y1, uint16_t col) {
 }
 static void text_c(const a11_font_t *f, const char *s, int cx, int y, uint16_t col) { text(f, s, cx - text_w(f, s) / 2, y, col); }
 #define GUIDE_HW 52   // half the width of the store guide at the top
-static int msg2_y(void) { return RW - 7 - text_w(F0, msg2) < RW / 2 + GUIDE_HW + 2 ? 35 : 28; }   // under the score, or lower when a long message would run under the guide arrow box
+static int msg2_y(void) { return RW - 7 - text_w(F0, msg2) < RW / 2 + GUIDE_HW + 2 ? 35 : 16; }   // under the money, or lower when a long message would run under the guide arrow box
 static bool dark_top;   // a page darkened the top of the view this frame, so the sharp guide arrow dims with it
 static void darken(int x0, int y0, int x1, int y1) {
     if (y0 <= 20 && x0 <= RW / 2 && x1 >= RW / 2) dark_top = true;
@@ -139,10 +139,8 @@ static void draw_hud(void) {
     if (glass) {   // glass panels behind each part: black for the numbers, gray for the guide, beige for the health bar
         gl_glass(1, 1, w1, 19, 0);
         if (w2) gl_glass(1, 20, w2, 33, 0);
-        char m[24], c2[24];
-        snprintf(m, sizeof m, "%d", mayhem); snprintf(c2, sizeof c2, "%s", cash_s(coins));
-        int rw = (text_w(F0, m) > text_w(F0, c2) ? text_w(F0, m) : text_w(F0, c2)) + 8;
-        gl_glass(RW - rw - 1, 1, RW - 1, 26, 0);
+        int rw = text_w(F0, cash_s(coins)) + 8;
+        gl_glass(RW - rw - 1, 1, RW - 1, 14, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y() - 1, RW - 1, msg2_y() + 10, 0);
         if (msg2_t > 0 && msg3[0]) gl_glass(RW - text_w(F0, msg3) - 7, msg2_y() + 10, RW - 1, msg2_y() + 21, 0);
         if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
@@ -151,11 +149,9 @@ static void draw_hud(void) {
     text(F1, b, 4, 3, WHITE);
     text(F0, "MPH", 6 + text_w(F1, b), 6, DIM);
     for (int k = 0; k < nl; k++) text(F0, lab[k], lx[k], ly[k], lc[k]);
-    snprintf(b, sizeof b, "%d", mayhem);
-    text(F0, b, RW - 4 - text_w(F0, b), 3, GOLD);
     snprintf(b, sizeof b, "%s", cash_s(coins));
-    text(F0, b, RW - 4 - text_w(F0, b), 15, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
-    if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // points just won, under the score
+    text(F0, b, RW - 4 - text_w(F0, b), 3, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
+    if (msg2_t > 0) text(F0, msg2, RW - 4 - text_w(F0, msg2), msg2_y(), msg2_t > 0.3f || ((int)(msg2_t * 20) & 1) ? GOLD : DIM);   // short messages, under the money
     if (msg2_t > 0 && msg3[0]) text(F0, msg3, RW - 4 - text_w(F0, msg3), msg2_y() + 11, msg3_col);
     // the guide to the four nearest stores: an arrow and the distance for each, in its zone's color, nearest first
     if (guide) for (int k = 0; k < near_n; k++) {
@@ -240,7 +236,7 @@ static void draw_garage(void) {
 #else
     text_c(F3, "GRODE ROAD", RW / 2, 4, rgb565(255, 190, 60));
 #endif
-    { int64_t gt = gv_total_all(); if (gt > 0) snprintf(b, sizeof b, "Wins %d   %s   Best %d   Given $%lld", chests, cash_s(coins), best_mayhem, (long long)gt); else snprintf(b, sizeof b, "Wins %d   %s   Best %d", chests, cash_s(coins), best_mayhem); }
+    { int64_t gt = gv_total_all(); if (gt > 0) snprintf(b, sizeof b, "Wins %d   %s   Given $%lld", chests, cash_s(coins), (long long)gt); else snprintf(b, sizeof b, "Wins %d   %s", chests, cash_s(coins)); }
 #ifdef SDLGL
     text_c(F0, b, RW / 2, 8 + (int)(RW * 0.88f * TITLE_H / TITLE_W) + 7, WHITE);   // a little room under the title
 #else
