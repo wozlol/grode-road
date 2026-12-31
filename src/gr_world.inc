@@ -403,7 +403,7 @@ typedef struct { MPart *p; uint8_t n, nph; float rad, hgt, roof, rx, rz, rox, ro
 static Model *lib[P_COUNT];
 static uint16_t lib_nv[P_COUNT];   // looks made of each kind, 256 for prizes
 static uint16_t lib_free0[P_COUNT];   // where the free model looks start for a kind that has them, after every built look, else 0
-#define LIB_FREE_MAX 24
+#define LIB_FREE_MAX 80
 #ifdef SDLGL
 #define LIB_CAP 44000
 #else

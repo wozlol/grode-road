@@ -2130,6 +2130,7 @@ int main(int argc, char **argv) {
         }
         if (getenv("GR_NOHUD")) { gx[GX_HUD] = 0; gx[GX_METER] = 0; }   // test: a clean picture
         bf_all = getenv("GR_BLDGFREE") != NULL;
+        if (getenv("GR_FREECOUNT")) { int nf[2] = {0, 0}, na[2] = {0, 0}; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; int w = o->type == P_BLDG ? 0 : o->type == P_HOUSE ? 1 : -1; if (w < 0) continue; na[w]++; if (lib_free0[o->type] && o->var >= lib_free0[o->type]) nf[w]++; } SDL_Log("free buildings: city %d of %d, houses %d of %d, free0 %d %d, nv %d %d, detail %d", nf[0], na[0], nf[1], na[1], lib_free0[P_BLDG], lib_free0[P_HOUSE], lib_nv[P_BLDG], lib_nv[P_HOUSE], gx[GX_DETAIL]); }   // test: how many free model buildings are near
         if (getenv("GR_UFO")) { ufo.st = UF_CHASE; ufo.var = 0; ufo.p = vadd(pc.p, V3(30, 15, 0)); ufo.t = 0; }   // test: a saucer starts chasing at once
         if (getenv("GR_BIOME")) {   // test: drive in the land given, 0 city to 5 forest
             int want = atoi(getenv("GR_BIOME")), woods = want == 6, sav = want == 7;   // 6: the autumn woods, 7: the savanna
@@ -2182,7 +2183,8 @@ int main(int argc, char **argv) {
                 Veh *v = &veh[n];
                 memset(v, 0, sizeof *v);
                 mset(v->parts, 34);
-                build_vehicle(k0 + n, &v->d);
+                veh_look = getenv("GR_CARLOOK") ? (uint8_t)atoi(getenv("GR_CARLOOK")) : 0;   // test: this free look, 1 up
+                build_vehicle(k0 + n, &v->d); veh_look = 0;
                 v->np = (uint8_t)cmn; v->kind = (uint8_t)(k0 + n);
                 v->on = 1; v->state = 1; v->hp = 100; v->burn = 1; v->pers = 1;
                 v->yaw = pc.yaw - 1.5708f;

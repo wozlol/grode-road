@@ -25,7 +25,12 @@ def read_obj(path, tex=None, names=None):   # tex: a picture the faces take thei
     for ln in open(path, errors="replace"):
         p = ln.split()
         if not p: continue
-        if p[0] == "mtllib": mats.update(mtl_colors(os.path.join(d, " ".join(p[1:]))))
+        if p[0] == "mtllib":
+            mp = os.path.join(d, " ".join(p[1:])); mats.update(mtl_colors(mp))
+            if tex is None and os.path.exists(mp):   # a color picture named in the materials, such as a palette, when none was given
+                for ml in open(mp, errors="replace"):
+                    q = ml.split()
+                    if q and q[0] == "map_Kd" and os.path.exists(os.path.join(d, " ".join(q[1:]))): tex = os.path.join(d, " ".join(q[1:])); break
         elif p[0] == "usemtl": curn = " ".join(p[1:]); cur = tuple(names[curn]) if names and curn in names else mats.get(curn, (180, 180, 180))
         elif p[0] == "v": vs.append([float(x) for x in p[1:4]])
         elif p[0] == "vt": vts.append([float(x) for x in p[1:3]])
@@ -288,6 +293,7 @@ def main():
             keep = y.max(1) - y0 > m["drop_ground"] * (y1 - y0)
             T, C = T[keep], C[keep]
         T = normalize(T, m.get("yaw", 0), m.get("up", "y"), "h" if m.get("obj") else "l")
+        if np.einsum("ij,ij->i", T[:, 0], np.cross(T[:, 1], T[:, 2])).sum() < 0: T = T[:, [0, 2, 1]]   # inside out in its source: the game hides faces turned away, so turn every face around
         A = tri_area(T)
         keep = A > 1e-9
         T, C, A = T[keep], C[keep], A[keep]

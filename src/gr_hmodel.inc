@@ -413,6 +413,19 @@ static void build_bldg_free(void) {
                 }
             }
         }
+        // The free buildings are mostly white, as their makers drew them. Each also comes in two painted copies after all of them,
+        // the same shape with its white walls in a warm color, so most free buildings stand out. Earlier looks keep their numbers.
+        static const rgb_t WALL[6] = {C3(196, 104, 84), C3(232, 176, 128), C3(244, 210, 172), C3(160, 186, 150), C3(238, 216, 150), C3(176, 150, 196)};
+        int nf = lib_nv[t] - f0;
+        for (int vi = 0; vi < 2; vi++) for (int i = 0; i < nf && lib_nv[t] < f0 + LIB_FREE_MAX; i++) {
+            const Model *M0 = &lib[t][f0 + i];
+            Model *M2 = &lib[t][lib_nv[t]++];
+            *M2 = *M0;
+            M2->p = xalloc(sizeof(MPart) * M0->n);
+            memcpy(M2->p, M0->p, sizeof(MPart) * M0->n);
+            rgb_t wc = WALL[(i * 2 + vi * 3) % 6];
+            for (int j = 0; j < M2->n; j++) { rgb_t c = M2->p[j].col; if (CR(c) > 200 && CG(c) > 200 && CB(c) > 200) M2->p[j].col = M2->p[j].col2 = cscale(wc, (CR(c) + CG(c) + CB(c)) / 765.0f); }
+        }
         if (lib_nv[t] > f0) lib_free0[t] = (uint16_t)f0;
     }
 }
