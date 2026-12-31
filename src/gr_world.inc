@@ -60,7 +60,7 @@ static void biome_mix(float x, float z, BMix *m) {
 #define EW_SP 1024.0f
 #define ROAD_HW 4.4f
 #define HWY_HW 8.2f   // a highway: two lanes each way
-static inline bool road_is_hwy(int axis, int idx) { return axis == 0 && ((idx % 3) + 3) % 3 == 1; }   // every third north to south road
+static inline bool road_is_hwy(int axis, int idx) { return axis == 0 ? ((idx % 3) + 3) % 3 == 1 : axis >= 4 && (idx & 7) < 4; }   // every third north to south road, and the beltways
 // City streets: inside a city, straight streets fill in between the main roads, north to south every 219 m and east to
 // west every 205 m. They are road kinds 2 and 3, and the numbers that fall on a main road are left out.
 #define ST_NDIV 7
@@ -76,11 +76,12 @@ static inline bool street_on(float x, float z) {   // the middle of a city, wher
 }
 static inline bool street_num_ns(int m) { return ((m % ST_NDIV) + ST_NDIV) % ST_NDIV != 0; }
 static inline bool street_num_ew(int n) { return ((n % ST_EDIV) + ST_EDIV) % ST_EDIV != 0; }
-static inline float road_hw(int axis, int idx) { return axis >= 2 ? STREET_HW : road_is_hwy(axis, idx) ? HWY_HW : ROAD_HW; }
+static inline float road_hw(int axis, int idx) { return axis == 2 || axis == 3 ? STREET_HW : road_is_hwy(axis, idx) ? HWY_HW : ROAD_HW; }
 static inline float road_extra(int axis, int idx) { return road_hw(axis, idx) - ROAD_HW; }   // how much wider than a plain road
 static float ns_x(int k, float z) { return k * NS_SP + WOV(WO_CURVES) * 230 * fbm1(z * (1 / 900.0f) + k * 17.31f, 3, 0.42f, wseed + 51) + WOV(WO_CURVES) * 46 * vnoise(z * (1 / 170.0f) + k * 5.17f, wseed + 52); }
 static float ew_z(int j, float x) { return j * EW_SP + WOV(WO_CURVES) * 160 * fbm1(x * (1 / 820.0f) + j * 11.73f, 3, 0.42f, wseed + 61) + WOV(WO_CURVES) * 34 * vnoise(x * (1 / 150.0f) + j * 3.31f, wseed + 62); }
-typedef struct { float d; int axis, idx; float side; } RoadHit;   // axis 0 runs north to south, 1 east to west. side 1 is to the right of the road's direction
+#include "gr_loops.inc"
+typedef struct { float d; int axis, idx; float side; } RoadHit;   // axis 0 runs north to south, 1 east to west, 2 and 3 city streets, 4 and 5 beltways and diagonals. An even axis is measured along z, an odd one along x. side 1 is to the right of the road's direction
 static float road_dist_ex(float x, float z, RoadHit *rh, bool streets) {
     float best = 1e9f;
     int ba = 0, bi = 0;
@@ -101,6 +102,15 @@ static float road_dist_ex(float x, float z, RoadHit *rh, bool streets) {
         float sl = (ew_z(j, x + 1) - ew_z(j, x - 1)) * 0.5f;
         float d = fabsf(z - zc) / sqrtf(1 + sl * sl);
         if (d < best) { best = d; ba = 1; bi = j; bs = z > zc ? -1 : 1; }
+    }
+    xr_near(x, z);
+    if (xr_any) for (int q = 0; q < 4; q++) for (int w = 0; w < 5; w++) {
+        const XCity *c = xr_c[q];
+        if (!xr_has(c, w)) continue;
+        float s = xr_axis(w) == 4 ? z : x, o = xr_axis(w) == 4 ? x : z, more = w < 4 ? 40 : 0, ex = w < 4 ? HWY_HW - ROAD_HW : 0, sl;
+        if (s < xr_lo(c, w) - more || s > xr_hi(c, w) + more || xr_box(c, w, o) > best * 2 + 24) continue;
+        float f = xr_eval(c, w, s, &sl), d = fabsf(o - f) / sqrtf(1 + sl * sl) - ex;
+        if (d < best) { best = d; ba = xr_axis(w); bi = xr_idx(c->ix, c->iz, w); bs = (o > f) == (ba == 4) ? 1 : -1; }
     }
     if (streets && street_on(x, z)) {   // a city street counts as narrower than a plain road
         float ex = STREET_HW - ROAD_HW;
@@ -156,6 +166,11 @@ static void xing_pos(int k, int j, float *xc, float *zc) {   // kept for the 64 
 // City streets get crosswalks and no line.
 enum { XG_STOP = 1, XG_WALK = 2, XG_SIGN = 4 };
 // The crossing nearest s on a road, within 40 m: where it is along the road, how wide the other road is, and how it is run.
+static void road_xz(int axis, int idx, float s, float *x, float *z, float *sl) {   // where a main road, beltway or diagonal is at s, and its slope
+    if (axis >= 4) { float v = xr_at(idx, s, sl); *x = axis == 4 ? v : s; *z = axis == 4 ? s : v; }
+    else if (axis & 1) { *x = s; *z = axis == 1 ? ew_z(idx, s) : idx * ST_EW; *sl = axis == 1 ? (ew_z(idx, s + 1) - ew_z(idx, s - 1)) * 0.5f : 0; }
+    else { *z = s; *x = axis == 0 ? ns_x(idx, s) : idx * ST_NS; *sl = axis == 0 ? (ns_x(idx, s + 1) - ns_x(idx, s - 1)) * 0.5f : 0; }
+}
 static bool xing_find(int axis, int idx, float s, float *sc, float *ohw, int *how) {
     float best = 40; bool got = false;
 #define XG_CAND(c, w, h) do { float d_ = fabsf((c) - s); if (d_ < best) { best = d_; *sc = (c); *ohw = (w); *how = (h); got = true; } } while (0)
@@ -181,10 +196,23 @@ static bool xing_find(int axis, int idx, float s, float *sc, float *ohw, int *ho
         float x = idx * ST_NS; int n = (int)floorf(s / ST_EW + 0.5f), j = (int)floorf(s / EW_SP + 0.5f);
         if (street_num_ew(n) && street_on(x, n * ST_EW)) XG_CAND(n * ST_EW, STREET_HW, XG_WALK);
         XG_CAND(ew_z(j, x), ROAD_HW, XG_WALK);
-    } else {
+    } else if (axis == 3) {
         float z = idx * ST_EW; int m = (int)floorf(s / ST_NS + 0.5f), k = (int)floorf(s / NS_SP + 0.5f);
         if (street_num_ns(m) && street_on(m * ST_NS, z)) XG_CAND(m * ST_NS, STREET_HW, XG_WALK);
         XG_CAND(ns_x(k, z), road_hw(0, k), XG_WALK);
+    }
+    {   // where a beltway or a diagonal is part of it: a slanted crossing is longer along the road
+        float x, z, sl; road_xz(axis, idx, s, &x, &z, &sl);
+        xr_near(x, z);
+        if (xr_any) for (int k = 0; k < 4; k++) for (int i = 0; i < xr_c[k]->nc; i++) {
+            const XCity *c = xr_c[k]; const XCross *q = &c->c[i]; int me = xr_idx(c->ix, c->iz, q->w), ma = xr_axis(q->w);
+            if (fabsf(q->x - x) + fabsf(q->z - z) > 90) continue;
+            bool self = axis == ma && idx == me, other = axis == q->oaxis && idx == q->oidx;
+            if (!self && !other) continue;
+            bool st = xc_stop(c, q, other), street = q->oaxis == 2 || q->oaxis == 3;
+            float w = (road_hw(self ? q->oaxis : ma, self ? q->oidx : me) + road_hw(axis, idx) * q->cs) / q->sn / sqrtf(1 + sl * sl);
+            XG_CAND(self ? q->s : q->so, w, st ? XG_STOP | XG_SIGN : street && q->w == 4 ? XG_WALK : 0);
+        }
     }
 #undef XG_CAND
     return got;
@@ -265,7 +293,35 @@ static float ground_h(float x, float z) { BMix m; biome_mix(x, z, &m); return gr
 static float road_h(float x, float z) { BMix m; biome_mix(x, z, &m); return road_level(base_h(x, z, &m)); }
 // What the car stands on, water counts as a floor just under the surface
 
+// Where two roads cross on a slope, the lesser one takes the height of the other across its width, so they meet flush.
+static float meet_h(float h, float x, float z, float qx, float qz, float ox, float oz, float hw) {
+    float e = fabsf((x - qx) * oz - (z - qz) * ox), w = 1 - smooth01((e - hw - 1) / 14), al = (x - qx) * ox + (z - qz) * oz;
+    return w <= 0 || fabsf(al) > 30 ? h : lerpf(h, road_h(qx + ox * al, qz + oz * al), w);
+}
+static float xr_level(int axis, int idx, float x, float z, float h) {
+    xr_near(x, z);
+    if (xr_any) for (int k = 0; k < 4; k++) for (int i = 0; i < xr_c[k]->nc; i++) {
+        const XCross *q = &xr_c[k]->c[i];
+        if (fabsf(q->x - x) + fabsf(q->z - z) > 45) continue;
+        int ma = xr_axis(q->w), me = xr_idx(xr_c[k]->ix, xr_c[k]->iz, q->w); bool self = axis == ma && idx == me, other = axis == q->oaxis && idx == q->oidx;
+        if (!self && !other) continue;
+        bool less = q->end || road_rank(ma, me) <= road_rank(q->oaxis, q->oidx);   // the beltway or diagonal is the lesser one
+        if (self && less) h = meet_h(h, x, z, q->x, q->z, q->ox, q->oz, road_hw(q->oaxis, q->oidx));
+        else if (other && !less) h = meet_h(h, x, z, q->x, q->z, q->tx, q->tz, road_hw(ma, me));
+    }
+    return h;
+}
+static void road_point_at(int axis, int idx, float s, v3 *p, float *tx, float *tz);
 static void road_point(int axis, int idx, float s, v3 *p, float *tx, float *tz) {
+    road_point_at(axis, idx, s, p, tx, tz);
+    if (axis == 1) {   // and where it crosses a north to south road on the level
+        int k = (int)floorf(s / NS_SP + 0.5f); float xc, zc;
+        if (!bridge_on(k, idx)) { xing_pos(k, idx, &xc, &zc); if (fabsf(xc - s) < 45) { float d = (ns_x(k, zc + 1) - ns_x(k, zc - 1)) * 0.5f, l = sqrtf(1 + d * d); p->y = meet_h(p->y, p->x, p->z, xc, zc, d / l, 1 / l, road_hw(0, k)); } }
+    }
+    p->y = xr_level(axis, idx, p->x, p->z, p->y);
+}
+static void road_point_at(int axis, int idx, float s, v3 *p, float *tx, float *tz) {
+    if (axis >= 4) { float x, z, d; road_xz(axis, idx, s, &x, &z, &d); float l = sqrtf(1 + d * d); *p = V3(x, road_h(x, z), z); *tx = axis == 4 ? d / l : 1 / l; *tz = axis == 4 ? 1 / l : d / l; return; }
     if (axis == 2) { float x = idx * ST_NS; *p = V3(x, road_h(x, s), s); *tx = 0; *tz = 1; return; }
     if (axis == 3) { float z = idx * ST_EW; *p = V3(s, road_h(s, z), z); *tx = 1; *tz = 0; return; }
     if (axis == 0) {
@@ -297,6 +353,15 @@ static float road_top(float x, float z, float yref) {   // the highest road surf
         int m = (int)floorf(x / ST_NS + 0.5f), n = (int)floorf(z / ST_EW + 0.5f);
         if (street_num_ns(m) && fabsf(x - m * ST_NS) < STREET_HW + 4) { float h = road_top_one(2, m, x, z, yref); if (h > r) r = h; }
         if (street_num_ew(n) && fabsf(z - n * ST_EW) < STREET_HW + 4) { float h = road_top_one(3, n, x, z, yref); if (h > r) r = h; }
+    }
+    xr_near(x, z);
+    if (xr_any) for (int q = 0; q < 4; q++) for (int w = 0; w < 5; w++) {
+        const XCity *c = xr_c[q];
+        if (!xr_has(c, w)) continue;
+        float s = xr_axis(w) == 4 ? z : x, sl, more = w < 4 ? 20 : 0;
+        if (s < xr_lo(c, w) - more || s > xr_hi(c, w) + more) continue;
+        if (xr_box(c, w, xr_axis(w) == 4 ? x : z) > 26 || fabsf((xr_axis(w) == 4 ? x : z) - xr_eval(c, w, s, &sl)) > 26) continue;
+        float h = road_top_one(xr_axis(w), xr_idx(c->ix, c->iz, w), x, z, yref); if (h > r) r = h;
     }
     return r;
 }
@@ -1172,6 +1237,10 @@ static Obj *chunk_add(Chunk *c, int type, float x, float z, float yaw, float sc,
         float dx = c->o[i].x - x, dz = c->o[i].z - z, r2 = lib[c->o[i].type][c->o[i].var].rad * c->o[i].sc;
         if (dx * dx + dz * dz < (rad + r2) * (rad + r2) * 0.6f) return NULL;
     }
+    if (type != P_STORE && type != P_BRIDGE && type != P_TLIGHT && !(type == P_LAMP && add_free) && type != P_RAMP && PT[type].hgt > 0) {   // never standing on a beltway or a diagonal
+        RoadHit h; float d = road_dist(x, z, &h);
+        if (h.axis >= 4 && d < ROAD_HW + 0.6f + (PT[type].crad > 0 ? PT[type].crad * sc : rad * 0.75f)) return NULL;
+    }
     Obj *o = &c->o[c->n++];
     memset(o, 0, sizeof *o);
     o->id = id; o->type = (uint8_t)type; o->var = (uint8_t)var; o->x = x; o->z = z; o->yaw = yaw; o->sc = sc;
@@ -1258,6 +1327,43 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
             }
         }
     }
+    xr_near(x0 + CHUNK * 0.5f, z0 + CHUNK * 0.5f);
+    if (xr_any) for (int a = 0; a < 4; a++) for (int i = 0; i < xr_c[a]->nc; i++) {   // and where a beltway or diagonal meets a main road
+        const XCity *xc = xr_c[a]; const XCross *q = &xc->c[i];
+        if (q->x < x0 - 60 || q->x > x0 + CHUNK + 60 || q->z < z0 - 60 || q->z > z0 + CHUNK + 60) continue;
+        for (int e = 0; e < 4; e++) {
+            bool other = e >> 1; int sd = e & 1 ? 1 : -1, ax = other ? q->oaxis : xr_axis(q->w), id = other ? q->oidx : xr_idx(xc->ix, xc->iz, q->w);
+            if (!xc_stop(xc, q, other)) continue;
+            if (q->end && !other && (sd > 0) != (q->s < (xc->z0 + xc->z1) * 0.5f)) continue;   // only the side the diagonal is on
+            float hw = road_hw(ax, id), ow = other ? road_hw(xr_axis(q->w), 4 + (q->w < 4 ? -4 : 0)) : road_hw(q->oaxis, q->oidx), go = (ow + hw * q->cs) / q->sn + 3.8f, tx, tz, px = 0, pz = 0; v3 p;
+            for (int t = 0; t < 8; t++, go += 2.5f) {   // far enough back to stand clear of both roads
+                float sl, x, z, s = other ? q->so : q->s; road_xz(ax, id, s, &x, &z, &sl);
+                road_point(ax, id, s + sd * go / sqrtf(1 + sl * sl), &p, &tx, &tz);
+                float o = -sd * (hw + 1.4f); px = p.x + tz * o; pz = p.z - tx * o;
+                if (road_dist(px, pz, NULL) > ROAD_HW + 0.8f) break;
+            }
+            if (px < x0 || px >= x0 + CHUNK || pz < z0 || pz >= z0 + CHUNK) continue;
+            add_free = true; force_var = 2;
+            Obj *ob = chunk_add(c, P_TLIGHT, px, pz, atan2f(tx, tz) + (sd > 0 ? PI_F : 0), 1, 0);
+            add_free = false; force_var = -1;
+            if (ob) ob->y = ground_h(px, pz);
+        }
+    }
+    if (xr_any) for (int a = 0; a < 4; a++) for (int w = 0; w < 5; w++) {   // lamps along them in town
+        const XCity *xc = xr_c[a];
+        if (!xr_has(xc, w)) continue;
+        int ax = xr_axis(w), id = xr_idx(xc->ix, xc->iz, w); float s0 = ax == 4 ? z0 : x0, hw = road_hw(ax, id) + 2.4f;
+        for (int n = (int)ceilf((s0 - 12) / 46.0f); n * 46.0f < s0 + CHUNK + 12; n++) {
+            float s = n * 46.0f, x, z, sl;
+            if (s < xr_lo(xc, w) + 8 || s > xr_hi(xc, w) - 8) continue;
+            road_xz(ax, id, s, &x, &z, &sl);
+            float l = sqrtf(1 + sl * sl), tx = ax == 4 ? sl / l : 1 / l, tz = ax == 4 ? 1 / l : sl / l, side = n & 1 ? 1.0f : -1.0f, px = x + tz * hw * side, pz = z - tx * hw * side;
+            if (px < x0 || px >= x0 + CHUNK || pz < z0 || pz >= z0 + CHUNK) continue;
+            BMix m; biome_mix(x, z, &m);
+            if (m.w[B_CITY] < 0.3f || ground_h(px, pz) < 0.3f || road_dist(px, pz, NULL) < ROAD_HW + 1.5f) continue;
+            add_free = true; chunk_add(c, P_LAMP, px, pz, atan2f(x - px, z - pz), 1, 0); add_free = false;
+        }
+    }
     {   // street lights in rows along the main roads in towns and near stores, on alternate sides, arms over the road
         int k0 = (int)floorf(x0 / NS_SP + 0.5f) - 1, j0 = (int)floorf(z0 / EW_SP + 0.5f) - 1;
         for (int axis = 0; axis < 2; axis++) for (int r = 0; r < 3; r++) {
@@ -1274,7 +1380,7 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
                 if (!lit) continue;
                 float side = (n & 1) ? 1.0f : -1.0f, tx = axis == 0 ? 0 : 1, tz = axis == 0 ? 1 : 0;
                 float px = x + tz * hw * side, pz = z - tx * hw * side;
-                if (px < x0 || px >= x0 + CHUNK || pz < z0 || pz >= z0 + CHUNK || deck_h(x, z) > -1e8f || ground_h(px, pz) < 0.3f) continue;
+                if (px < x0 || px >= x0 + CHUNK || pz < z0 || pz >= z0 + CHUNK || deck_h(x, z) > -1e8f || ground_h(px, pz) < 0.3f || road_dist(px, pz, NULL) < ROAD_HW + 1.2f) continue;
                 float yaw = atan2f(x - px, z - pz);   // the arm reaches out over the road
                 add_free = true;
                 chunk_add(c, P_LAMP, px, pz, yaw, 1, 0);
@@ -1286,6 +1392,7 @@ static void gen_chunk(Chunk *c, int cx, int cz) {
             for (int sd = -1; sd <= 1; sd += 2) {
                 float px = st->x + sinf(st->yaw) * 13 + cosf(st->yaw) * 9 * sd, pz = st->z + cosf(st->yaw) * 13 - sinf(st->yaw) * 9 * sd;
                 if (px < x0 || px >= x0 + CHUNK || pz < z0 || pz >= z0 + CHUNK) continue;
+                if (road_dist(px, pz, NULL) < ROAD_HW + 1) continue;
                 add_free = true;
                 chunk_add(c, P_LAMP, px, pz, st->yaw + PI_F, 1, 0);
                 add_free = false;

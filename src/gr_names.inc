@@ -64,6 +64,11 @@ static const char *road_name(int axis, int idx) {
     else if (axis == 0) snprintf(b, 40, "%s %s", NM_ROAD[h % NM_N(NM_ROAD)], NM_RT[(h >> 8) % NM_N(NM_RT)]);
     else if (axis == 1) snprintf(b, 40, "%s %s", NM_ROAD[h % NM_N(NM_ROAD)], NM_ST[(h >> 8) % NM_N(NM_ST)]);
     else if (axis == 2) { int n = (idx % 40 + 40) % 40 + 1; snprintf(b, 40, "%d%s Avenue", n, n % 10 == 1 && n != 11 ? "st" : n % 10 == 2 && n != 12 ? "nd" : n % 10 == 3 && n != 13 ? "rd" : "th"); }
-    else snprintf(b, 40, "%s Street", NM_ROAD[h % NM_N(NM_ROAD)]);
+    else if (axis == 3) snprintf(b, 40, "%s Street", NM_ROAD[h % NM_N(NM_ROAD)]);
+    else {   // a beltway is named for its city, the same all the way round
+        const XCity *c = xr_city(idx);
+        if ((idx & 7) < 4) snprintf(b, 40, "%.28s Beltway", town_name(c->ix * BCELL, c->iz * BCELL));
+        else snprintf(b, 40, "%s Parkway", NM_ROAD[h % NM_N(NM_ROAD)]);
+    }
     return b;
 }

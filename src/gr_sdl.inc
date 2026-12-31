@@ -2350,6 +2350,18 @@ int main(int argc, char **argv) {
             float z = bz - atoi(getenv("GR_GANTRY"));
             place_on_road(ns_x(bk, z), z, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000);
         }
+        if (getenv("GR_LOOP")) {   // test: "w,k,back,up": on the nearest beltway side (0 to 3) or diagonal (4), back meters before its crossing number k with a main road, up meters in the air
+            int w = 0, k = 0; float back = 60, up = 0, bd = 1e18f; const XCity *bc = NULL; sscanf(getenv("GR_LOOP"), "%d,%d,%f,%f", &w, &k, &back, &up);
+            for (int a = -3; a <= 3; a++) for (int b = -3; b <= 3; b++) { const XCity *c = xcity_at(a, b); float d = c->cx * c->cx + c->cz * c->cz; if (w == 4) d = c->x0 * c->x0 + c->z0 * c->z0; int n = 0; for (int i = 0; i < c->nc; i++) n += c->c[i].w == w && c->c[i].oaxis < 2; if (xr_has(c, w) && n > k && d < bd) { bd = d; bc = c; } }
+            if (bc) {
+                const XCross *q = NULL; int n = 0; for (int i = 0; i < bc->nc; i++) if (bc->c[i].w == w && bc->c[i].oaxis < 2 && n++ == k) q = &bc->c[i];
+                int ax = xr_axis(w), id = xr_idx(bc->ix, bc->iz, w); float s = q->s - back, tx, tz; v3 p;
+                road_point(ax, id, s, &p, &tx, &tz); pc.p = V3(p.x + tz * 2, p.y + 0.3f, p.z - tx * 2); pc.yaw = atan2f(tx, tz); pc.vel = V3(0, 0, 0); player_W(pc.W); chunks_update(pc.p.x, pc.p.z, 1000);
+                if (up > 0) { fly_toggle(); pc.p.y += up; pc.air = true; }
+                for (int e = 0; e < 60; e++) veh_spawn();
+                SDL_Log("loop: %s meets %s", road_name(ax, id), road_name(q->oaxis, q->oidx));
+            }
+        }
         if (getenv("GR_XING")) {   // test: GR_XING meters before the nearest country crossing, on the east to west road, coming from the west
             float bd = 1e18f, bx = 0, bz = 0; int bj = 0;
             for (int k = -4; k <= 4; k++) for (int j = -6; j <= 6; j++) { float xc, zc; if (tl_at(k, j, NULL, NULL) || bridge_on(k, j)) continue; xing_pos(k, j, &xc, &zc); if (xc * xc + zc * zc < bd) { bd = xc * xc + zc * zc; bx = xc; bz = zc; bj = j; } }
@@ -2518,6 +2530,37 @@ int main(int argc, char **argv) {
             }
             free(base);
             SDL_Log("fuzz: car files taken %d, turned away %d. World files taken %d, turned away %d", took, off, wt, wo2);
+        }
+        if (getenv("GR_LOOPCARS")) {   // test: traffic near a beltway and a diagonal for ten minutes. No car may jump, and nothing solid may stand on a road
+            int on = 0, jump = 0, ends = 0, corners = 0, solid = 0; float worst = 0; static v3 was[MAXVEH]; static int wax[MAXVEH], wid[MAXVEH]; static uint32_t wu[MAXVEH];
+            for (int c = 0; c < CHN * CHN; c++) if (chunks[c].ok) for (int i = 0; i < chunks[c].n; i++) { const Obj *o = &chunks[c].o[i]; RoadHit h; if (!o->alive || PT[o->type].hgt <= 0 || o->type == P_BRIDGE || o->type == P_RAMP || is_animal(o->type)) continue; if (road_dist(o->x, o->z, &h) < ROAD_HW + (PT[o->type].crad > 0 ? -0.2f : 1) && h.axis >= 4) { solid++; SDL_Log("on a new road: type %d at %.0f %.0f", o->type, o->x, o->z); } }
+            for (int f = 0; f < 36000; f++) {
+                game_t += 1 / 60.0f; veh_update(1 / 60.0f);
+                for (int i = 0; i < MAXVEH; i++) {
+                    Veh *v = &veh[i]; if (!v->on || v->state) { wu[i] = 0; continue; }
+                    on += v->axis >= 4;
+                    if (wu[i] == v->uid) { float d = hypotf(v->p.x - was[i].x, v->p.z - was[i].z); if (d > worst) worst = d; if (d > 1.2f) { jump++; if (jump < 6) SDL_Log("jump %.1f m, road %d %d to %d %d", d, wax[i], wid[i] & 7, v->axis, v->idx & 7); } if (wax[i] >= 4 && (v->axis != wax[i] || v->idx != wid[i])) { if ((wid[i] & 7) == 4) ends++; else corners++; } }
+                    wu[i] = v->uid; was[i] = v->p; wax[i] = v->axis; wid[i] = v->idx;
+                }
+            }
+            SDL_Log("cars: %d frames on new roads, %d corners, %d turns off a diagonal, %d jumps, most %.2f m in a frame, %d solid things on them", on, corners, ends, jump, worst, solid);
+        }
+        if (getenv("GR_LOOPTEST")) {   // test: over many worlds, how many beltways and diagonals, and the stores there are
+            uint32_t keep = wseed; int belts = 0, diags = 0, cities = 0, areas = 0, nst = 0, most = 0; uint32_t sum = 0; double ms = 0, top = 0;
+            for (int w = 0; w < 30; w++) {
+                wseed = hash3((uint32_t)w, 77, 5) | 1u;
+                for (int a = -3; a <= 3; a++) for (int b = -3; b <= 3; b++) {
+                    uint64_t t0 = SDL_GetPerformanceCounter(); const XCity *c = xcity_at(a, b); double t = (double)(SDL_GetPerformanceCounter() - t0) * 1000 / (double)SDL_GetPerformanceFrequency(); ms += t; if (t > top) top = t;
+                    areas++; if (biome_cell(a, b) == B_CITY) cities++;
+                    belts += c->belt; diags += c->diag; if (c->nc > most) most = c->nc;
+                    if (w == 0 && c->belt) SDL_Log("belt at %d %d, middle %.0f %.0f, %.0f by %.0f", a, b, c->cx, c->cz, c->A * 2, c->B * 2);
+                    if (w == 0 && c->diag) SDL_Log("diagonal at %d %d, %.0f %.0f to %.0f %.0f", a, b, c->x0, c->z0, c->x1, c->z1);
+                }
+                memset(site_cache, 0, sizeof site_cache);
+                for (int ax = 0; ax < 2; ax++) for (int i = -6; i <= 6; i++) for (int m = -6; m <= 6; m++) { Site st; if (store_site(ax, i, m, &st)) { nst++; sum += st.key; FILE *f = fopen(getenv("GR_LOOPTEST"), "a"); if (f) { fprintf(f, "%d %08x\n", w, st.key); fclose(f); } } }
+            }
+            SDL_Log("loops: %d areas of %.0f m, %d cities, %d beltways, %d diagonals, most crossings %d, %.2f ms each, longest %.2f, %d stores", areas, (double)BCELL, cities, belts, diags, most, ms / areas, top, nst);
+            wseed = keep; memset(site_cache, 0, sizeof site_cache);
         }
         if (getenv("GR_HERDTEST")) {   // test: drive straight at every animal around, at five speeds, and count the ones the car touches
             static const float SP[5] = {8, 15, 25, 40, 58};

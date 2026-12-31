@@ -792,6 +792,18 @@ static void draw_map(void) {
             px = sx; py = sy;
         }
     }
+    for (int ix = (int)floorf((map_cx - half) / BCELL); ix <= (int)ceilf((map_cx + half) / BCELL); ix++) for (int iz = (int)floorf((map_cz - half) / BCELL); iz <= (int)ceilf((map_cz + half) / BCELL); iz++) {   // beltways, wider, and diagonals
+        const XCity *c = xcity_at(ix, iz);
+        for (int w = 0; w < 5; w++) if (xr_has(c, w)) {
+            float px = 0, py = 0, lo = xr_lo(c, w), hi = xr_hi(c, w);
+            for (int i = 0; i <= 28; i++) {
+                float s = lo + (hi - lo) * i / 28, sl, v = xr_eval(c, w, s, &sl), sx, sy;
+                map_xy(xr_axis(w) == 4 ? v : s, xr_axis(w) == 4 ? s : v, &sx, &sy);
+                if (i && (sx > -40 || px > -40) && (sx < RW + 40 || px < RW + 40) && (sy > -40 || py > -40) && (sy < RH + 40 || py < RH + 40)) { draw_line(px, py, sx, sy, rc); draw_line(px + 1, py, sx + 1, sy, rc); if (w < 4) draw_line(px, py + 1, sx, sy + 1, rc); }
+                px = sx; py = sy;
+            }
+        }
+    }
     if (nav_on && nn.ok) {   // the way to go, a bright line with a dark edge over the roads
         for (int pass = 0; pass < 2; pass++) {
             float px, py; map_xy(pc.p.x, pc.p.z, &px, &py);
@@ -818,6 +830,15 @@ static void draw_map(void) {
         map_xy(x, ew_z(j, x), &sx, &sy);
         const char *nm = road_name(1, j);
         if (sy > 14 && sy < RH - 20) text(F0, nm, (int)sx, (int)sy - 14, lc);
+    }
+    if (EW_SP / map_mpp > 60) for (int ix = (int)floorf((map_cx - half) / BCELL); ix <= (int)ceilf((map_cx + half) / BCELL); ix++) for (int iz = (int)floorf((map_cz - half) / BCELL); iz <= (int)ceilf((map_cz + half) / BCELL); iz++) {
+        const XCity *c = xcity_at(ix, iz);
+        for (int w = 0; w < 5; w += w ? 3 : 1) if (w != 1 && xr_has(c, w)) {   // one name for each beltway, one for each diagonal
+            float s = (xr_lo(c, w) + xr_hi(c, w)) * 0.5f, sl, x = xr_eval(c, w, s, &sl), sx, sy; map_xy(x, s, &sx, &sy);
+            const char *nm = road_name(4, xr_idx(ix, iz, w));
+            if (sx + 6 + text_w(F0, nm) >= RW - 4) sx -= text_w(F0, nm) + 10;   // no room on the right: on the left of it
+            if (sx > 4 && sx + 6 + text_w(F0, nm) < RW - 4 && sy > 14 && sy < RH - 20) text(F0, nm, (int)sx + 5, (int)sy - 6, lc);
+        }
     }
     char b[56];
     for (int i = 0; i < map_ns; i++) {   // stores, a small house in their zone's color

@@ -579,8 +579,8 @@ static void road_strip(int axis, int idx) {
     float ptx = 0, ptz = 0, ps = 0;
     bool have = false, pland = false;
     float reach = fmaxf(440, fog1 + 60), dm = det_mul();
-    float s = floorf(fmaxf(s0 - reach, strip_lo) / 64) * 64;   // points sit on a fixed grid along the road, so nothing slides as the camera moves
-    while (s < fminf(s0 + reach, strip_hi + 64)) {
+    float s = axis < 4 ? floorf(fmaxf(s0 - reach, strip_lo) / 64) * 64 : fmaxf(floorf((s0 - reach) / 64) * 64, strip_lo);   // points sit on a fixed grid along the road, so nothing slides as the camera moves
+    while (s < fminf(s0 + reach, axis < 4 ? strip_hi + 64 : strip_hi + 0.01f)) {
         float d = fabsf(s - s0);
         float step = d < 100 * dm ? 8 : d < 220 * dm ? 16 : d < 500 ? 32 : 64;
         v3 p;
@@ -620,7 +620,8 @@ static void road_strip(int axis, int idx) {
                     put_tri(a, b, c, col, 0, 0, key);
                     put_tri(a, c, e, col, 0, 0, key);
                 }
-                if (mc.z < 260 && land && pland) {   // gravel shoulders sloping down to the land on both sides
+                float gs = 0, gw = 0; int gh = 0;
+                if (mc.z < 260 && land && pland && !(xing_find(axis, idx, (ps + s) * 0.5f, &gs, &gw, &gh) && fabsf((ps + s) * 0.5f - gs) < gw + step * 0.5f)) {   // gravel shoulders sloping down to the land on both sides, not across another road
                     uint16_t gc = shade_col(gravel, k * 0.92f, fg);
                     v3 A = to_cam(pol), B = to_cam(ol);
                     put_tri(A, B, b, gc, 0, 0, 2); put_tri(A, b, a, gc, 0, 0, 2);
@@ -654,11 +655,12 @@ static void road_strip(int axis, int idx) {
                 }
             }
         }
-        pp = p; pl = l; pr = r; pol = ol; por = orr; pland = land; ptx = tx; ptz = tz; ps = s; have = axis < 2 || street_on(p.x, p.z);   // a city street stops where the city does
+        pp = p; pl = l; pr = r; pol = ol; por = orr; pland = land; ptx = tx; ptz = tz; ps = s; have = axis < 2 || axis >= 4 || street_on(p.x, p.z);   // a city street stops where the city does
         float ns = s + step;
         float d2 = fabsf(ns - s0), st2 = d2 < 100 * dm ? 8 : d2 < 220 * dm ? 16 : d2 < 500 ? 32 : 64;
         s = ceilf(ns / st2 - 0.001f) * st2;   // stay on the grid of the next step size
         if (s <= ps) s = ps + st2;
+        if (axis >= 4 && ps < strip_hi - 0.02f && s > strip_hi) s = strip_hi;   // ends right on its end
     }
 }
 static void draw_roads(void) {
@@ -678,6 +680,17 @@ static void draw_roads(void) {
         for (int m = (int)ceilf(lx0 / ST_NS); m * ST_NS <= lx1; m++) if (street_num_ns(m)) road_strip(2, m);
         strip_lo = x0; strip_hi = x1;
         for (int n = (int)ceilf(lz0 / ST_EW); n * ST_EW <= lz1; n++) if (street_num_ew(n)) road_strip(3, n);
+    }
+    for (int ix = ic - 1; ix <= ic + 1; ix++) for (int iz = jc - 1; iz <= jc + 1; iz++) {   // beltways and diagonals
+        const XCity *c = xcity_at(ix, iz);
+        for (int w = 0; w < 5; w++) {
+            if (!xr_has(c, w)) continue;
+            bool ns = xr_axis(w) == 4; float s0 = ns ? cam_p.z : cam_p.x, o = ns ? cam_p.x : cam_p.z, lo = xr_lo(c, w), hi = xr_hi(c, w), sl;
+            if (s0 < lo - near || s0 > hi + near) continue;
+            float f = xr_eval(c, w, clampf(s0, lo, hi), &sl);
+            if (fabsf(f - o) > near * 2.2f) continue;
+            strip_lo = lo; strip_hi = hi; road_strip(xr_axis(w), xr_idx(ix, iz, w));
+        }
     }
     strip_lo = -1e9f; strip_hi = 1e9f;
 }

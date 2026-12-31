@@ -187,6 +187,7 @@ New worlds start in a city. Start Area on the World page can make them start any
 - The cars a store sells are the very cars seen driving near it. Buy one and it leaves the road.
 - Every store's animals have names of their own, from 869 Old English, Victorian and everyday English names. A name stays with its animal, and one you already own keeps the name it had.
 - Highway traffic drives a quarter faster than on the other roads.
+- About half of the cities have a beltway, a highway all the way round named for the city. Other roads stop for it. Some cities and a few country areas have a diagonal road cutting between two main roads. Both are on the map, in the directions, and carry traffic.
 
 ## Settings
 

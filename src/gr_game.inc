@@ -352,6 +352,7 @@ static void dust(v3 p, int n, float spread) {
 typedef struct {
     uint8_t on, kind, state, trailer;
     int8_t axis, dir;
+    float turn_x, turn_z, turn_y;   // turning onto another road: how far from its lane there still, fading out
     int idx;
     float s, speed, want, hp, burn, fuse;
     v3 p, vel;
@@ -879,13 +880,14 @@ static void veh_spawn(void) {
     road_dist_main(pc.p.x, pc.p.z, &rh);   // traffic keeps to the main roads
     int axis = rh.axis, idx = rh.idx;
     if (frand() < 0.3f) {   // sometimes on the nearest road that crosses
-        axis = 1 - rh.axis;
+        axis = rh.axis == 1 ? 0 : rh.axis == 0 ? 1 : frand() < 0.5f;
         idx = axis == 0 ? (int)floorf(pc.p.x / NS_SP + 0.5f) : (int)floorf(pc.p.z / EW_SP + 0.5f);
     }
-    float s0 = axis == 0 ? pc.p.z : pc.p.x;
-    float fwd = axis == 0 ? cosf(pc.yaw) : sinf(pc.yaw);
+    float s0 = !(axis & 1) ? pc.p.z : pc.p.x;
+    float fwd = !(axis & 1) ? cosf(pc.yaw) : sinf(pc.yaw);
     float sgn = frand() < 0.65f ? (fwd >= 0 ? 1 : -1) : (fwd >= 0 ? -1 : 1);
     float s = s0 + sgn * frange(150, 320);
+    if (axis >= 4 && (s < xr_lo(xr_city(idx), idx & 7) + 10 || s > xr_hi(xr_city(idx), idx & 7) - 10)) return;
     v3 p;
     float tx, tz;
     road_point(axis, idx, s, &p, &tx, &tz);
@@ -942,6 +944,23 @@ static void veh_spawn(void) {
     if (v->trailer) { v->tax = vsub(veh_hitch(v), V3(sinf(v->yaw) * v->taxle, 0, cosf(v->yaw) * v->taxle)); v->tyaw = v->yaw; }
 }
 
+// At the end of a beltway's side it goes on along the next one. At the end of a diagonal it turns onto the road there, either way.
+static void veh_next_road(Veh *v) {
+    const XCity *c = xr_city(v->idx); int w = v->idx & 7;
+    bool hi = v->s > xr_hi(c, w) && v->dir > 0, lo = v->s < xr_lo(c, w) && v->dir < 0;
+    if (!hi && !lo) return;
+    if (w < 4) {
+        if (w < 2) { v->s = c->cx + (w ? -1 : 1) * XJ * c->A; v->dir = w ? 1 : -1; v->axis = 5; w = hi ? 2 : 3; }
+        else { v->s = c->cz + (w == 3 ? -1 : 1) * XJ * c->B; v->dir = w == 3 ? 1 : -1; v->axis = 4; w = hi ? 0 : 1; }
+        v->idx = xr_idx(c->ix, c->iz, w);
+        return;
+    }
+    v3 p; float tx, tz, x = hi ? c->x1 : c->x0;
+    v->axis = c->ea[hi]; v->idx = c->ei[hi]; v->dir = frand() < 0.5f ? 1 : -1; v->s = v->axis ? x : hi ? c->z1 : c->z0;
+    road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
+    float lane = ((road_is_hwy(v->axis, v->idx) ? 5.8f : 1.8f) + v->lat) * v->dir;
+    v->turn_x = v->p.x - (p.x + tz * lane); v->turn_z = v->p.z - (p.z - tx * lane); v->turn_y = wrap_pi(v->yaw - atan2f(tx * v->dir, tz * v->dir));
+}
 static void veh_update(float dt) {
     tl_clock = game_t;
     if (pl_emerg) beacons(pcar, pcn, game_t, pc_lights_on());
@@ -980,7 +999,12 @@ static void veh_update(float dt) {
                 if (need > 3) v->cur = fmaxf(go, v->cur - fminf(veh_heavy(v) ? 5.5f : 8.5f, need) * dt);
             }
             if (ahead) want = fminf(want, ahead->state ? 0 : fmaxf(0, ahead->cur - 1 + (ad - gap - ahead->d.hl - v->d.hl) * 0.5f));
-            {   // a traffic light ahead: stop at the line for red, and for yellow when there is room to stop
+            if (v->axis >= 4 || xr_any) {   // a stop for a beltway or a diagonal ahead
+                float reach = 0, a = xr_stop_ahead(v->axis, v->idx, v->p.x, v->p.z, v->s, v->dir, 70, &reach);
+                if (a < 70) { float line = a - reach - 3.5f - v->d.hl; if (line > -1.5f) want = fminf(want, fmaxf(2.0f, line * 0.5f)); }
+                if (v->turn_x * v->turn_x + v->turn_z * v->turn_z > 1) want = fminf(want, 7);
+            }
+            if (v->axis < 2) {   // a traffic light ahead: stop at the line for red, and for yellow when there is room to stop
                 float best = 1e9f; int bk = 0, bj = 0;
                 if (v->axis == 0) { int j = (int)floorf(v->s / EW_SP + 0.5f); for (int jj = j - 1; jj <= j + 1; jj++) { float xc, zc; if (tl_at(v->idx, jj, &xc, &zc)) { float a = (zc - v->s) * v->dir; if (a > 0 && a < best) { best = a; bk = v->idx; bj = jj; } } } }
                 else { int k = (int)floorf(v->s / NS_SP + 0.5f); for (int kk = k - 1; kk <= k + 1; kk++) { float xc, zc; if (tl_at(kk, v->idx, &xc, &zc)) { float a = (xc - v->s) * v->dir; if (a > 0 && a < best) { best = a; bk = kk; bj = v->idx; } } } }
@@ -1007,10 +1031,10 @@ static void veh_update(float dt) {
             bool wild = v->pers > 0.94f && (v->who == DR_HURRY || v->who == DR_SHOW || v->who == DR_DREAMY), block = false;
             float pd = 1e9f, ps = 0, round = -3.6f;   // round: how far over it has to go to clear them. pd: meters from its front to the player, and how fast the player goes its way
             if (!pc.dead && !fly.on) {
-                v3 rp; float px2, pz2; float s2 = v->axis == 0 ? pc.p.z : pc.p.x;
+                v3 rp; float px2, pz2; float s2 = !(v->axis & 1) ? pc.p.z : pc.p.x;
                 if (fabsf(s2 - v->s) < 140) {
                     road_point(v->axis, v->idx, s2, &rp, &px2, &pz2);
-                    float al = v->axis == 0 ? pz2 : px2, off = ((pc.p.x - rp.x) * pz2 - (pc.p.z - rp.z) * px2) * v->dir - (road_is_hwy(v->axis, v->idx) ? 5.8f : 1.8f) - v->lat;
+                    float al = !(v->axis & 1) ? pz2 : px2, off = ((pc.p.x - rp.x) * pz2 - (pc.p.z - rp.z) * px2) * v->dir - (road_is_hwy(v->axis, v->idx) ? 5.8f : 1.8f) - v->lat;
                     float dy = pc.yaw - atan2f(px2, pz2), hw = 0.95f * fabsf(cosf(dy)) + 2.2f * fabsf(sinf(dy)), hl = 2.2f * fabsf(cosf(dy)) + 0.95f * fabsf(sinf(dy));
                     pd = (s2 - v->s) * v->dir / fmaxf(0.3f, fabsf(al)) - v->d.hl - hl;
                     ps = (pc.vel.x * px2 + pc.vel.z * pz2) * v->dir;
@@ -1096,8 +1120,9 @@ static void veh_update(float dt) {
             v3 p;
             float tx, tz;
             road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
-            float along = v->axis == 0 ? tz : tx;
+            float along = !(v->axis & 1) ? tz : tx;
             v->s += v->dir * sp * dt * fabsf(along);
+            if (v->axis >= 4) veh_next_road(v);
             road_point(v->axis, v->idx, v->s, &p, &tx, &tz);
             float before_lat = v->lat;
             v->lat += clampf((v->lat_want - v->lat) * (1 - expf(-1.3f * dt)), -2.2f * dt, 2.2f * dt);   // steers over smoothly
@@ -1105,6 +1130,8 @@ static void veh_update(float dt) {
             float lane = ((road_is_hwy(v->axis, v->idx) ? 5.8f : 1.8f) + v->lat) * v->dir;
             float sh = clampf(v->lat - 1.0f, 0, 2) * 0.12f;   // on the gravel shoulder it sits a little lower
             v3 np = V3(p.x + tz * lane, p.y + ROAD_LIFT - sh, p.z - tx * lane);   // on the road surface, raised road and bridge decks too
+            np.x += v->turn_x; np.z += v->turn_z;
+            { float k = expf(-1.5f * dt); v->turn_x *= k; v->turn_z *= k; v->turn_y *= k; }
             v3 pa, pb;
             float t2, z2;
             road_point(v->axis, v->idx, v->s + v->dir * 2.2f, &pa, &t2, &z2);
@@ -1121,7 +1148,7 @@ static void veh_update(float dt) {
             if (vy - v->vel.y > 3) v->vbz -= (vy - v->vel.y) * 0.05f;   // a sudden step up squashes the springs
             v->vel = vmul(vsub(np, v->p), 1 / fmaxf(dt, 1e-3f));
             v->p = np;
-            v->yaw = atan2f(tx * v->dir, tz * v->dir) + atan2f(latv, fmaxf(sp, 3));   // pointed where it steers
+            v->yaw = atan2f(tx * v->dir, tz * v->dir) + atan2f(latv, fmaxf(sp, 3)) + v->turn_y;   // pointed where it steers
             v->pitch = pit;
             float acc = (sp - v->pv) / fmaxf(dt, 1e-3f), yr = wrap_pi(v->yaw - v->pyaw) / fmaxf(dt, 1e-3f);
             v->pv = sp; v->pyaw = v->yaw;
