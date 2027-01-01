@@ -177,7 +177,10 @@ static void mk_save(void) {
     for (int i = 0; i < mk_n; i++) o += snprintf(b + o, 48, "%u %d %d %.2f %.2f\n", (unsigned)mk[i].key, mk[i].type, mk[i].day, mk[i].sold, mk[i].bought);
     blob_save("market", b); free(b);
 }
-static const Mkt *mk_find(const Site *st, int type) { mk_load(); for (int i = 0; i < mk_n; i++) if (mk[i].key == st->key && mk[i].type == type) return &mk[i]; return NULL; }
+// A list in a store keeps its order while you buy and sell from it: rows are placed by the prices from when the list was opened.
+static Mkt mk_then[MK_N]; static int mk_thenn; static bool mk_held;
+static void list_hold(void) { mk_load(); memcpy(mk_then, mk, sizeof mk); mk_thenn = mk_n; }
+static const Mkt *mk_find(const Site *st, int type) { mk_load(); if (mk_held) { for (int i = 0; i < mk_thenn; i++) if (mk_then[i].key == st->key && mk_then[i].type == type) return &mk_then[i]; return NULL; } for (int i = 0; i < mk_n; i++) if (mk[i].key == st->key && mk[i].type == type) return &mk[i]; return NULL; }
 static void mk_add(const Site *st, int type, float dsold, float dbought) {   // counts faded to today first
     mk_load();
     Mkt *m = NULL;
@@ -616,6 +619,7 @@ static void rumor_note(const Site *st) {   // going into a store: its rumor toda
 static bool cl_look, cl_far;   // My Collection: one thing large with its worth in each town. cl_far: away from a store, priced at the nearest one
 static void store_open(const Site *st) {
     st_cur = *st;
+    list_hold();
     store_catalog();
     if (getenv("GR_INSTORE")) { int nc = 0; for (int j = 0; j < ncat; j++) nc += cat_it[j].cat == CT_CARS; SDL_Log("store open: %d cars of %d seen, %d things", nc, nseen, ncat); }
     st_lv = 0; memset(st_sel, 0, sizeof st_sel); st_scroll = 0; prev_it = NULL; st_view = 0; st_just = -1; st_bundle = 0; bd_arm = 0;
@@ -659,10 +663,13 @@ static int item_gain(const Item *it) {   // how much more than the price here th
     for (int z = 0; z < ZN_N; z++) if (tv_has[z] && tv_km[z] >= 0.05f) { int v = sell_price(it, &tv_site[z]); if (v > bv) bv = v; }
     return p > 0 ? (bv - p) * 100 / p : 0;
 }
+static int same_price(const Item *a, const Item *b) { return a->type != b->type ? a->type - b->type : a->var != b->var ? a->var - b->var : strcmp(a->name, b->name); }   // equal prices: like things together, by name
 static int sub_items(Item **out) {   // the items of the chosen kind, in the chosen order
     int n = 0, key[200];
+    mk_held = true;
     for (int i = 0; i < ncat && n < 200; i++) if ((st_cat < 0 || cat_it[i].cat == st_cat) && (st_sub < 0 || cat_it[i].type == sub_ty[st_sub])) { key[n] = it_sort ? item_gain(&cat_it[i]) : buy_at(&cat_it[i], &st_cur, t_day); out[n++] = &cat_it[i]; }
-    for (int i = 1; i < n; i++) { Item *o = out[i]; int k = key[i], j = i - 1; while (j >= 0 && key[j] < k) { out[j + 1] = out[j]; key[j + 1] = key[j]; j--; } out[j + 1] = o; key[j + 1] = k; }
+    mk_held = false;
+    for (int i = 1; i < n; i++) { Item *o = out[i]; int k = key[i], j = i - 1; while (j >= 0 && (key[j] < k || (key[j] == k && same_price(out[j], o) > 0))) { out[j + 1] = out[j]; key[j + 1] = key[j]; j--; } out[j + 1] = o; key[j + 1] = k; }
     return n;
 }
 static int owned_count(const Item *it) { int n = 0; for (int i = 0; i < ncoll; i++) n += coll[i].type == it->type && coll[i].var == it->var; return n; }
@@ -1012,8 +1019,8 @@ static void store_key(uint16_t c) {
         else { sell_sort(); sell_now_row(sell_ix(*s)); sell_sort(); if (*s >= nsell && nsell) *s = nsell - 1; }
         return;
     }
-    if (c == K_O && st_lv == 3) { it_sort ^= 1; st_sel[3] = 0; return; }
-    if (c == K_O && st_lv == 4) { sl_sort ^= 1; st_sel[3] = 0; return; }
+    if (c == K_O && st_lv == 3) { it_sort ^= 1; st_sel[3] = 0; list_hold(); return; }
+    if (c == K_O && st_lv == 4) { sl_sort ^= 1; st_sel[3] = 0; list_hold(); return; }
     if (c == K_UP) list_move(-1, n);
     else if (c == K_DOWN) list_move(1, n);
     bool showing = items && n > 0;   // an item is shown on these pages: Left and Right turn it instead
@@ -1037,18 +1044,18 @@ static void store_key(uint16_t c) {
             else if (r == FR_GIVE) { st_lv = 8; st_sel[8] = 0; }
             else store_close();
         } else if (st_lv == 8) gv_give(*s);
-        else if (st_lv == 1 && *s == 0) { st_cat = -1; st_sub = -1; st_lv = 3; st_sel[3] = 0; }   // Everything here in one list
+        else if (st_lv == 1 && *s == 0) { st_cat = -1; st_sub = -1; st_lv = 3; st_sel[3] = 0; list_hold(); }   // Everything here in one list
         else if (st_lv == 6) {
-            if (*s == 0) { sl_cat = -1; sl_sub = -1; st_lv = 4; st_sel[3] = 0; }
+            if (*s == 0) { sl_cat = -1; sl_sub = -1; st_lv = 4; st_sel[3] = 0; list_hold(); }
             else { sl_cat = *s - 1; nsl = 0; for (int i = 0; i < ncoll && nsl < 64; i++) if (coll[i].cat == sl_cat) { bool have = false; for (int j = 0; j < nsl; j++) have |= sl_ty[j] == coll[i].type; if (!have) sl_ty[nsl++] = coll[i].type; } if (nsl) { st_lv = 7; st_sel[7] = 0; } }
-        } else if (st_lv == 7) { if (nsl) { sl_sub = *s; st_lv = 4; st_sel[3] = 0; } }
+        } else if (st_lv == 7) { if (nsl) { sl_sub = *s; st_lv = 4; st_sel[3] = 0; list_hold(); } }
         else if (st_lv == 1) {
             st_cat = *s - 1; nsub = 0;
             for (int i = 0; i < ncat && nsub < 64; i++) if (cat_it[i].cat == st_cat) { bool have = false; for (int j = 0; j < nsub; j++) have |= sub_ty[j] == cat_it[i].type; if (!have) sub_ty[nsub++] = cat_it[i].type; }
             { int lo, hi, k[64]; for (int i = 0; i < nsub; i++) k[i] = avg_price(st_cat, sub_ty[i], &lo, &hi);   // dearest kind first
               for (int i = 1; i < nsub; i++) { int t = sub_ty[i], kv = k[i], j = i - 1; while (j >= 0 && k[j] < kv) { sub_ty[j + 1] = sub_ty[j]; k[j + 1] = k[j]; j--; } sub_ty[j + 1] = t; k[j + 1] = kv; } }
             if (nsub) { st_lv = 2; st_sel[2] = 0; }
-        } else if (st_lv == 2) { if (nsub) { st_sub = *s; st_lv = 3; st_sel[3] = 0; } }
+        } else if (st_lv == 2) { if (nsub) { st_sub = *s; st_lv = 3; st_sel[3] = 0; list_hold(); } }
         else if (items && n > 0) st_view = 1;   // the item large first, Enter again buys or sells
     }
 }
@@ -1206,9 +1213,12 @@ static int sell_ord[NCOLL];
 static int sell_gain(int i) { const Item *it = &coll[i]; return it->ret ? 1 << 30 : sl_sort ? sell_at(it, &st_cur, t_day) - (it->paid > 0 ? it->paid : 0) : sell_at(it, &st_cur, t_day); }   // things bought this visit stay on top
 static bool sl_in(const Item *it) { return (sl_cat < 0 || it->cat == sl_cat) && (sl_sub < 0 || it->type == sl_ty[sl_sub]); }
 static void sell_sort(void) {   // the things in the chosen group only
+    static int key[NCOLL];
     nsell = 0;
-    for (int i = 0; i < ncoll; i++) if (sl_in(&coll[i])) sell_ord[nsell++] = i;
-    for (int i = 1; i < nsell; i++) { int k = sell_ord[i], g = sell_gain(k), j = i - 1; while (j >= 0 && sell_gain(sell_ord[j]) < g) { sell_ord[j + 1] = sell_ord[j]; j--; } sell_ord[j + 1] = k; }
+    mk_held = true;
+    for (int i = 0; i < ncoll; i++) if (sl_in(&coll[i])) { key[nsell] = sell_gain(i); sell_ord[nsell++] = i; }
+    mk_held = false;
+    for (int i = 1; i < nsell; i++) { int k = sell_ord[i], g = key[i], j = i - 1; while (j >= 0 && (key[j] < g || (key[j] == g && same_price(&coll[sell_ord[j]], &coll[k]) > 0))) { sell_ord[j + 1] = sell_ord[j]; key[j + 1] = key[j]; j--; } sell_ord[j + 1] = k; key[j + 1] = g; }
 }
 static int sell_ix(int r) { return r >= 0 && r < nsell ? sell_ord[r] : 0; }
 static void row_sell(int r, int x0, int x1, int y, bool on) {   // a thing: its name, what you paid, and what this store pays, green for a profit and red for a loss

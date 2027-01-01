@@ -2143,6 +2143,7 @@ static void main_step(void) {
             if (e.key.keysym.scancode < 512) {
                 int sc = e.key.keysym.scancode, o = state == ST_PLAY ? key_owner(sc) : -1;
                 if (e.key.repeat && state == ST_CTRL) break;
+                if (e.key.repeat && state == ST_STORE && sc != K_UP && sc != K_DOWN && sc != K_LEFT && sc != K_RIGHT && sc != K_W && sc != K_A && sc != K_S && sc != K_D) break;   // a held key buys or sells once
                 if (e.key.repeat && state == ST_PLAY && (sc == K_ENTER || sc == K_F || sc == K_Y)) break;   // a Fly key held from a menu, or held while landing, never takes off by itself
                 handle_key((uint16_t)(o >= 0 ? CA_KDEF[o] : sc));   // a learned key does its action's job while driving
             }
@@ -2428,6 +2429,13 @@ int main(int argc, char **argv) {
                 player_W(pc.W);
                 SDL_Log("store zone %d var %d at %.0f %.0f", st->zone, st->var, st->x, st->z);
                 if (getenv("GR_COINS")) coins = atoi(getenv("GR_COINS"));
+                if (getenv("GR_SELLTEST")) {   // test: own this many trees and other things at mixed prices, then sell from the list. Only the row chosen may go, the rest must stay in order
+                    store_open(st); ncoll = 0; int rows = 0, bad = 0, more = 0;
+                    for (int i = 0; i < ncat && ncoll < 40; i++) for (int k = 0; k < 3 && cat_it[i].cat != CT_CARS; k++) { coll[ncoll] = cat_it[i]; coll[ncoll].uid = 0; coll[ncoll].ret = false; coll[ncoll].paid = 20 + (int)(rnd32() % 300); snprintf(coll[ncoll].name, sizeof coll[0].name, "%.20s %d", cat_it[i].name, ncoll); ncoll++; }
+                    st_lv = 4; sl_cat = -1; sl_sub = -1; st_sel[3] = 3; list_hold(); sell_sort();
+                    while (nsell > 4) { static char was[NCOLL][28]; int n = nsell; for (int i = 0; i < n; i++) memcpy(was[i], coll[sell_ord[i]].name, 28); int row = st_sel[3]; store_key(K_B); sell_sort(); rows++; more += nsell != n - 1; for (int i = 0; i < nsell; i++) if (strcmp(coll[sell_ord[i]].name, was[i < row ? i : i + 1])) { bad++; break; } }
+                    SDL_Log("selltest: %d sold one at a time, %d times the order moved, %d times more or fewer than one went", rows, bad, more);
+                }
                 if (getenv("GR_INSTORE")) {   // test: open the store and press keys: E Enter, D Down, U Up, B Back
                     for (int k = 0; k < 80; k++) veh_spawn();   // the traffic that would have passed on the way in
                     seen_update();
