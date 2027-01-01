@@ -390,21 +390,27 @@ static void teleport_to(const Site *st) {
     nav_on = false;
     char b[48]; snprintf(b, sizeof b, "Teleported to %s", town_name(st->x, st->z)); pop(b); msg2_t = 2.5f;
 }
+static bool leave_ask, store_bought(void); static int leave_row; static void leave_key(uint16_t c); static void leave_draw(void);
+static void go_pick_do(void) {
+    if (gp_row == 1 && gp_tax > 0) { coins -= gp_tax; settings_set("gr_coins", coins); }
+    gp_on = false;
+    if (state == ST_STORE || page_back == ST_STORE) store_close();
+    state = ST_PLAY;
+    if (gp_row == 0) { char b[48]; nav_st = gp_site; nav_on = true; snprintf(b, sizeof b, "Going to %s", town_name(gp_site.x, gp_site.z)); pop(b); msg2_t = 2.5f; }
+    else teleport_to(&gp_site);
+}
 static void go_pick_key(uint16_t c) {   // returns to driving after either choice, Back closes the choice
+    if (leave_ask) { leave_key(c); return; }
     if (c == K_UP || c == K_DOWN || c == K_W || c == K_S) gp_row ^= 1;
     else if (c == K_ESC || c == K_M || c == K_LEFT) gp_on = false;
     else if (c == K_ENTER || c == K_SPACE) {
         if (gp_row == 1 && coins < gp_tax) { char b[48]; snprintf(b, sizeof b, "Teleport Tax Needs $%d More", gp_tax - coins); pop(b); return; }   // stays open, Drive There still works
-        if (gp_row == 1 && gp_tax > 0) { coins -= gp_tax; settings_set("gr_coins", coins); }
-        gp_on = false;
-        if (state == ST_STORE || page_back == ST_STORE) store_close();
-        state = ST_PLAY;
-        if (gp_row == 0) { char b[48]; nav_st = gp_site; nav_on = true; snprintf(b, sizeof b, "Going to %s", town_name(gp_site.x, gp_site.z)); pop(b); msg2_t = 2.5f; }
-        else teleport_to(&gp_site);
+        if (store_bought()) { leave_ask = true; leave_row = 0; } else go_pick_do();   // from inside a store this leaves it
     }
 }
 static void go_pick_draw(void) {
     if (!gp_on) return;
+    if (leave_ask) { leave_draw(); return; }
     char g1[48], b[48];   // the tax is on the Teleport row only. Driving there is free
     if (gp_tax > 0) snprintf(g1, sizeof g1, "Teleport There, $%d Tax", gp_tax); else snprintf(g1, sizeof g1, "Teleport There, No Tax");
     if (gp_tax > 0) snprintf(b, sizeof b, "Teleport tax is %d%% of your things.", gp_pct); else snprintf(b, sizeof b, "No teleport tax, nothing to carry.");

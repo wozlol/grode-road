@@ -2074,14 +2074,12 @@ static void eco_test(void) {
                 if (ss[d].key == at.key) continue;
                 double km = hypotf(ss[d].x - at.x, ss[d].z - at.z) / 1000 * 1.3, gas = km / 30 * gas_price(&at) / TANK_X[tank_ix()], left = cash - gas, cost = 0, back = 0;
                 bool taken[200] = {0};
-                gs_n = 0;
                 for (int b = 0; b < 8; b++) {   // up to eight things a trip
                     double bg = who ? -1e18 : 0; int bi = -1;
                     if (who) { for (int t = 0; t < 30 && bi < 0; t++) { int i = (int)(((r = r * 1664525u + 1013904223u) >> 8) % (unsigned)(nc ? nc : 1)); if (nc && !taken[i] && buy_at(&cat[i], &at, t_day) <= left && sell_at(&cat[i], &ss[d], t_day + 1) > buy_at(&cat[i], &at, t_day) * 0.95) bi = i; } }
-                    else for (int i = 0; i < nc; i++) if (!taken[i]) { int p = buy_at(&cat[i], &at, t_day); if (p > left) continue; int same = 0; for (int j = 0; j < nc; j++) same += taken[j] && cat[j].type == cat[i].type; double g = sell_at(&cat[i], &ss[d], t_day + 1) / (1 + eco()->down * same) - p * (1 + eco()->up * same); if (g > bg) { bg = g; bi = i; } }
+                    else for (int i = 0; i < nc; i++) if (!taken[i]) { int p = buy_at(&cat[i], &at, t_day); if (p > left) continue; double g = sell_at(&cat[i], &ss[d], t_day + 1) - p; if (g > bg) { bg = g; bi = i; } }
                     if (bi < 0) break;
-                    int same = 0; for (int j = 0; j < nc; j++) same += taken[j] && cat[j].type == cat[bi].type;
-                    double p = buy_at(&cat[bi], &at, t_day) * (1 + eco()->up * same); taken[bi] = true; left -= p; cost += p; back += sell_at(&cat[bi], &ss[d], t_day + 1) / (1 + eco()->down * same);
+                    double p = buy_at(&cat[bi], &at, t_day); taken[bi] = true; left -= p; cost += p; back += sell_at(&cat[bi], &ss[d], t_day + 1);
                 }
                 double net = back - cost - gas;
                 if (net / (1 + km * 0) > best) { best = net; bd = d; bcost = cost; bgas = gas; }
@@ -2432,9 +2430,10 @@ int main(int argc, char **argv) {
                 if (getenv("GR_SELLTEST")) {   // test: own this many trees and other things at mixed prices, then sell from the list. Only the row chosen may go, the rest must stay in order
                     store_open(st); ncoll = 0; int rows = 0, bad = 0, more = 0;
                     for (int i = 0; i < ncat && ncoll < 40; i++) for (int k = 0; k < 3 && cat_it[i].cat != CT_CARS; k++) { coll[ncoll] = cat_it[i]; coll[ncoll].uid = 0; coll[ncoll].ret = false; coll[ncoll].paid = 20 + (int)(rnd32() % 300); snprintf(coll[ncoll].name, sizeof coll[0].name, "%.20s %d", cat_it[i].name, ncoll); ncoll++; }
-                    st_lv = 4; sl_cat = -1; sl_sub = -1; st_sel[3] = 3; list_hold(); sell_sort();
-                    while (nsell > 4) { static char was[NCOLL][28]; int n = nsell; for (int i = 0; i < n; i++) memcpy(was[i], coll[sell_ord[i]].name, 28); int row = st_sel[3]; store_key(K_B); sell_sort(); rows++; more += nsell != n - 1; for (int i = 0; i < nsell; i++) if (strcmp(coll[sell_ord[i]].name, was[i < row ? i : i + 1])) { bad++; break; } }
-                    SDL_Log("selltest: %d sold one at a time, %d times the order moved, %d times more or fewer than one went", rows, bad, more);
+                    st_lv = 4; sl_cat = -1; sl_sub = -1; st_sel[3] = 3; sell_sort(); int p0 = sell_at(&coll[0], &st_cur, t_day), moved = 0; Item first = coll[0];
+                    while (nsell > 4) { static char was[NCOLL][28]; int n = nsell; for (int i = 0; i < n; i++) memcpy(was[i], coll[sell_ord[i]].name, 28); int row = st_sel[3]; store_key(K_B); moved += sell_at(&first, &st_cur, t_day) != p0; sell_sort(); rows++; more += nsell != n - 1; for (int i = 0; i < nsell; i++) if (strcmp(coll[sell_ord[i]].name, was[i < row ? i : i + 1])) { bad++; break; } }
+                    SDL_Log("selltest: %d sold one at a time, %d times the order moved, %d times more or fewer than one went, %d times a price moved", rows, bad, more, moved);
+                    store_close(); { Site c = *st; store_open(&c); } SDL_Log("selltest: the first thing paid $%d, next visit $%d", p0, sell_at(&first, &st_cur, t_day));
                 }
                 if (getenv("GR_INSTORE")) {   // test: open the store and press keys: E Enter, D Down, U Up, B Back
                     for (int k = 0; k < 80; k++) veh_spawn();   // the traffic that would have passed on the way in
@@ -2442,7 +2441,7 @@ int main(int argc, char **argv) {
                     if (getenv("GR_BLOW")) for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; if ((o->id & 1) && o->alive) { o->alive = 0; mark_dead_why(o->id, is_animal(o->type)); } }   // test: half of everything gone
                     store_open(st);
                     for (const char *k = getenv("GR_INSTORE"); *k; k++) { if (*k == 'T') { rename_text("Bluebell"); continue; } handle_key(*k == 'E' ? K_ENTER : *k == 'D' ? K_DOWN : *k == 'U' ? K_UP : *k == 'L' ? K_LEFT : *k == 'K' ? K_BKSP : *k == 'X' ? 0 : *k == 'O' ? K_O : *k == 'V' ? K_V : *k == 'B' ? K_B : K_ESC); }
-                    SDL_Log("catalog %d things, collection %d, coins %d, state %d page_back %d", ncat, ncoll, coins, state, page_back);
+                    SDL_Log("catalog %d things, collection %d, coins %d, state %d page_back %d, leave asked %d", ncat, ncoll, coins, state, page_back, leave_ask);
                 }
             }
         }
