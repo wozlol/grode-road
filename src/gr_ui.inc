@@ -129,7 +129,7 @@ static void draw_arrow(int cx, int cy, float ang, float len, uint16_t col) {
 static void draw_hud(void) {
     char b[48];
     const bool dash = dash_on();   // the dash shows the speed, gas, health and directions, so the top of the view stays clear
-    snprintf(b, sizeof b, "%d", (int)(fabsf(pc.spd) * 2.237f + 0.5f));
+    snprintf(b, sizeof b, "%d", u_speed(pc.spd));
 #ifdef SDLGL
     bool glass = gx[GX_GLASS] != 0;
 #else
@@ -140,16 +140,17 @@ static void draw_hud(void) {
     char cb[24];
     const bool bare = dash && state != ST_MENU;   // the Dash view hides the HUD. Only short messages show, and with touch buttons the directions
     if (bare) {}
-    else if (pc.cruise) { snprintf(cb, sizeof cb, "Cruise %d", (int)(pc.cruise_v * 2.237f + 0.5f)); lab[nl] = cb; lc[nl++] = GOLD; }
+    else if (pc.cruise) { snprintf(cb, sizeof cb, "Cruise %d", u_speed(pc.cruise_v)); lab[nl] = cb; lc[nl++] = GOLD; }
     if (hand_on && !bare) { lab[nl] = "Handbrake"; lc[nl++] = rgb565(255, 86, 70); }
     if (ufo_holds() && !bare) { lab[nl] = "Saucer Has You"; lc[nl++] = rgb565(120, 255, 140); }
+    const int ay = dash_touch() ? 40 : 21; const bool alt = alt_on() && !dash; char ab[16]; snprintf(ab, sizeof ab, "%d", alt ? alt_now() : 0);   // flying: the altitude under the speed
     bool guide = !pc.dead && near_n > 0 && !nav_on && !dash, navg = !pc.dead && nav_on && (!dash || dash_touch());
     int nav_rows_n = !navg ? 0 : !nn.ok ? 2 : state == ST_MENU ? 2 : 3;   // paused, the trip line gives way to the menu's name
     char nav_l2[48] = "", nav_l3[48] = "", nav_d1[16] = "", nav_d2[16] = "";
     int nav_hw = GUIDE_HW;
     if (navg) {   // the arrow straight there, the next turn beside it, the road to turn onto, then the trip
         float dx = nav_st.x - pc.p.x, dz = nav_st.z - pc.p.z;
-        snprintf(nav_d1, sizeof nav_d1, "%.1f km", sqrtf(dx * dx + dz * dz) / 1000);
+        snprintf(nav_d1, sizeof nav_d1, "%.1f %s", u_far(sqrtf(dx * dx + dz * dz) / 1000), u_fn());
         if (nn.ok) nav_next(nav_d2, sizeof nav_d2);
         snprintf(nav_l2, sizeof nav_l2, "%s", nn.ok ? nn.road : store_name(nav_st.x, nav_st.z));
         road_fit(nav_l2, (RW - 146) / F0->w);
@@ -162,21 +163,22 @@ static void draw_hud(void) {
         if (w3 > nav_hw) memmove(nav_l3, nav_l3 + 5, strlen(nav_l3 + 5) + 1);   // no room for the word Trip
     }
     top_hw = guide ? GUIDE_HW : navg ? nav_hw : -RW; top_h = navg ? 8 + nav_rows_n * 12 : 31;
-    int lx[3], ly[3], w1 = dash ? 2 : 8 + text_w(F1, b) + text_w(F0, "MPH"), w2 = 0;
+    int lx[3], ly[3], w1 = dash ? 2 : 8 + text_w(F1, b) + text_w(F0, u_sn()), w2 = 0;
     {
         int hx = w1 + 4, gl = dash && !dash_touch() ? RW : RW / 2 - (navg ? nav_hw : GUIDE_HW) - 4;
         bool line2 = false;
         for (int k = 0; k < nl; k++) {
             int w = text_w(F0, lab[k]);
             if (!line2 && hx + w > gl) { line2 = true; hx = 5; }
-            lx[k] = hx; ly[k] = line2 ? 21 : 5;
+            lx[k] = hx; ly[k] = !line2 ? 5 : alt ? ay + 19 : 21;
             hx += w + 6;
             if (line2) w2 = hx - 3; else w1 = hx - 3;
         }
     }
     if (glass) {   // glass panels behind each part: black for the numbers, gray for the guide, beige for the health bar
         if (w1 > 2) gl_glass(1, 1, w1, 19, 0);
-        if (w2) gl_glass(1, 20, w2, 33, 0);
+        if (alt) gl_glass(1, ay - 1, 8 + text_w(F1, ab) + text_w(F0, alt_n()), ay + 17, 0);
+        if (w2) gl_glass(1, alt ? ay + 18 : 20, w2, alt ? ay + 31 : 33, 0);
         int rw = text_w(F0, cash_s(coins)) + 8;
         if (!bare) gl_glass(RW - rw - 1, 1, RW - 1, 14, 0);
         if (msg2_t > 0) gl_glass(RW - text_w(F0, msg2) - 7, msg2_y(), RW - 1, msg2_y() + 11, 0);
@@ -184,7 +186,8 @@ static void draw_hud(void) {
         if (guide) gl_glass(RW / 2 - GUIDE_HW, 1, RW / 2 + GUIDE_HW, near_n > 2 ? 31 : 17, 1);
         if (navg) gl_glass(RW / 2 - nav_hw, 1, RW / 2 + nav_hw, top_h, 1);
     }
-    if (!dash) { text(F1, b, 4, 3, WHITE); text(F0, "MPH", 6 + text_w(F1, b), 5, DIM); }
+    if (!dash) { text(F1, b, 4, 3, WHITE); text(F0, u_sn(), 6 + text_w(F1, b), 5, DIM); }
+    if (alt) { text(F1, ab, 4, ay + 1, WHITE); text(F0, alt_n(), 6 + text_w(F1, ab), ay + 3, DIM); }
     for (int k = 0; k < nl; k++) text(F0, lab[k], lx[k], ly[k], lc[k]);
     snprintf(b, sizeof b, "%s", cash_s(coins));
     if (!bare) text(F0, b, RW - 4 - text_w(F0, b), 2, coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150));
@@ -196,7 +199,7 @@ static void draw_hud(void) {
         float dx = st->x - pc.p.x, dz = st->z - pc.p.z;
         float ang = wrap_pi(atan2f(dx, dz) - pc.yaw);
         int dist = (int)sqrtf(dx * dx + dz * dz);
-        snprintf(b, sizeof b, "%d.%d", dist / 1000, dist % 1000 / 100);   // km, said once on the Navigator page
+        snprintf(b, sizeof b, "%.1f", u_far(dist / 1000.0f));   // the unit is said once on the Navigator page
         rgb_t zc = ZONE_COL[st->zone];
         uint16_t col = rgb565(CR(zc), CG(zc), CB(zc));
         int cx = RW / 2 - GUIDE_HW + 3 + (k & 1) * GUIDE_HW, cy = 1 + (k >> 1) * 14;
@@ -289,7 +292,7 @@ static int view_idx(void);
 // Navigator, the treasure and getting unstuck), then your things, your car, saved games and the world, settings, help, exit.
 // My Stuff, Car and Settings each open their own short list with Back at the end.
 enum { MI_RESUME, MI_STORE, MI_LAND, MI_MAP, MI_NAV, MI_SKIP, MI_ROAD, MI_STUFF, MI_CARS, MI_WORLD, MI_SETTINGS, MI_HELP, MI_EXIT,
-       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SAVEDCARS, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_COSTS, MI_ECO, MI_PRIZE, MI_BACK, MI_N };
+       MI_COLL, MI_FOUND, MI_RUMORS, MI_GARAGE, MI_SHOP, MI_SAVEDCARS, MI_SKY, MI_GFX, MI_CTRL, MI_TOUCH, MI_VIEW, MI_UNITS, MI_COSTS, MI_ECO, MI_PRIZE, MI_BACK, MI_N };
 static int m_sel;
 static int m_sub;   // 0 the main rows, or the short list showing in their place: 1 My Stuff, 2 Car, 3 Settings
 static inline int mi_group(int i) { return i < MI_COLL ? 0 : i <= MI_RUMORS ? 1 : i <= MI_SAVEDCARS ? 2 : 3; }
@@ -329,7 +332,7 @@ static void draw_menu(void) {
 // The one menu, on the start screen and when paused: the same rows, names and short lists in both
 static void menu_rows(int y0) {
     static const char *const MN[MI_N] = {"Resume", "Go Into Store", "Land (Stop Flying)", "Map", "Navigator", "Skip This Treasure", "Back on the Road", "Inventory", "Car", "Saved Games and World", "Settings", "Help and Tips", "Exit",
-                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Saved Cars", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Costs", "Economy", "Prize Glow", "Back"};
+                                         "Collection", "Found List", "Rumors Heard", "Change Look", "Tuning", "Saved Cars", "Sky and Weather", "Graphics", "Controls", "Touch Controls", "View", "Units", "Costs", "Economy", "Prize Glow", "Back"};
     static const char *const SUBN[4] = {"", "Inventory", "Car", "Settings"};
     if (m_sub) { text_c(F0, SUBN[m_sub], RW / 2, y0 - 2, DIM); y0 += 12; }
     int mi[MI_N], mn = menu_items(mi);
@@ -337,6 +340,7 @@ static void menu_rows(int y0) {
         int i = mi[r];
         char b[40];
         if (i == MI_COSTS) snprintf(b, sizeof b, costs_on() ? "Costs On" : "Costs Off");
+        else if (i == MI_UNITS) snprintf(b, sizeof b, metric() ? "Units Metric" : "Units Imperial");
         else if (i == MI_ECO) snprintf(b, sizeof b, "Economy %s", eco()->name);
         else if (i == MI_PRIZE) { static const char *const PN[3] = {"Prize Glow Off", "Prize Glow On", "Prize Glow and Beam"}; snprintf(b, sizeof b, "%s", PN[prize_light()]); }
         else if (i == MI_VIEW) { static const char *const VN[8] = {"Bumper", "Hood", "Dash", "Chase 1", "Chase 2", "Chase 3", "Chase 4", "Chase 5"}; snprintf(b, sizeof b, "View %s", VN[view_idx()]); }
@@ -440,7 +444,7 @@ static bool nav_hint(const Site *st, char *b, size_t n, uint16_t *col);
 static void draw_nav(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Navigator", RW / 2, 3, GOLD);
-    text_c(F0, nv_n ? "Stores nearest first, distances in km." : "No stores in reach.", RW / 2, 19, DIM);
+    text_c(F0, !nv_n ? "No stores in reach." : metric() ? "Stores nearest first, distances in km." : "Stores nearest first, distances in miles.", RW / 2, 19, DIM);
     int n = nav_rows(), y0 = 34, rh = 24, vis = (RH - y0 - 14) / rh, first = nv_sel - vis / 2;
     if (first > n - vis) first = n - vis;
     if (first < 0) first = 0;
@@ -459,7 +463,7 @@ static void draw_nav(void) {
         char b[64];
         float dx = st->x - pc.p.x, dz = st->z - pc.p.z;
         int d = (int)sqrtf(dx * dx + dz * dz);
-        snprintf(b, sizeof b, "%d.%d", d / 1000, d % 1000 / 100);
+        snprintf(b, sizeof b, "%.1f", u_far(d / 1000.0f));
         text(F0, b, RW - 12 - text_w(F0, b), y, on ? GOLD : WHITE);
         char nm[40]; snprintf(nm, sizeof nm, "%s", store_name(st->x, st->z));
         int fit = (RW - 30 - text_w(F0, b) - 12) / F0->w;
@@ -618,7 +622,7 @@ static void draw_shop(void) {
         int i = r - SROW_LOOK - 1;
         if (r < SROW_LOOK) car_row_text(LOOK_ROW[r], v, sizeof v);
         else if (r == SROW_LOOK) snprintf(v, sizeof v, "%s", PRESET_NAME[tune_preset]);
-        else if (i == TU_TOP) snprintf(v, sizeof v, "%d mph", (int)TOP_MPH[tune[i]]);
+        else if (i == TU_TOP) snprintf(v, sizeof v, "%d %s", u_mph(TOP_MPH[tune[i]]), metric() ? "km/h" : "mph");
         else if (i == TU_ACC || i == TU_GRIP || i == TU_BRAKE) snprintf(v, sizeof v, "%d of %d", tune[i] + 1, TU_COUNT[i]);
         else if (i == TU_CURVE) snprintf(v, sizeof v, "%s", CURVE_NAME[tune[i]]);
         else if (i == TU_STEER) snprintf(v, sizeof v, "%s", STEER_NAME[tune[i]]);
@@ -627,9 +631,9 @@ static void draw_shop(void) {
         else if (i == TU_AIR) snprintf(v, sizeof v, "%s", AIR_NAME[tune[i]]);
         else if (i == TU_ROCKET) snprintf(v, sizeof v, "%s", ROCKET_NAME[tune[i]]);
         else if (i == TU_TIRES) snprintf(v, sizeof v, "%s", TIRE_NAME[tune[i]]);
-        else if (r == SROW_TANK) { static const char *const TKN[NTANK] = {"Standard", "Large", "Huge", "Giant"}; snprintf(v, sizeof v, "%s, %d km", TKN[tank_ix()], 30 * TANK_X[tank_ix()]); }
-        else if (fly_sp == 0) snprintf(v, sizeof v, "70 mph");
-        else snprintf(v, sizeof v, "%s, %d mph", FLY_NAME[fly_sp], (int)FLY_MPH[fly_sp]);
+        else if (r == SROW_TANK) { static const char *const TKN[NTANK] = {"Standard", "Large", "Huge", "Giant"}; snprintf(v, sizeof v, "%s, %.0f %s", TKN[tank_ix()], u_far(30.0f * TANK_X[tank_ix()]), u_fn()); }
+        else if (fly_sp == 0) snprintf(v, sizeof v, "%d %s", u_mph(70), metric() ? "km/h" : "mph");
+        else snprintf(v, sizeof v, "%s, %d %s", FLY_NAME[fly_sp], u_mph(FLY_MPH[fly_sp]), metric() ? "km/h" : "mph");
         int y = 22 + r * 12;
         uint16_t col = r == s_row ? GOLD : WHITE;
         text(F0, RN[r], 10, y, col);

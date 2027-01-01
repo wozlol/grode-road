@@ -1307,7 +1307,7 @@ static void draw_look(void) {
         char tn[24];
         snprintf(tn, sizeof tn, "%s", tv_has[z] ? town_name(tv_site[z].x, tv_site[z].z) : ZONE_NAME[z]);
         char km[12];   // how far that town's store is from here
-        if (!tv_has[z]) km[0] = 0; else if (tv_km[z] < 0.05f) snprintf(km, sizeof km, cl_far ? "Near" : "Here"); else snprintf(km, sizeof km, tv_km[z] < 10 ? "%.1f" : "%.0f", tv_km[z]);
+        if (!tv_has[z]) km[0] = 0; else if (tv_km[z] < 0.05f) snprintf(km, sizeof km, cl_far ? "Near" : "Here"); else snprintf(km, sizeof km, u_far(tv_km[z]) < 9.95f ? "%.1f" : "%.0f", u_far(tv_km[z]));
         int kx = x1 - text_w(F0, "$00000") - 4 - text_w(F0, "Here");
         (void)0;
         int fit = (kx - x0 - 4) / F0->w;
@@ -1321,7 +1321,7 @@ static void draw_look(void) {
     }
     if (best >= 0) {
         if (tv_km[best] < 0.05f) text(F0, cl_far ? "Best at Nearest Store" : "Best Here", x0, ty + ZN_N * 12 + 4, GOLD);
-        else { snprintf(b, sizeof b, "Best %.1f km Away", tv_km[best]); text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD); }
+        else { snprintf(b, sizeof b, "Best %.1f %s Away", u_far(tv_km[best]), u_fn()); text(F0, b, x0, ty + ZN_N * 12 + 4, GOLD); }
     }
     {   // price history: what this store asked or paid on each of the last 7 days, the two ends priced, what was paid as a line
         int ph[7], lo = 1 << 30, hi = 0, gy = ty + ZN_N * 12 + 28, gh = 22, bw = (x1 - x0) / 7, paid = buying ? 0 : (int)it->paid;
@@ -1401,12 +1401,12 @@ static void draw_store_page(void) {
         char eb[64], rb[80];
         if (rumor_at(&st_cur, t_day, &z, &re)) {   // a show or sale in another town today
             ev_text(re, eb, sizeof eb);
-            snprintf(rb, sizeof rb, "Rumor, %s, %.1f km", town_name(tv_site[z].x, tv_site[z].z), tv_km[z]);
+            snprintf(rb, sizeof rb, "Rumor, %s, %.1f %s", town_name(tv_site[z].x, tv_site[z].z), u_far(tv_km[z]), u_fn());
             text(F0, rb, x0, yy, GOLD); text(F0, eb, x0, yy + 12, WHITE); yy += 28;
         } else { text(F0, "No rumors today.", x0, yy, DIM); yy += 16; }
         if (want_lead(&st_cur, t_day, &z, &re)) {   // a town that wants things from here: buy here, sell there
             ev_text(re, eb, sizeof eb);
-            snprintf(rb, sizeof rb, "%s, %.1f km", town_name(tv_site[z].x, tv_site[z].z), tv_km[z]);
+            snprintf(rb, sizeof rb, "%s, %.1f %s", town_name(tv_site[z].x, tv_site[z].z), u_far(tv_km[z]), u_fn());
             text(F0, rb, x0, yy, GOLD); text(F0, eb, x0, yy + 12, WHITE); yy += 28;
         }
         {   // what your own trading here did to its prices, the biggest one
@@ -2036,7 +2036,7 @@ static void draw_rumors(void) {
         char eb[64];
         TownEv e = {q->kind, q->cat, q->pct};
         ev_text(e, eb, sizeof eb);
-        snprintf(b, sizeof b, "%s, %.1f km: %s", town_name(q->ax, q->az), sqrtf(dx * dx + dz * dz) / 1000, eb);
+        snprintf(b, sizeof b, "%s, %.1f %s: %s", town_name(q->ax, q->az), u_far(sqrtf(dx * dx + dz * dz) / 1000), u_fn(), eb);
         if (text_w(F0, b) > RW - 20) snprintf(b, sizeof b, "%s: %s", town_name(q->ax, q->az), eb);   // too long: the distance goes first, then the end is cut
         while (text_w(F0, b) > RW - 20 && strlen(b) > 4) b[strlen(b) - 1] = 0;
         text(F0, b, 10, y + 11, on ? WHITE : rgb565(200, 200, 210));
@@ -2142,7 +2142,7 @@ static void draw_bundle(void) {
         rgb_t zc = ZONE_COL[z];
         char tn[24], km[12];
         snprintf(tn, sizeof tn, "%s", tv_has[z] ? town_name(tv_site[z].x, tv_site[z].z) : ZONE_NAME[z]);
-        if (!tv_has[z]) km[0] = 0; else if (tv_km[z] < 0.05f) snprintf(km, sizeof km, "Here"); else snprintf(km, sizeof km, tv_km[z] < 10 ? "%.1f" : "%.0f", tv_km[z]);
+        if (!tv_has[z]) km[0] = 0; else if (tv_km[z] < 0.05f) snprintf(km, sizeof km, "Here"); else snprintf(km, sizeof km, u_far(tv_km[z]) < 9.95f ? "%.1f" : "%.0f", u_far(tv_km[z]));
         int kx = x1 - text_w(F0, "$000000") - 4 - text_w(F0, "Here"), fit = (kx - x0 - 4) / F0->w;
         if (fit > 0 && fit < (int)sizeof tn && (int)strlen(tn) > fit) tn[fit] = 0;
         text(F0, tn, x0, ty + r * 12, rgb565(CR(zc), CG(zc), CB(zc)));
@@ -2154,7 +2154,7 @@ static void draw_bundle(void) {
     if (best >= 0) {
         int g = wv[best] - tot;
         if (tv_km[best] < 0.05f) snprintf(b, sizeof b, "Best here, %s$%d", g >= 0 ? "+" : "-", g >= 0 ? g : -g);
-        else snprintf(b, sizeof b, "Best %.1f km, %s$%d", tv_km[best], g >= 0 ? "+" : "-", g >= 0 ? g : -g);
+        else snprintf(b, sizeof b, "Best %.1f %s, %s$%d", u_far(tv_km[best]), u_fn(), g >= 0 ? "+" : "-", g >= 0 ? g : -g);
         text(F0, b, x0, ty + ZN_N * 12 + 4, g >= 0 ? GOLD : rgb565(230, 120, 110));
         // all of them together, the price here over the last 7 days
         int ph[7], lo = 1 << 30, hi = 0, gy = ty + ZN_N * 12 + 30, gh = 20, bw = (x1 - x0) / 7;

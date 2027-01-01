@@ -218,6 +218,15 @@ static void cover(const char *s) { snprintf(msg2, sizeof msg2, "%s", s); msg2_t 
 static int costs_v = -1;
 static bool costs_on(void) { if (costs_v < 0) costs_v = settings_get("gr_costs", 1) ? 1 : 0; return costs_v; }
 static void costs_set(bool on) { costs_v = on; settings_set("gr_costs", on); }
+// Units in Settings: every speed, distance and height shown goes through these. The game itself counts in meters.
+static int units_v = -1;
+static bool metric(void) { if (units_v < 0) units_v = settings_get("gr_metric", 0) ? 1 : 0; return units_v; }
+static void metric_set(bool on) { units_v = on; settings_set("gr_metric", on); }
+static int u_speed(float mps) { return (int)(fabsf(mps) * (metric() ? 3.6f : 2.237f) + 0.5f); }
+static int u_mph(float mph) { return (int)(mph * (metric() ? 1.609344f : 1) + 0.5f); }   // a speed kept in mph
+static const char *u_sn(void) { return metric() ? "KM/H" : "MPH"; }
+static float u_far(float km) { return metric() ? km : km * 0.621371f; }
+static const char *u_fn(void) { return metric() ? "km" : "mi"; }
 // Economy in Settings: how hard money is to make. Very Easy is free and loose. Each step up closes the gaps between towns, makes
 // shows, sales and rumors move prices less, makes a store tire of one kind of thing sooner, and raises gas, repairs and towing.
 typedef struct { const char *name; float pay, km, km_max, zone, spec, up, down; int gas; float fix; int tow, find0, find1, chest; } Eco;

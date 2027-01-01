@@ -131,7 +131,7 @@ static void handle_key(uint16_t c) {
             float v = fly.on ? fly.vf : vdot(pc.vel, V3(sinf(pc.yaw), 0, cosf(pc.yaw)));   // flying, cruise holds the forward speed
             if (pc.cruise) pc.cruise = false;
             else if (v >= 4.4f) { pc.cruise = true; pc.cruise_v = v; pc.cruise_i = 0; }
-            else say("Cruise Starts at 10 mph");
+            else say(metric() ? "Cruise Starts at 16 km/h" : "Cruise Starts at 10 mph");
         }
         else if (c == K_DOWN || (c == K_S && !fly.on)) pc.cruise = false;   // a tap on the brake ends cruise, like a real car. Flying, Brake sinks and Down tips back, so only Down ends it
         else if (c == K_H) { gx[GX_HUD] = !gx[GX_HUD]; gx_save(); }
@@ -150,6 +150,7 @@ static void handle_key(uint16_t c) {
         else if (c == K_ESC || c == K_M) { if (!title) state = ST_PLAY; else if (driving) state = ST_PLAY; else platform_exit(); }
         else if (it == MI_PRIZE && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) prize_light_set((prize_light() + (c == K_LEFT ? 2 : 1)) % 3);
         else if (it == MI_COSTS && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { costs_set(!costs_on()); if (!costs_on()) fuel_put(1); }
+        else if (it == MI_UNITS && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) metric_set(!metric());
         else if (it == MI_ECO && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) eco_set((eco_lv() + (c == K_LEFT ? 5 : 1)) % 6);
         else if (it == MI_VIEW && (c == K_LEFT || c == K_RIGHT || c == K_ENTER)) { view_set(view_idx() + (c == K_LEFT ? -1 : 1)); view_save(); }
         else if (c == K_ENTER || (title && c == K_SPACE)) {

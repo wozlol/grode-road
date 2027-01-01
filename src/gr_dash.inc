@@ -52,6 +52,9 @@ static void turn_icon(float x, float y, float s, uint16_t c) {
 #undef TY
 }
 // ---------- parts
+static bool alt_on(void) { return !pc.dead && (fly.on || fly_fall) && !ufo_holds(); }
+static const char *alt_n(void) { return metric() ? "M" : "FT"; }
+static int alt_now(void) { float h = (pc.p.y - floor_at(pc.p.x, pc.p.z, -1e6f)) * (metric() ? 1 : 3.281f); return h > 0 ? (int)(h + 0.5f) : 0; }   // above the land or water, not above roofs and bridges
 static void seg_digit(int x, int y, int d, uint16_t on, uint16_t off) {   // one lit number of seven bars, 11 by 19
     static const uint8_t S[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
     static const int8_t B[7][4] = {{2, 0, 9, 2}, {9, 1, 11, 9}, {9, 10, 11, 18}, {2, 17, 9, 19}, {0, 10, 2, 18}, {0, 1, 2, 9}, {2, 8, 9, 10}};
@@ -64,18 +67,22 @@ static void dash_bar(const DashStyle *D, int x, int y, float v, const char *name
     text(F0, name, x + (49 - text_w(F0, name)) * (side + 1) / 2, y + 5, blink ? d565(D->warn) : rgb565(170, 178, 186));
 }
 static void gauges_digital(const DashStyle *D, DBox b) {   // lit numbers under an arc of lights, then the car's health and its gas
-    int cx = b.x + b.w / 2, mph = (int)(fabsf(pc.spd) * 2.237f + 0.5f);
-    float cy = b.y + b.h + 16, top = fly.on ? 600.0f : 160.0f, f = clampf(mph / top, 0, 1);
+    int cx = b.x + b.w / 2, mph = u_speed(pc.spd);
+    float cy = b.y + b.h + 16, top = u_mph(fly.on ? 600 : 160), f = clampf(mph / top, 0, 1);
     for (int i = 0; i < 25; i++) {   // the arc fills with speed
         float a = (-58 + i * 4.83f) * DEG, a1 = a + 3.4f * DEG, r0 = 66, r1 = 72;
         rgb_t c = f * 25 > i + 0.02f ? (i > 20 ? D->warn : i > 14 ? D->ink2 : D->ink) : D->ghost;
         dash_quad(cx + sinf(a) * r0, cy - cosf(a) * r0, cx + sinf(a) * r1, cy - cosf(a) * r1, cx + sinf(a1) * r1, cy - cosf(a1) * r1, cx + sinf(a1) * r0, cy - cosf(a1) * r0, d565(c));
     }
-    int nd = mph > 999 ? 4 : 3, x = cx - (nd * 14 - 3 + 20) / 2, v = mph > 9999 ? 9999 : mph, y = b.y + 15;
+    int nd = mph > 999 ? 4 : 3, x = cx - (nd * 14 - 1 + text_w(F0, u_sn())) / 2, v = mph > 9999 ? 9999 : mph, y = b.y + 15;
     for (int k = nd - 1, p = v; k >= 0; k--, p /= 10) seg_digit(x + k * 14, y, p || k == nd - 1 ? p % 10 : -1, d565(D->ink), d565(D->ghost));
-    text(F0, "MPH", x + nd * 14, y + 8, rgb565(170, 178, 186));
+    text(F0, u_sn(), x + nd * 14, y + 8, alt_on() && pc.cruise ? d565(D->ink2) : rgb565(170, 178, 186));   // flying, the unit lights up for Cruise, since the altitude has the lamp's place
     const char *lamp = ufo_holds() ? "Saucer" : hand_on ? "Brake" : pc.cruise ? "Cruise" : NULL;   // one lamp on the bottom row: between Gas and Car, or right of Car when gas is free
-    if (lamp) text(F0, lamp, costs_on() ? cx - text_w(F0, lamp) / 2 + 1 : cx + 22, b.y + b.h - 14, d565(hand_on && !ufo_holds() ? D->warn : D->ink2));
+    if (alt_on()) {
+        char s[16]; snprintf(s, sizeof s, "%d", alt_now());
+        int w = text_w(F0, s), ax = (costs_on() ? cx + 1 : cx + 40) - (w + 3 + text_w(F0, alt_n())) / 2, ay = b.y + b.h - 14;
+        text(F0, s, ax, ay, d565(D->ink)); text(F0, alt_n(), ax + w + 3, ay, rgb565(170, 178, 186));
+    } else if (lamp) text(F0, lamp, costs_on() ? cx - text_w(F0, lamp) / 2 + 1 : cx + 22, b.y + b.h - 14, d565(hand_on && !ufo_holds() ? D->warn : D->ink2));
     if (costs_on()) { dash_bar(D, cx - 54, b.y + b.h - 19, fuel_lvl(), "Gas", -1, D->ink2); dash_bar(D, cx + 5, b.y + b.h - 19, pc.hp / 100, "Car", 1, D->ink); }
     else dash_bar(D, cx - 25, b.y + b.h - 19, pc.hp / 100, "Car", 0, D->ink);
 }
@@ -86,7 +93,7 @@ static void screen_nav(const DashStyle *D, DBox b) {   // directions while the N
     if (nav_on) {
         float dx = nav_st.x - pc.p.x, dz = nav_st.z - pc.p.z, m = sqrtf(dx * dx + dz * dz);
         uint16_t zc = d565(ZONE_COL[nav_st.zone]);
-        snprintf(s, sizeof s, "%.1f", m / 1000);   // straight there, as the raven flies
+        snprintf(s, sizeof s, "%.1f", u_far(m / 1000));   // straight there, as the raven flies
         int sw = text_w(F0, s);
         text(F0, s, b.x + b.w - 4 - sw, y + 2, zc);
         dash_arrow(b.x + b.w - 11 - sw, y + 9, wrap_pi(atan2f(dx, dz) - pc.yaw), 6, zc);
@@ -107,7 +114,7 @@ static void screen_nav(const DashStyle *D, DBox b) {   // directions while the N
         uint16_t zc = d565(ZONE_COL[near_st[k].zone]);
         int px = x + (k & 1) * (w / 2), py = y + (k >> 1) * 15;
         dash_arrow(px + 7, py + 8, wrap_pi(atan2f(dx, dz) - pc.yaw), 6, zc);
-        snprintf(s, sizeof s, "%.1f km", sqrtf(dx * dx + dz * dz) / 1000); text(F0, s, px + 17, py + 2, zc);
+        snprintf(s, sizeof s, "%.1f %s", u_far(sqrtf(dx * dx + dz * dz) / 1000), u_fn()); text(F0, s, px + 17, py + 2, zc);
     }
     static const char *const CP[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     const char *c = CP[(int)floorf(pc.yaw / (PI_F / 4) + 0.5f + 800) & 7];

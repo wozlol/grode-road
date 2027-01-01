@@ -165,7 +165,8 @@ static bool route_make(void) {
     rst[rstn++] = (RStep){d, NK_ARRIVE, 0, 0};
     return rtn > 1;
 }
-static void nav_dist(char *b, size_t n, float m) {   // 40 m, 350 m, 1.2 km
+static void nav_dist(char *b, size_t n, float m) {   // 40 m, 350 m, 1.2 km, or 150 ft, 900 ft, 0.8 mi
+    if (!metric()) { float f = m * 3.281f; if (f < 975) snprintf(b, n, "%d ft", f < 100 ? (int)(f / 10 + 0.5f) * 10 : (int)(f / 50 + 0.5f) * 50); else snprintf(b, n, "%.1f mi", u_far(m / 1000)); return; }
     if (m < 995) snprintf(b, n, "%d m", m < 100 ? (int)(m / 10 + 0.5f) * 10 : (int)(m / 50 + 0.5f) * 50);
     else snprintf(b, n, "%.1f km", m / 1000);
 }
