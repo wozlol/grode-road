@@ -236,7 +236,7 @@ static void eco_set(int v) { eco_v = v; settings_set("gr_eco", v); }
 static int eco_pct(int p) { return (int)(p * eco()->spec + 0.5f); }   // a show, sale or rumor's percent at this Economy
 // Prize Glow in Settings: 0 off, 1 a glow around each prize, 2 the glow and a beam of light above it, seen from far off.
 static int prize_lv = -1;
-static int prize_light(void) { if (prize_lv < 0) { prize_lv = settings_get("gr_pglow", 1); if (prize_lv < 0 || prize_lv > 2) prize_lv = 1; } return prize_lv; }
+static int prize_light(void) { if (prize_lv < 0) { prize_lv = settings_get("gr_pglow", 2); if (prize_lv < 0 || prize_lv > 2) prize_lv = 2; } return prize_lv; }
 static void prize_light_set(int v) { prize_lv = v; settings_set("gr_pglow", v); }
 // Gas: a standard tank goes 30 km on the road, and Gas Tank on Car Tuning fits a bigger one, free. Stores sell a fill-up. An empty
 // tank stops the car, or sets it down when flying, and roadside gas costs double. Flying burns more for each km, faster jets most.
