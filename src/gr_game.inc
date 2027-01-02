@@ -147,7 +147,7 @@ static const float ACC_V[10] = {5, 6.5f, 8, 9.5f, 11, 12.5f, 14, 16, 18, 21};
 static const float GRIP_V[10] = {4, 5, 6, 7, 8, 9, 10, 11.5f, 13, 15};
 static const float BRAKE_V[6] = {12, 16, 20, 25, 30, 36};
 static const float STEER_V[5] = {0.6f, 0.8f, 1.0f, 1.2f, 1.45f};
-static const float SLIDE_V[4] = {3.0f, 1.6f, 0.9f, 0.4f};    // side grip with the handbrake on
+static const float SLIDE_V[4] = {3.0f, 1.6f, 0.9f, 0.4f};    // side grip with the brake on
 static const float TOUGH_V[5] = {1.6f, 1.0f, 0.6f, 0.3f, 0};  // how much of the damage counts
 static const float AIR_V[3] = {0, 0.25f, 0.8f};             // steering in the air
 static const float ROCKET_V[4] = {0.6f, 0.3f, 0.15f, 0.08f};  // seconds between rockets
@@ -195,6 +195,7 @@ static struct {
     v3 p, vel;
     float yaw, pitch, roll, vy, steer, hp, hurt_t, cd, water_t, spd;
     float sin_, yawrate, stop_t;   // eased steering input, turn rate, time held still on the brake
+    bool rev;   // the brake has stopped the car and now backs it up
     bool air, dead, onroad, cruise;
     float cruise_v, cruise_i;   // the speed cruise holds in m/s, and the gas it has learned
     float dead_t;
@@ -207,7 +208,8 @@ static uint16_t msg3_col;
 static float msg_t, msg2_t;
 static int cur_biome = -1, biome_wait;
 static bool outlines = true;
-static bool hand_on;   // the handbrake is held, for the HUD
+static bool hand_on;   // the brake is on, for the HUD, not while backing up
+static bool touch_on(void);
 static int view, zoom = 1;   // view 0 first person, 1 third person. zoom is how far back the third person camera sits
 static int hood = 1;      // first person: 0 the bumper, 1 the hood, 2 the driver's seat with the dash
 
@@ -1446,6 +1448,11 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
     float sin_curve = (pc.sin_ < 0 ? -1 : 1) * powf(fabsf(pc.sin_), 1.6f);   // gentle near the middle, full at the end
     float smax = 0.55f * sm / (1 + fabsf(vf) / 14);
     pc.steer = sin_curve * smax;
+    // Brake and Handbrake are one thing: a slide that stops the car, and then reverse. Once backing up, letting go and pressing again backs up more.
+    const float going = hypotf(vf, vl);
+    if (hb) brake = 1;
+    if (vf > 0.5f || (brake == 0 && going < 0.3f)) pc.rev = false;
+    hb = brake > 0 && !pc.rev && going > 0.6f;
     if (!pc.air) {
         float brk = BRAKE_V[tune[TU_BRAKE]];
         if (gas > 0) {
@@ -1457,17 +1464,19 @@ static void player_update(float dt, float gas, float brake, float steer_in, bool
             }
         }
         if (brake > 0) {
-            if (vf > 0.3f) { vf = fmaxf(0, vf - brk * brake * dt); pc.stop_t = 0; }   // brakes while going forward
+            if (hb) {   // straight on it stops hard, the more it is steered the longer it slides
+                float d = (brk + (fminf(brk, 7) - brk) * fabsf(pc.sin_)) * dt;
+                vf = vf > 0 ? fmaxf(0, vf - d) : fminf(0, vf + d); pc.stop_t = 0;
+            }
             else {   // stopped: a short hold, then reverse
                 pc.stop_t += dt;
-                if (!no_gas && (pc.stop_t > 0.3f || vf < -0.3f)) vf -= 8 * brake * dt;
+                if (!no_gas && (pc.stop_t > 0.3f || pc.rev)) { pc.rev = true; vf -= 8 * brake * dt; }
             }
         } else pc.stop_t = 0;
         if (vf < -14) vf = -14;
         float drag = (pc.onroad || tune[TU_TIRES] ? 0.04f : 0.32f) * vf + (vf > 0 ? 0.5f : vf < 0 ? -0.5f : 0);
         if (gas == 0 && brake == 0 && fabsf(vf) < 0.6f) vf = 0;
         else vf -= drag * dt;
-        if (hb) vf -= (vf > 0 ? 7 : -7) * dt;
         float grip = hb ? SLIDE_V[tune[TU_SLIDE]] : pc.onroad || tune[TU_TIRES] ? cdim.grip : cdim.grip * 0.55f;
         vl *= expf(-grip * dt);
         float want = vf * tanf(pc.steer) / 2.6f * (hb ? 1.35f : 1);
@@ -1651,7 +1660,7 @@ static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt
         return;
     }
     ufo.t += dt;
-    // break free: a press of Handbrake
+    // break free: a press of Brake or Handbrake
     bool freed = hand && !ufo.was_hand && (ufo.st == UF_BEAM || ufo.st == UF_CARRY);
     ufo.was_hand = hand;
     // a rocket that comes close brings it down
@@ -1678,7 +1687,7 @@ static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt
         pc.air = true;
         pc.vy = fminf(pc.vy + 9 * dt + GRAV * dt, 5);
         pc.vel = vadd(pc.vel, vmul(vsub(V3(ufo.v.x, 0, ufo.v.z), pc.vel), fminf(1, dt * 2)));
-        snprintf(msg2, sizeof msg2, "Handbrake or Fly Breaks Free"); msg2_t = 0.5f;
+        snprintf(msg2, sizeof msg2, "%s or Fly Breaks Free", touch_on() ? "Handbrake" : "Brake"); msg2_t = 0.5f;
         if (freed || ph > 14) { ufo_release(); break; }
         if (pc.p.y > ufo.p.y - 5) { ufo.st = UF_CARRY; ufo.t = 0; ufo.goal = pc.p; }
         break;
@@ -1702,7 +1711,7 @@ static void ufo_update(float dt, float tilt, float steer, bool hand) {   // tilt
         pc.pitch = clampf(pc.pitch + tilt * 1.1f * dt, -1.3f, 0.45f);   // D-pad Up and Down look up and down, rockets follow
         pc.roll += (sinf(ufo.t * 0.8f) * 0.06f - pc.roll) * dt;
         player_W(pc.W);
-        snprintf(msg2, sizeof msg2, "Handbrake or Fly Breaks Free"); msg2_t = 0.5f;
+        snprintf(msg2, sizeof msg2, "%s or Fly Breaks Free", touch_on() ? "Handbrake" : "Brake"); msg2_t = 0.5f;
         if (ufo.mob && ufo.t > 7 && !freed) { ufo_release(); cover("Neighborhood Raven Watch Freed You"); break; }   // some saucers, the ravens drive it off
         if (freed || ufo.t > 75) ufo_release();
         break;

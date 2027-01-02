@@ -32,7 +32,7 @@ canvas { display: block; image-rendering: auto; outline: none; touch-action: non
 <div id="wrap"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
 <div id="load"><b>GRODE ROAD</b><span id="loadtext">Loading</span><i id="loadbar"></i></div>
 <div id="turn">Turn your phone sideways to play.</div>
-<div id="keys">Arrows or WASD drive, Space rocket, Shift handbrake, Caps cruise, F or Y fly, Enter and \ fly up and down, - and = view, H HUD, Tab map, Esc menu. A game pad works too. Change any button in Controls.</div>
+<div id="keys">Arrows or WASD drive, Shift also brakes, Space rocket, Caps cruise, F or Y fly, Enter and \ fly up and down, - and = view, H HUD, Tab map, Esc menu. A game pad works too. Change any button in Controls.</div>
 <script>
 var Module = { canvas: document.getElementById('canvas'), onAbort: loadFail };
 function grReady() { var l = document.getElementById('load'); if (l) l.remove(); }   // the game calls this once its first picture is up

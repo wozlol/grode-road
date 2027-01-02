@@ -154,8 +154,10 @@ static bool dash_on(void) { return dash_in > 0.02f; }
 #ifdef SDLGL
 static bool tc_on;
 static bool dash_touch(void) { return tc_on; }
+static bool touch_on(void) { return tc_on; }
 #else
 static bool dash_touch(void) { return false; }
+static bool touch_on(void) { return false; }
 #endif
 static void dash_draw(void) {
     if (!dash_on()) return;

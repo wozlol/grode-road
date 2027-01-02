@@ -96,16 +96,15 @@ Causes come in six tiers, from $150 up to $5,000,000. Finishing three causes of 
 |--|--|--|
 | Steer | D-pad or stick | Left and Right, or A and D |
 | Gas | A | Up or W |
-| Brake and reverse | B | Down or S |
+| Brake, then reverse once stopped | B or L1 | Down, S or either Shift |
 | Rocket | X | Space |
-| Handbrake | L1 | Either Shift |
 | Cruise | L2 | Caps Lock |
 | Camera nearer and farther | R2 and R1 | Minus and Equals |
 | Map | Select | Tab |
 | Menu | Start | Esc |
 | HUD on or off | Menu | H |
 | Fly, hold to climb | Y | F, Y or Enter |
-| Fly lower, again to land | Brake or Handbrake | S, Backslash, Down or Shift |
+| Fly lower, again to land | B or L1 | S, Backslash, Down or Shift |
 | Quit | Menu and Start together | Alt F4 |
 
 Camera Nearer and Farther move through every view in one line. Nearest is down at the bumper with no car showing, then the hood, then the dash, then five chase distances out to far behind the car. The View item in the menu steps through the same list.
@@ -113,6 +112,8 @@ Camera Nearer and Farther move through every view in one line. Nearest is down a
 The Dash view hides the rest of the HUD. The Dash view puts you in the driver's seat of any car, behind a simple retro dash: lit speed numbers under an arc of lights, gas and car health bars, a thin wheel that turns as you steer, and a screen. The screen shows turn by turn directions with the Navigator going. Without it, it shows the four nearest stores, the road you are on and the way you are facing. Your money is at the bottom of the screen in both, in thousands from $1,000 up, such as $472k. The top of the view stays clear. With touch buttons showing, the screen's part moves to the top of the view so the buttons never cover it.
 
 Cruise works flying too: it holds your forward speed, Up and Down still take over, and a tap on Down ends it. The shoulder buttons are set so the left hand can work them all while the right hand drives. The HUD can also be turned on and off on the Graphics page.
+
+Brake and Handbrake do the same thing, so use whichever is handier. Hold it and the car brakes, and turns tighter the more you steer. Keep holding once it has stopped and it backs up. In stores and Collection, X buys or sells and Y sorts.
 
 Every button and key can be changed on the Controls page, in the garage or the menu. Choose a row and press the new button or key. Learn Buttons asks for each action in turn: press the button you want, or the current one to keep it. D-Pad Down leaves an action with no button. Esc or Menu cancels and puts every button back, Backspace goes back a step. Reset to Defaults restores everything.
 
@@ -122,7 +123,7 @@ Pick a car under Car, Change Look: Steel Wedge, Low Wedge, Wide Strakes, or The 
 
 ## Flying
 
-Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying height, about 10 feet (3 m), and hovers. While flying, the altitude shows under the speed, and between Gas and Car on the dash. It is the height above the land or water below. Press and hold it again to climb higher. Hold Brake or Handbrake, or S, Backslash or Shift, to come down. Coming down stops at the usual height, and pressing down again there lands. So two buttons do it all: Fly goes up, down comes down. Gas stays the throttle and flies you forward, the same as D-pad Up. D-pad Down slows you and backs up. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Let go of everything and it levels out and hovers. Flying, the chase camera stays level, comes down a little and keeps the car low on the screen, and rises as the nose tips down, so you can see where you are going and where you are shooting. You can land on flat roofs and drive around up there. Land (Stop Flying) in the menu lands at once, and also gets you out of a saucer.
+Tap Y, or F, Y or Enter on a keyboard, and the car pops up to its usual flying height, about 10 feet (3 m), and hovers. While flying, the altitude shows under the speed, and between Gas and Car on the dash. It is the height above the land or water below. Press and hold it again to climb higher. Hold Brake, or S, Backslash or Shift, to come down. Coming down stops at the usual height, and pressing down again there lands. So two buttons do it all: Fly goes up, down comes down. Gas stays the throttle and flies you forward, the same as D-pad Up. D-pad Down slows you and backs up. Left and Right roll the car, which slides it sideways and banks it into a turn. Hovering still, they turn it on the spot like on the ground, rolling the same way. Let go of everything and it levels out and hovers. Flying, the chase camera stays level, comes down a little and keeps the car low on the screen, and rises as the nose tips down, so you can see where you are going and where you are shooting. You can land on flat roofs and drive around up there. Land (Stop Flying) in the menu lands at once, and also gets you out of a saucer.
 
 Cities sometimes have a parking garage with two to four open decks. The ramps run up one long side, so drive up, loop round each deck and keep climbing to the top.
 
@@ -142,7 +143,7 @@ The world looks after you like good insurance, in a small line at the top right.
 
 ## Saucers
 
-Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. The HUD says Saucer Has You while it carries you. It carries you about 100 feet (30 m) up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Handbrake to break free and drop, or Fly to break free and fly off. A rocket hit brings a saucer down.
+Now and then a saucer wakes up and chases you. Outrun it, or let it beam you up and carry you over the land. The HUD says Saucer Has You while it carries you. It carries you about 100 feet (30 m) up. While carried, steer to turn and use D-pad Up and Down to look up and down. Look far down and hold Down to drag the saucer toward the land, let go and it drifts back up. Rockets fire where you point, as many as you like. Press Brake to break free (Handbrake on the touch buttons, S or Shift on a keyboard) and drop, or Fly to break free and fly off. A rocket hit brings a saucer down.
 
 ## Pause Menu
 

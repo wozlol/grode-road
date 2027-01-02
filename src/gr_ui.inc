@@ -141,7 +141,7 @@ static void draw_hud(void) {
     const bool bare = dash && state != ST_MENU;   // the Dash view hides the HUD. Only short messages show, and with touch buttons the directions
     if (bare) {}
     else if (pc.cruise) { snprintf(cb, sizeof cb, "Cruise %d", u_speed(pc.cruise_v)); lab[nl] = cb; lc[nl++] = GOLD; }
-    if (hand_on && !bare) { lab[nl] = "Handbrake"; lc[nl++] = rgb565(255, 86, 70); }
+    if (hand_on && !bare) { lab[nl] = "Brake"; lc[nl++] = rgb565(255, 86, 70); }
     if (ufo_holds() && !bare) { lab[nl] = "Saucer Has You"; lc[nl++] = rgb565(120, 255, 140); }
     const int ay = dash_touch() ? 40 : 21; const bool alt = alt_on() && !dash; char ab[16]; snprintf(ab, sizeof ab, "%d", alt ? alt_now() : 0);   // flying: the altitude under the speed
     bool guide = !pc.dead && near_n > 0 && !nav_on && !dash, navg = !pc.dead && nav_on && (!dash || dash_touch());
@@ -616,7 +616,7 @@ static void shop_step(int dir) {
 static void draw_shop(void) {
     darken(0, 0, RW, RH);
     text_c(F1, "Car Tuning", RW / 2, 4, GOLD);
-    static const char *const RN[SROW_N] = {"Paint", "Pattern", "Pattern Color", "Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Handbrake Slide", "Toughness", "Air Control", "Rocket Rate", "Tires", "Fly Speed", "Gas Tank"};
+    static const char *const RN[SROW_N] = {"Paint", "Pattern", "Pattern Color", "Preset", "Top Speed", "Acceleration", "Power Curve", "Grip", "Brakes", "Steering", "Brake Slide", "Toughness", "Air Control", "Rocket Rate", "Tires", "Fly Speed", "Gas Tank"};
     for (int r = 0; r < SROW_N; r++) {
         char v[32], b[40];
         int i = r - SROW_LOOK - 1;

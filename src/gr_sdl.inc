@@ -1731,8 +1731,8 @@ static void pad_button(int b) {
     case SDL_CONTROLLER_BUTTON_DPAD_LEFT: handle_key(K_LEFT); break;
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: handle_key(K_RIGHT); break;
     default:
-        if ((state == ST_STORE || state == ST_COLL) && b == SDL_CONTROLLER_BUTTON_Y) handle_key(K_O);   // switch the sort
-        else if ((state == ST_STORE || state == ST_COLL) && b == SDL_CONTROLLER_BUTTON_X) handle_key(K_V);   // the item alone, or back
+        if ((state == ST_STORE || state == ST_COLL) && b == SDL_CONTROLLER_BUTTON_X) handle_key(K_O);   // the button marked Y: switch the sort
+        else if ((state == ST_STORE || state == ST_COLL) && b == SDL_CONTROLLER_BUTTON_Y) handle_key(K_V);   // the button marked X: buy or sell, or the item alone and back
         else if ((state == ST_COLL || state == ST_FOUND || state == ST_RUMOR) && (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || b == BT_L2)) handle_key(K_Q);   // Inventory tabs
         else if ((state == ST_COLL || state == ST_FOUND || state == ST_RUMOR) && (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER || b == BT_R2)) handle_key(K_E);
         else if (state == ST_MAP && (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER || b == BT_R2)) handle_key(K_EQUAL);   // shoulders zoom: right in, left out
@@ -2277,6 +2277,22 @@ int main(int argc, char **argv) {
         if (getenv("GR_NOHUD")) { gx[GX_HUD] = 0; gx[GX_METER] = 0; }   // test: a clean picture
         bf_all = getenv("GR_BLDGFREE") != NULL;
         if (getenv("GR_FREECOUNT")) { int nf[2] = {0, 0}, na[2] = {0, 0}; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; int w = o->type == P_BLDG ? 0 : o->type == P_HOUSE ? 1 : -1; if (w < 0) continue; na[w]++; if (lib_free0[o->type] && o->var >= lib_free0[o->type]) nf[w]++; } SDL_Log("free buildings: city %d of %d, houses %d of %d, free0 %d %d, nv %d %d, detail %d", nf[0], na[0], nf[1], na[1], lib_free0[P_BLDG], lib_free0[P_HOUSE], lib_nv[P_BLDG], lib_nv[P_HOUSE], gx[GX_DETAIL]); }   // test: how many free model buildings are near
+        if (getenv("GR_BRAKETEST")) {   // test: Brake, Handbrake and both from 30 m/s, straight, half and full steer: the same stop, then reverse. Then let go and press again while backing up
+            start_drive();
+            for (int s = 0; s < 3; s++) for (int w = 0; w < 3; w++) {
+                place_on_road(ns_x(0, 0), 0, 0); pc.hp = 100; pc.rev = false; pc.air = false; fuel_put(1);
+                v3 p0 = pc.p; float y0 = pc.yaw, t = 0, stop = -1, back = -1, far = 0, side = 0;
+                pc.vel = V3(sinf(pc.yaw) * 30, 0, cosf(pc.yaw) * 30);
+                for (; t < 8; t += 1 / 60.0f) {
+                    player_update(1 / 60.0f, 0, w != 1, s * 0.5f, w != 0);
+                    float sp = hypotf(pc.vel.x, pc.vel.z);
+                    if (stop < 0) { side = fmaxf(side, fabsf(wrap_pi(atan2f(pc.vel.x, pc.vel.z) - pc.yaw)) * (sp > 3)); far = hypotf(pc.p.x - p0.x, pc.p.z - p0.z); if (sp < 0.6f) stop = t; }
+                    else if (back < 0 && pc.spd < -1) back = t;
+                }
+                float r1 = pc.spd; player_update(1 / 60.0f, 0, 0, 0, false); for (int k = 0; k < 20; k++) player_update(1 / 60.0f, 0, w != 1, 0, w != 0);
+                SDL_Log("brake %s, steer %.1f: stopped in %.2f s and %.1f m, turned %.0f, slide %.0f degrees, backing up at %.2f s, %.1f m/s, pressed again %.1f m/s", w == 0 ? "Brake" : w == 1 ? "Handbrake" : "both", s * 0.5f, stop, far, wrap_pi(pc.yaw - y0) / DEG, side / DEG, back, r1, pc.spd);
+            }
+        }
         if (getenv("GR_TAKETEST")) {   // test: pick up prizes near the start, then they stay gone with the land made again, at another Detail and through a saved game. Run it twice: the second run finds them gone from the start
             static Chunk tc; int seen = 0, gone0 = 0, took = 0, back = 0, backd = 0, backw = 0, other = 0, dn0 = tk_n, det = gx[GX_DETAIL];
             taken_load(); dn0 = tk_n;

@@ -1061,6 +1061,7 @@ static void store_key(uint16_t c) {
         else if (items && n > 0) st_view = 1;   // the item large first, Enter again buys or sells
     }
 }
+static void tri_mark(int cx, int y, bool up, uint16_t c) { for (int k = 0; k < 4; k++) { int ry = up ? y + k : y + 3 - k; fill_rect(cx - k, ry, cx + k + 1, ry + 1, c); } }   // a small triangle: more of the list that way, or a price up or down since yesterday
 static void list_rows(int n, int sel, int x0, int x1, int y0, int vis, void (*row)(int i, int x0, int x1, int y, bool on)) {   // a scrolling list
     int top = sel - vis / 2;
     if (top > n - vis) top = n - vis;
@@ -1070,8 +1071,8 @@ static void list_rows(int n, int sel, int x0, int x1, int y0, int vis, void (*ro
         if (i == sel) gloss_rect(x0 - 3, y, x1 + 3, y + 12, sel_bar());
         row(i, x0, x1, y, i == sel);
     }
-    if (top > 0) text_c(F0, "^", (x0 + x1) / 2, y0 - 10, DIM);
-    if (top + vis < n) text_c(F0, "v", (x0 + x1) / 2, y0 + vis * 12, DIM);
+    if (top > 0) tri_mark((x0 + x1) / 2, y0 - 7, true, WHITE);
+    if (top + vis < n) tri_mark((x0 + x1) / 2, y0 + vis * 12 + 3, false, WHITE);
 }
 static Item *rows_it[200];
 // Price Range on the kind rows: the cheapest and priciest thing of that kind here, and a tiny bar. The bar is this store's price
@@ -1195,7 +1196,7 @@ static void row_item(int i, int x0, int x1, int y, bool on) {
     int px = x1 - text_w(F0, "$00000");
     text(F0, b, x1 - text_w(F0, b), y, coins >= p ? rgb565(150, 230, 150) : rgb565(220, 110, 100));
     int py = buy_at(it, &st_cur, t_day - 1);   // a small arrow when the price changed since yesterday
-    if (p != py) text(F0, p > py ? "^" : "v", px - 8, y, p > py ? rgb565(230, 120, 110) : rgb565(150, 230, 150));
+    if (p != py) tri_mark(px - 6, y + 3, p > py, p > py ? rgb565(230, 120, 110) : rgb565(150, 230, 150));
     int best = -1, bv = 0;   // the kind of town that pays most for it, as a dot in its color, and how much more than the price here
     for (int z = 0; z < ZN_N; z++) if (tv_has[z] && tv_km[z] >= 0.05f) { int v = sell_price(it, &tv_site[z]); if (v > bv) { bv = v; best = z; } }
     if (best >= 0 && p > 0) {
@@ -2041,8 +2042,8 @@ static void draw_rumors(void) {
         while (text_w(F0, b) > RW - 20 && strlen(b) > 4) b[strlen(b) - 1] = 0;
         text(F0, b, 10, y + 11, on ? WHITE : rgb565(200, 200, 210));
     }
-    if (top > 0) text_c(F0, "^", RW / 2, y0 - 10, DIM);
-    if (top + vis < rg_n) text_c(F0, "v", RW / 2, y0 + vis * 26 - 4, DIM);
+    if (top > 0) tri_mark(RW / 2, y0 - 7, true, WHITE);
+    if (top + vis < rg_n) tri_mark(RW / 2, y0 + vis * 26 - 1, false, WHITE);
     if (KEY_HINTS) text(F0, "Enter Goes There   Esc Back", 10, RH - 12, DIM);
     else text(F0, "A Goes There   B Back", 10, RH - 12, DIM);
     go_pick_draw();

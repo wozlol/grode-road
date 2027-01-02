@@ -290,13 +290,13 @@ static void game_frame(float dt) {
             fly_update(dt, pin, st, climb, sinkv);
             if (getenv("GR_FLYLOG")) { static int fc; if (++fc % 15 == 0) SDL_Log("fly h %.2f over floor, rising %d, %.0f mph", pc.p.y - (hov - 3), rising, fly.vf * 2.237f); }
             if (land) fly_toggle();
-        } else if (!ufo_holds()) player_update(dt, gas, brake, st, kdown(K_LSHIFT));
+        } else if (!ufo_holds()) { if (brake > 0 || kdown(K_LSHIFT)) pc.cruise = false; player_update(dt, gas, brake, st, kdown(K_LSHIFT)); }
         static int test_hand = -1;
         if (test_hand < 0) test_hand = getenv("GR_HAND") != NULL;   // test: show the handbrake as held
-        hand_on = (kdown(K_LSHIFT) || test_hand) && !fly.on && !ufo_holds();
+        hand_on = (((brake > 0 || kdown(K_LSHIFT)) && !pc.rev) || test_hand) && !fly.on && !ufo_holds();
         if (pc.dead) fly.on = false;
         if (pc.cd > 0) pc.cd -= dt;   // rockets reload driving, flying and carried alike
-        ufo_update(dt, (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0), st, kdown(K_LSHIFT));
+        ufo_update(dt, (kdown(K_UP) ? 1.0f : 0) - (kdown(K_DOWN) ? 1.0f : 0), st, kdown(K_LSHIFT) || kdown(K_S));
         birds_update(dt);
         static int test_fire = -1;
         if (test_fire < 0) test_fire = getenv("GR_FIRE") != NULL;   // test: a rocket every 2 seconds
