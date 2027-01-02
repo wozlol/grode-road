@@ -52,6 +52,16 @@ static void turn_icon(float x, float y, float s, uint16_t c) {
 #undef TY
 }
 // ---------- parts
+static const char *cash_k(void) {   // the money in a few letters: $950, $472k, $1.5M. Cut short, never up, so it never shows more than there is
+    static char b[16];
+    int v = abs(coins);
+    const char *m = coins < 0 ? "-" : "";
+    if (v > 999999) snprintf(b, sizeof b, "%s$%d.%dM", m, v / 1000000, v / 100000 % 10);
+    else if (v > 999) snprintf(b, sizeof b, "%s$%dk", m, v / 1000);
+    else snprintf(b, sizeof b, "%s$%d", m, v);
+    return b;
+}
+static uint16_t cash_col(void) { return coins < 0 ? rgb565(240, 110, 100) : rgb565(150, 230, 150); }
 static bool alt_on(void) { return !pc.dead && (fly.on || fly_fall) && !ufo_holds(); }
 static const char *alt_n(void) { return metric() ? "M" : "FT"; }
 static int alt_now(void) { float h = (pc.p.y - floor_at(pc.p.x, pc.p.z, -1e6f)) * (metric() ? 1 : 3.281f); return h > 0 ? (int)(h + 0.5f) : 0; }   // above the land or water, not above roofs and bridges
@@ -106,7 +116,8 @@ static void screen_nav(const DashStyle *D, DBox b) {   // directions while the N
             text(F0, s, x, y + 31, dim);
         }
         if (state == ST_MENU) return;   // the build number sits there on the pause menu
-        snprintf(s, sizeof s, "%s", nn.ok && nn.kind == NK_ARRIVE ? town_name(nav_st.x, nav_st.z) : store_name(nav_st.x, nav_st.z)); road_fit(s, ch); text(F0, s, x, y + 42, zc);
+        snprintf(s, sizeof s, "%s", nn.ok && nn.kind == NK_ARRIVE ? town_name(nav_st.x, nav_st.z) : store_name(nav_st.x, nav_st.z)); road_fit(s, ch - (int)strlen(cash_k()) - 1); text(F0, s, x, y + 42, zc);
+        text(F0, cash_k(), b.x + b.w - 4 - text_w(F0, cash_k()), y + 42, cash_col());   // the other lines are full
         return;
     }
     for (int k = 0; k < near_n; k++) {
@@ -116,6 +127,7 @@ static void screen_nav(const DashStyle *D, DBox b) {   // directions while the N
         dash_arrow(px + 7, py + 8, wrap_pi(atan2f(dx, dz) - pc.yaw), 6, zc);
         snprintf(s, sizeof s, "%.1f %s", u_far(sqrtf(dx * dx + dz * dz) / 1000), u_fn()); text(F0, s, px + 17, py + 2, zc);
     }
+    text_c(F0, cash_k(), b.x + b.w / 2, y + 30, cash_col());   // the money, between the stores and the road
     static const char *const CP[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     const char *c = CP[(int)floorf(pc.yaw / (PI_F / 4) + 0.5f + 800) & 7];
     text(F0, c, b.x + b.w - 4 - text_w(F0, c), y + 42, WHITE);
@@ -170,4 +182,5 @@ static void dash_draw(void) {
     }
     if (push > 40) return;
     D->gauges(D, g); if (scr) D->screen(D, s); D->wheel(D, g);
+    if (!scr) text(F0, cash_k(), 5, RH - 14 + push, cash_col());   // no screen with touch buttons: the empty left corner
 }
