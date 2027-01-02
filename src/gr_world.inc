@@ -1122,6 +1122,38 @@ static void mark_dead_why(uint32_t id, int why) { dead_check(); dead_ids[dead_po
 static void mark_dead(uint32_t id) { mark_dead_why(id, 0); }
 static int dead_reason(uint32_t id) { dead_check(); for (int i = 0; i < dead_n; i++) if (dead_ids[i] == id) return dead_why[i]; return -1; }   // -1 still there, it comes back once the list moves past it
 static bool is_dead(uint32_t id) { dead_check(); for (int i = 0; i < dead_n; i++) if (dead_ids[i] == id) return true; return false; }
+// Prizes picked up stay picked up in this world: their numbers are kept in their own little file, and in a saved game.
+// The number comes from the piece of land and the prize's place in it, never from what else stands there, so a change of Detail does not bring one back.
+#define NTAKEN 8192   // past this many the oldest comes back
+static uint32_t tk_id[NTAKEN], tk_seed;
+static int tk_n;
+static bool tk_loaded;
+static void blob_save(const char *name, const char *txt);
+static char *blob_load(const char *name);
+static uint32_t prize_id(int cx, int cz, int k) { return hash3((uint32_t)cx, (uint32_t)cz, (uint32_t)k * 7919u + 0x9A12Eu); }   // k 0 on the ground, 1 and up on garages and roofs
+static void taken_load(void) {   // the first line is the world they belong to, another world starts with none
+    if (tk_loaded && tk_seed == wseed) return;
+    tk_loaded = true; tk_seed = wseed; tk_n = 0;
+    char *s = blob_load("taken");
+    if (!s) return;
+    char *c = s, *e;
+    if ((uint32_t)strtoul(c, &e, 16) == wseed && e != c)
+        for (c = e; tk_n < NTAKEN; c = e) { uint32_t v = (uint32_t)strtoul(c, &e, 16); if (e == c) break; tk_id[tk_n++] = v; }
+    free(s);
+}
+static bool prize_taken(uint32_t id) { taken_load(); for (int i = 0; i < tk_n; i++) if (tk_id[i] == id) return true; return false; }
+static void prize_keep(uint32_t id) {
+    if (prize_taken(id)) return;
+    if (tk_n >= NTAKEN) { memmove(tk_id, tk_id + 1, sizeof tk_id[0] * (NTAKEN - 1)); tk_n = NTAKEN - 1; }
+    tk_id[tk_n++] = id;
+    size_t cap = (size_t)tk_n * 10 + 16, o = 0;
+    char *b = malloc(cap);
+    if (!b) return;
+    o += (size_t)snprintf(b + o, cap - o, "%x\n", (unsigned)wseed);
+    for (int i = 0; i < tk_n; i++) o += (size_t)snprintf(b + o, cap - o, "%x\n", (unsigned)tk_id[i]);
+    blob_save("taken", b);
+    free(b);
+}
 static inline Chunk *chunk_slot(int cx, int cz) { return &chunks[(cz & (CHN - 1)) * CHN + (cx & (CHN - 1))]; }
 
 typedef struct { uint8_t type, w, dmin, dmax, band; } Spawn;   // band: placed at dmin from the road, facing it

@@ -1132,7 +1132,7 @@ static void wf_name_clean(const char *name, char *out) {   // only plain letters
 }
 static char *world_file_text(void) {
     settings_flush();
-    size_t cap = 16384 + NCOLL * 96 + RM_MAX * 80 + 1024, o = 0;
+    size_t cap = 16384 + NCOLL * 96 + RM_MAX * 80 + NTAKEN * 9 + 1024, o = 0;
     char *b = malloc(cap);
     if (!b) return NULL;
     o += (size_t)snprintf(b + o, cap - o, "%s\n[settings]\n", WF_HEAD);
@@ -1143,6 +1143,9 @@ static char *world_file_text(void) {
     o += (size_t)snprintf(b + o, cap - o, "[rumors]\n");
     char *rmb = blob_load("rumors");
     if (rmb) { wf_clean(rmb); for (char *c = rmb; *c && o < cap - 600; c++) b[o++] = *c; b[o] = 0; free(rmb); if (o && b[o - 1] != '\n') b[o++] = '\n', b[o] = 0; }
+    o += (size_t)snprintf(b + o, cap - o, "[taken]\n");
+    taken_load();
+    if (tk_n) { o += (size_t)snprintf(b + o, cap - o, "%x\n", (unsigned)wseed); for (int i = 0; i < tk_n && o < cap - 100; i++) o += (size_t)snprintf(b + o, cap - o, "%x\n", (unsigned)tk_id[i]); }
     o += (size_t)snprintf(b + o, cap - o, "[items]\n");
     for (int i = 0; i < ncoll && o < cap - 100; i++) o += item_line(b + o, cap - o, &coll[i]);
     return b;
@@ -1155,7 +1158,9 @@ static bool world_file_apply(char *t) {   // replaces everything with what the f
     char *items = strstr(t, "\n[items]\n"), *sets = strstr(t, "\n[settings]\n"), *lg = strstr(t, "\n[ledger]\n");
     if (!sets) return false;
     char *rmk = strstr(t, "\n[rumors]\n");
+    char *tkn = strstr(t, "\n[taken]\n");
     if (items) { *items = 0; items += 9; }
+    if (tkn) { *tkn = 0; tkn += 9; }
     if (rmk) { *rmk = 0; rmk += 10; }
     if (lg) { *lg = 0; lg += 10; }
     set_n = 0;
@@ -1179,6 +1184,8 @@ static bool world_file_apply(char *t) {   // replaces everything with what the f
     lg_loaded = false; lg_n = lg_total = lg_best = lg_worst = 0; lg_best_nm[0] = lg_worst_nm[0] = 0;
     blob_save("items", items ? items : "");
     blob_save("rumors", rmk ? rmk : "");
+    blob_save("taken", tkn ? tkn : "");
+    tk_loaded = false;
     rm_loaded = false;   // read again, for the world just loaded
     coll_load();
     progress_load();
@@ -2270,6 +2277,26 @@ int main(int argc, char **argv) {
         if (getenv("GR_NOHUD")) { gx[GX_HUD] = 0; gx[GX_METER] = 0; }   // test: a clean picture
         bf_all = getenv("GR_BLDGFREE") != NULL;
         if (getenv("GR_FREECOUNT")) { int nf[2] = {0, 0}, na[2] = {0, 0}; for (int i = 0; i < CHN * CHN; i++) if (chunks[i].ok) for (int k = 0; k < chunks[i].n; k++) { Obj *o = &chunks[i].o[k]; int w = o->type == P_BLDG ? 0 : o->type == P_HOUSE ? 1 : -1; if (w < 0) continue; na[w]++; if (lib_free0[o->type] && o->var >= lib_free0[o->type]) nf[w]++; } SDL_Log("free buildings: city %d of %d, houses %d of %d, free0 %d %d, nv %d %d, detail %d", nf[0], na[0], nf[1], na[1], lib_free0[P_BLDG], lib_free0[P_HOUSE], lib_nv[P_BLDG], lib_nv[P_HOUSE], gx[GX_DETAIL]); }   // test: how many free model buildings are near
+        if (getenv("GR_TAKETEST")) {   // test: pick up prizes near the start, then they stay gone with the land made again, at another Detail and through a saved game. Run it twice: the second run finds them gone from the start
+            static Chunk tc; int seen = 0, gone0 = 0, took = 0, back = 0, backd = 0, backw = 0, other = 0, dn0 = tk_n, det = gx[GX_DETAIL];
+            taken_load(); dn0 = tk_n;
+            for (int p = 0; p < 5; p++) {
+                if (p == 2) gx[GX_DETAIL] = det ? 0 : 2;
+                if (p == 3) { gx[GX_DETAIL] = det; char *w = world_file_text(); tk_n = 0; blob_save("taken", ""); if (!w || !world_file_apply(w)) SDL_Log("FAIL: saved game not read"); free(w); }
+                if (p == 4) wseed ^= 0x55;
+                for (int cz = -20; cz < 20; cz++) for (int cx = -20; cx < 20; cx++) {
+                    gen_chunk(&tc, cx, cz);
+                    for (int i = 0; i < tc.n; i++) if (tc.o[i].type == P_PRIZE) {
+                        Obj *o = &tc.o[i];
+                        if (p == 0) { seen++; if (!o->alive) gone0++; else { if (!took) SDL_Log("first prize %s at %.1f %.1f", prize_name(o->var), o->x, o->z); if (!getenv("GR_TAKELOOK")) { prize_take(o); took++; } } }
+                        else if (o->alive) { if (p == 1) back++; else if (p == 2) backd++; else if (p == 3) backw++; else other++; }
+                    }
+                }
+                if (p == 4) wseed ^= 0x55;
+                if (getenv("GR_TAKELOOK")) break;
+            }
+            SDL_Log("prizes %d, kept from before %d, gone at the start %d, taken now %d. Back after: made again %d, other Detail %d, saved game %d. Another world has %d", seen, dn0, gone0, took, back, backd, backw, other);
+        }
         if (getenv("GR_PRIZECOUNT")) {   // test: how many prizes each kind of land gets, on roofs and on the ground, over a wide area
             static Chunk tc; int nc[8] = {0}, nr[8] = {0}, ng[8] = {0};
             for (int cz = -150; cz < 150; cz += 3) for (int cx = -300; cx < 300; cx += 3) {

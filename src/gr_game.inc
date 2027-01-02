@@ -552,7 +552,7 @@ static int found_count(void) { int n = 0; for (int k = 0; k < NPRIZE; k++) n += 
 static void found_save(void) { settings_set("gr_found", (int32_t)found_mask[0]); for (int i = 1; i < 8; i++) { char b[12]; snprintf(b, sizeof b, "gr_found%d", i); settings_set(b, (int32_t)found_mask[i]); } }
 static void prize_take(Obj *o) {
     o->alive = 0;
-    mark_dead(o->id);
+    prize_keep(o->id);   // gone for good in this world
     int np = settings_get("gr_przn", 0), pay = eco()->find0 + eco()->find1 * (np < 100000 ? np : 100000);   // each prize pays more than the one before, how much is by Economy
     settings_set("gr_przn", np + 1);
     coins += pay;

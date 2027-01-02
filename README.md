@@ -18,7 +18,7 @@ The guide at the top of the screen points to the four nearest stores, nearest fi
 
 The bar at the bottom left is your car's health. It refills slowly when you stay out of trouble. A badly beaten car smokes, and the screen edges flash red on a hard hit. If the car is wrecked you are back on the road in a few seconds.
 
-Prizes wait all over the world: on the ground near the roads in every kind of land, a few far out in the open, on some parking garages and now and then on a flat roof: a rubber duck, a donut, a trophy, a jukebox, a teddy bear and many more. Drive or fly into one to collect it. Each prize pays more than the one before, how much depends on Economy in Settings. On Normal the first pays $400 and each one after $100 more. Each prize has a glow and a beam of light above it, seen from across a city. Prize Glow in Settings changes that to the glow alone, or Off. There are 256 prizes in all, from fruit and sweets to toys, instruments, space things, sea things, garden things, kitchen things, sports gear, tools, gadgets, hats, little rides and tiny landmarks. Each prize is checked off the Found List, in the main menu and the pause menu, the first time you find it. Find all 256 and the Found List says so.
+Prizes wait all over the world: on the ground near the roads in every kind of land, a few far out in the open, on some parking garages and now and then on a flat roof: a rubber duck, a donut, a trophy, a jukebox, a teddy bear and many more. Drive or fly into one to collect it. A prize you collect stays collected in that world, even after you close the game. Each prize pays more than the one before, how much depends on Economy in Settings. On Normal the first pays $400 and each one after $100 more. Each prize has a glow and a beam of light above it, seen from across a city. Prize Glow in Settings changes that to the glow alone, or Off. There are 256 prizes in all, from fruit and sweets to toys, instruments, space things, sea things, garden things, kitchen things, sports gear, tools, gadgets, hats, little rides and tiny landmarks. Each prize is checked off the Found List, in the main menu and the pause menu, the first time you find it. Find all 256 and the Found List says so.
 
 Buildings, houses, barns, silos, windmills, water towers, cabins, parked cars, boats and traffic come in hundreds of looks, the built ones and free models in several paints. A thing far away is drawn whole in a simpler version, never in pieces.
 
@@ -176,7 +176,7 @@ New worlds start in a city. Start Area on the World page can make them start any
 
 ## Little Things
 
-- Things you blow up stay gone while you play, even if you drive away and come back. The game remembers the last 1,024. The next time you start the game, everything is back, and a new world starts with nothing destroyed.
+- Things you blow up stay gone while you play, even if you drive away and come back. The game remembers the last 1,024. The next time you start the game, everything you blew up is back. Prizes you collected stay collected. A new world starts with nothing destroyed and every prize waiting.
 - Each world is made from one world number. The same number always makes the same roads, towns, buildings and animals, which is how a world file brings back your world exactly.
 - Every building, tree and plant is one of 32 shapes for its kind, then stretched and tinted on its own, so no two look quite alike.
 - Colors come from 28 hand picked color schemes, and a thing with two colors never gets the same one twice.

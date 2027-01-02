@@ -642,8 +642,9 @@ static void family_spawn(Chunk *c) {
     }
 }
 // Prizes on some garage top decks and now and then on a flat roof, after the rest of the piece is made.
+static void prize_mark(Chunk *c, Obj *p, int k) { p->id = prize_id(c->cx, c->cz, k); p->alive = !prize_taken(p->id); }   // its own number, and gone when picked up before
 static void prize_spawn(Chunk *c) {
-    int n = c->n;
+    int n = c->n, k = 0;
     for (int i = 0; i < n; i++) {
         Obj *o = &c->o[i];
         float cy = cosf(o->yaw), sy = sinf(o->yaw), lx = 0, lz = 0, top = 0;
@@ -660,7 +661,8 @@ static void prize_spawn(Chunk *c) {
         force_var = (int)(g32() % NPRIZE);
         Obj *p = chunk_add(c, P_PRIZE, x, z, gf() * 6.28f, 1, 0);
         force_var = -1; add_free = false;
-        if (p) p->y = top;
+        k++;
+        if (p) { p->y = top; prize_mark(c, p, k); }
     }
 }
 
@@ -677,7 +679,7 @@ static void prize_ground(Chunk *c, float x0, float z0, float rd) {
         force_var = (int)(g32() % NPRIZE);
         Obj *p = chunk_add(c, P_PRIZE, x, z, gf() * 6.28f, 1, 0);
         force_var = -1;
-        if (p) return;
+        if (p) { prize_mark(c, p, 0); return; }
     }
 }
 
